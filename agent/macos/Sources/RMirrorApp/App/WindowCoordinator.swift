@@ -9,10 +9,13 @@ import SwiftUI
 /// window is easy to find again. When the last one closes it goes back to menu-bar-only.
 @MainActor
 final class WindowCoordinator: NSObject, NSWindowDelegate {
-    enum WindowKind: String, CaseIterable { case main, settings }
+    enum WindowKind: String, CaseIterable { case main }
 
     private var windows: [WindowKind: NSWindow] = [:]
     private let content: (WindowKind) -> AnyView
+    /// The Settings window; one instance, created when first needed.
+    private let makeSettings: () -> SettingsWindowController
+    private lazy var settingsController: SettingsWindowController = makeSettings()
     private let visibilityChanged: (Bool) -> Void
     /// The main window's toolbar and subtitle, present only on the list screen (`.ready`).
     private let mainToolbar: MainToolbar?
@@ -31,9 +34,11 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         static let pageMaxHeight: CGFloat = 760
     }
 
-    init(content: @escaping (WindowKind) -> AnyView, mainToolbar: MainToolbar? = nil,
+    init(content: @escaping (WindowKind) -> AnyView, settings: @escaping () -> SettingsWindowController,
+         mainToolbar: MainToolbar? = nil,
          visibilityChanged: @escaping (Bool) -> Void = { _ in }) {
         self.content = content
+        self.makeSettings = settings
         self.mainToolbar = mainToolbar
         self.visibilityChanged = visibilityChanged
         super.init()
@@ -113,6 +118,14 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         visibilityChanged(true)
     }
 
+    /// Opens Settings, or brings it to the front. Developer joins the panes when ⌥ is held now.
+    func showSettings() {
+        NSApp.setActivationPolicy(.regular)
+        settingsController.present()
+        NSApp.activate(ignoringOtherApps: true)
+        visibilityChanged(true)
+    }
+
     /// True while any real window of the app is on screen or minimised: rMirror's own, Sparkle's
     /// update window, an open panel. The menu bar item's window, menus and tooltips do not count.
     var hasVisibleWindow: Bool {
@@ -124,30 +137,24 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func makeWindow(_ kind: WindowKind) -> NSWindow {
-        let size: NSSize = kind == .main ? MainWindowSize.standard : NSSize(width: 520, height: 460)
+        let size = MainWindowSize.standard
         // No `.fullSizeContentView`: the title bar is the standard opaque one, so content starts below it
         // and the header can never sit under the title.
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: kind == .main
-                ? [.titled, .closable, .miniaturizable, .resizable]
-                : [.titled, .closable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.title = kind == .main ? AppCopy.mainWindowTitle : AppCopy.settingsWindowTitle
+        window.title = AppCopy.mainWindowTitle
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentViewController = NSHostingController(rootView: content(kind))
         window.setContentSize(size)
-        if kind == .main {
-            // The saved size is read first; `fit` then decides what this screen needs.
-            if !window.setFrameUsingName(Self.mainFrameName) { window.center() }
-            windows[.main] = window
-            apply(stage, to: window)
-        } else if !window.setFrameUsingName(window.frameAutosaveName) {
-            window.center()
-        }
+        // The saved size is read first; `fit` then decides what this screen needs.
+        if !window.setFrameUsingName(Self.mainFrameName) { window.center() }
+        windows[kind] = window
+        apply(stage, to: window)
         return window
     }
 

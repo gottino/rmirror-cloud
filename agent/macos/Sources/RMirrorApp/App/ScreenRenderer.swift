@@ -18,6 +18,8 @@ enum ScreenRenderer {
         let name: String
         let size: CGSize
         let make: () -> AnyView
+        /// The height comes from the content (settings panes, which size to their form), not from `size`.
+        var fitsContent = false
     }
 
     private static let mainSize = CGSize(width: 760, height: 620)
@@ -25,7 +27,6 @@ enum ScreenRenderer {
     /// the stand-in title bar and toolbar.
     private static let listSize = CGSize(width: 760, height: 560 + RenderedTitleBar.height)
     private static let listMinimumSize = CGSize(width: 560, height: 420 + RenderedTitleBar.height)
-    private static let settingsSize = CGSize(width: 520, height: 460)
 
     private enum Variant: CaseIterable {
         case light, dark, lightContrast, darkContrast
@@ -84,7 +85,20 @@ enum ScreenRenderer {
     // MARK: Rendering
 
     private static func render(_ screen: Screen, dark: Bool) -> Data? {
+        var screen = screen
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        if screen.fitsContent {
+            let probe = NSHostingView(rootView: screen.make().environment(\.colorScheme, dark ? .dark : .light))
+            probe.appearance = appearance
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: screen.size), styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = probe
+            settle(probe, window: window)
+            screen = Screen(name: screen.name, size: CGSize(width: screen.size.width, height: ceil(probe.fittingSize.height)),
+                            make: screen.make)
+            window.close()
+        }
         let content = screen.make()
             .environment(\.colorScheme, dark ? .dark : .light)
             .tint(Theme.accent)
@@ -198,6 +212,14 @@ enum ScreenRenderer {
                 return AnyView(FirstSyncView(previewSelection: ticked).environmentObject(store).rmScreen())
             }
         }
+        /// One Settings pane at its real width, as tall as its form. The window's toolbar is not drawn.
+        func settingsPane<Pane: View>(_ name: String, state: AppState = Fixtures.readyState,
+                                      @ViewBuilder pane: @escaping () -> Pane) -> Screen {
+            Screen(name: name, size: CGSize(width: SettingsLayout.paneWidth, height: 300), make: {
+                let store = AppStore.preview(state: state, settings: Fixtures.settings)
+                return AnyView(pane().environmentObject(store))
+            }, fitsContent: true)
+        }
         let caughtUp = Fixtures.catchUpLibraryNotebooks
         let savedPlusTwo = NotebookList.savedSelection(library.notebooks).union(["nb-roadmap", "nb-ideas"])
         let twoAdded = NotebookList.diff(library.notebooks, saved: NotebookList.savedSelection(library.notebooks),
@@ -277,10 +299,11 @@ enum ScreenRenderer {
                      list: MainListPreview(view: .recent, syncedOnly: true, query: "work")),
             main("first-sync-unreachable", state: Fixtures.firstSyncPendingState, unreachable: true),
             main("first-sync-result-stopped-quota", state: stoppedQuota, guided: true),
-            Screen(name: "settings", size: settingsSize) {
-                let store = AppStore.preview(state: Fixtures.readyState, settings: Fixtures.settings)
-                return AnyView(SettingsView().environmentObject(store))
-            },
+            settingsPane("settings-general") { GeneralPane() },
+            settingsPane("settings-account") { AccountPane() },
+            settingsPane("settings-account-signed-out", state: Fixtures.signedOutState) { AccountPane() },
+            settingsPane("settings-sync") { SyncPane() },
+            settingsPane("settings-developer") { DeveloperPane() },
         ]
     }
 }

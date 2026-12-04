@@ -32,9 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .main:
                     return AnyView(RootView().environmentObject(store!).environment(\.mainCommands, commands)
                         .tint(Theme.accent))
-                case .settings: return AnyView(SettingsView().environmentObject(store!).tint(Theme.accent))
                 }
             },
+            settings: { [store] in SettingsWindowController(store: store!) },
             mainToolbar: MainToolbar(store: store, commands: commands),
             visibilityChanged: { [store] visible in
                 store!.setWindowVisible(visible)
@@ -45,14 +45,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = StatusItemController(
             store: store,
             openMain: { [weak self] in self?.windows.show(.main) },
-            openSettings: { [weak self] in self?.windows.show(.settings) },
+            openSettings: { [weak self] in self?.windows.showSettings() },
             checkForUpdates: { [weak self] in self?.checkForUpdates() }
         )
 
         // The standard menu bar: Cmd-Q, Cmd-W, Cmd-comma, the editing commands and the list commands.
         MainMenu.install(
             commands: commands,
-            openSettings: { [weak self] in self?.windows.show(.settings) },
+            openSettings: { [weak self] in self?.windows.showSettings() },
             checkForUpdates: { [weak self] in self?.checkForUpdates() }
         )
 

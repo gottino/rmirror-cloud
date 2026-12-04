@@ -33,7 +33,7 @@ Before you start: quit any running rMirror 1.x from its menu bar icon (both use 
 
 ## 4. Sign in
 
-1. In Settings → Developer options choose Staging, Apply. Expected: "Sign in again to use this server."
+1. Open Settings (rMirror › Settings…) with ⌥ held, go to the Developer pane, choose Staging, Apply. Expected: "Sign in again to use this server."
 2. Click "Sign in". Expected: the browser opens the rMirror sign-in page; after signing in, a page says you are
    signed in and can close the tab, the address bar shows `/auth/done` with no token in it, and the rMirror window
    moves on by itself.
@@ -131,8 +131,13 @@ Needs a core that sends `folders` and `parent_uuid` (with an older core the fold
 
 - "Open rMirror when I log in" on, then restart the Mac. Expected: the menu bar icon is back after login without
   a window opening, and syncing works (Full Disk Access still applies).
-- Sign out and in again.
-- "More options" → page limit: set, remove.
+- Settings opens as a toolbar window (General, Account, Sync); the title follows the selected pane. Opening it again
+  brings the same window forward. The Developer pane shows only when ⌥ is held as it opens (and stays while the
+  window stays open); closing and opening without ⌥ leaves it out.
+- Account: the email and "N of M pages left this month · resets D Month" match the main window's footer. Open
+  Account on the Web… opens the browser. Sign Out… asks first; Cancel keeps you signed in. Sign out and in again.
+- Sync → Limit pages per notebook: set, remove. Choose Folder… changes the reMarkable folder.
+- General → Notify Me About Problems is on by default and keeps its setting after a restart.
 - "Open the reMarkable app when rMirror starts" (off by default): turn it on, quit both apps, start rMirror while
   working in another app. Expected: the reMarkable app starts hidden in the background, does not take focus and is
   not added to recent items; no warning shows. Quit the reMarkable app afterwards: rMirror does not start it again

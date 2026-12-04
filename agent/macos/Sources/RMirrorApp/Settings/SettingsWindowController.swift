@@ -1,0 +1,86 @@
+import AppKit
+import RMirrorKit
+import SwiftUI
+
+/// The Settings window: a toolbar-pane window (General, Account, Sync, and Developer when asked for), one
+/// `Form` per pane. One instance; opening it again brings it to the front. The window's title is the
+/// selected pane's, which `NSTabViewController` keeps in step.
+@MainActor
+final class SettingsWindowController: NSWindowController {
+    private let store: AppStore
+    private let tabs = NSTabViewController()
+    private var developerItem: NSTabViewItem?
+
+    init(store: AppStore) {
+        self.store = store
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: SettingsLayout.paneWidth, height: 300),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.toolbarStyle = .preference
+        super.init(window: window)
+
+        tabs.tabStyle = .toolbar
+        for pane in SettingsPane.everyday { tabs.addTabViewItem(makeItem(for: pane)) }
+        window.contentViewController = tabs
+        window.title = tabs.tabViewItems.first?.label ?? SettingsCopy.windowTitle
+        window.center()
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Brings the window to the front, deciding now whether Developer is part of it. `optionHeld` is
+    /// whether ⌥ is down as Settings is opened.
+    func present(optionHeld: Bool = NSEvent.modifierFlags.contains(.option),
+                 defaults: UserDefaults = .standard) {
+        let wants = SettingsPane.includesDeveloper(
+            optionHeld: optionHeld,
+            showDeveloperOptions: defaults.bool(forKey: SettingsKeys.showDeveloperOptions),
+            developerAlreadyShowing: developerItem != nil && window?.isVisible == true)
+        setDeveloperPane(shown: wants)
+        guard let window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// The panes in the toolbar now.
+    var panes: [SettingsPane] { tabs.tabViewItems.compactMap { ($0.identifier as? String).flatMap(SettingsPane.init) } }
+
+    private func setDeveloperPane(shown: Bool) {
+        if shown, developerItem == nil {
+            let item = makeItem(for: .developer)
+            developerItem = item
+            tabs.addTabViewItem(item)
+        } else if !shown, let item = developerItem {
+            if tabs.tabViewItems[tabs.selectedTabViewItemIndex] === item { tabs.selectedTabViewItemIndex = 0 }
+            tabs.removeTabViewItem(item)
+            developerItem = nil
+        }
+    }
+
+    private func makeItem(for pane: SettingsPane) -> NSTabViewItem {
+        let (title, symbol): (String, String)
+        let root: AnyView
+        switch pane {
+        case .general:
+            (title, symbol) = (SettingsCopy.generalHeading, "gearshape")
+            root = AnyView(GeneralPane())
+        case .account:
+            (title, symbol) = (SettingsCopy.accountHeading, "person.crop.circle")
+            root = AnyView(AccountPane())
+        case .sync:
+            (title, symbol) = (SettingsCopy.syncingHeading, "arrow.triangle.2.circlepath")
+            root = AnyView(SyncPane())
+        case .developer:
+            (title, symbol) = (SettingsCopy.Developer.heading, "hammer")
+            root = AnyView(DeveloperPane())
+        }
+        let host = NSHostingController(rootView: root.environmentObject(store).tint(Theme.accent))
+        host.sizingOptions = [.preferredContentSize]
+        host.title = title
+        let item = NSTabViewItem(viewController: host)
+        item.identifier = pane.rawValue
+        item.label = title
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        return item
+    }
+}
