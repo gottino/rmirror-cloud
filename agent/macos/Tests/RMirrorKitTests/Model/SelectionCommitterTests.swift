@@ -135,6 +135,30 @@ final class SelectionCommitterTests: XCTestCase {
         XCTAssertEqual(commits, [.sync(["a"]), .sync(["a"]), .sync(["a"])])
     }
 
+    func testRetryWaitsWhileTheAppIsNotOnTheMainStage() async {
+        gate = SleepGate()
+        commits = []
+        outcomes = [.failed(.notSignedIn)]
+        var onMainStage = false
+        let committer = SelectionCommitter(failedRetryInterval: .seconds(30), sleep: { [gate] in try await gate.sleep($0) },
+                                           canRetry: { onMainStage },
+                                           commit: { [unowned self] kind in
+            self.commits.append(kind)
+            return self.outcomes.isEmpty ? .done : self.outcomes.removeFirst()
+        })
+        await tick(committer, ["a"])
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { self.gate.sleepers == 1 }
+        XCTAssertEqual(commits.count, 1, "no request, so nothing writes a problem, while off the main stage")
+        XCTAssertEqual(committer.phase, .failed(.notSignedIn), "still failed, retry armed again")
+
+        onMainStage = true
+        gate.releaseAll()
+        await waitUntil { committer.phase == .idle }
+        XCTAssertEqual(commits, [.sync(["a"]), .sync(["a"])])
+    }
+
     func testAStaleFailedRetryDoesNothingAfterANewChange() async {
         let committer = makeCommitter()
         outcomes = [.failed(.other)]

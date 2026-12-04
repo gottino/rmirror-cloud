@@ -40,7 +40,7 @@ final class MainCommands: NSObject, NSMenuItemValidation, NSToolbarItemValidatio
         self.store = store
         self.open = open
         let changes = committedChanges
-        self.committer = committer ?? SelectionCommitter { @MainActor [weak store] kind in
+        self.committer = committer ?? SelectionCommitter(canRetry: { @MainActor [weak store] in store?.stage == .ready }) { @MainActor [weak store] kind in
             guard let store else { return .failed(.coreUnreachable) }
             let message = Self.changeMessage(for: kind, store: store)
             let outcome = await store.commit(kind)

@@ -44,6 +44,7 @@ public final class SelectionCommitter: ObservableObject {
     private let queuedRetryInterval: Duration
     private let failedRetryInterval: Duration
     private let sleep: (Duration) async throws -> Void
+    private let canRetry: @MainActor () -> Bool
     private let commit: (CommitKind) async -> CommitOutcome
 
     /// The selection the user wants, as last changed. While `phase` is not `.idle` the core does not have
@@ -70,12 +71,14 @@ public final class SelectionCommitter: ObservableObject {
         queuedRetryInterval: Duration = .seconds(10),
         failedRetryInterval: Duration = .seconds(30),
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        canRetry: @escaping @MainActor () -> Bool = { true },
         commit: @escaping (CommitKind) async -> CommitOutcome
     ) {
         self.debounce = debounce
         self.queuedRetryInterval = queuedRetryInterval
         self.failedRetryInterval = failedRetryInterval
         self.sleep = sleep
+        self.canRetry = canRetry
         self.commit = commit
     }
 
@@ -156,6 +159,9 @@ public final class SelectionCommitter: ObservableObject {
         Task { [weak self] in
             do { try await sleep(wait) } catch { return }
             guard let self, !self.quitting, self.retryToken == token, expected(self.phase) else { return }
+            // Off the main stage (sign-in page, core starting) a request would only write its problem
+            // there: keep the change as it is and look again later.
+            guard self.canRetry() else { self.armRetry(after: wait, while: expected); return }
             self.start(kind: self.kind(for: self.latest))
         }
     }
