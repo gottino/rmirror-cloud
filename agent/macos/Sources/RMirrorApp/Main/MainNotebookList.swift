@@ -136,7 +136,8 @@ struct MainNoSynced: View {
                 .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
             Button(MainCopy.showAllNotebooks, action: onShowAll)
-                .buttonStyle(.rmLink)
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accent)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.Space.xl)
@@ -189,7 +190,8 @@ struct MainNoMatches: View {
                 .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
             Button(MainCopy.clearSearch, action: onClear)
-                .buttonStyle(.rmLink)
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accent)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.Space.xl)

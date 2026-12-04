@@ -25,7 +25,7 @@ struct RootView: View {
             case .ready: MainView()
             }
         }
-        .rmScreen()
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background).foregroundStyle(Theme.text)
         .animation(Self.stageAnimation(reduceMotion: reduceMotion), value: store.stage)
     }
 }

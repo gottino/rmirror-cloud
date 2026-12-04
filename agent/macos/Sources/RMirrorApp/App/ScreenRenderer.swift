@@ -194,7 +194,7 @@ enum ScreenRenderer {
                     RenderedTitleBar(subtitle: subtitle, view: list.view, query: list.query,
                                      showsOpenRemarkable: !remarkableRunning)
                     MainView(previewList: list, previewChangeMessage: changeMessage).environmentObject(store)
-                }.rmScreen())
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background).foregroundStyle(Theme.text))
             }
         }
         /// The first-sync screen with notebooks ticked (the suggestion is empty when no pages are left).
@@ -211,7 +211,7 @@ enum ScreenRenderer {
                                         resetAt: Fixtures.now.addingTimeInterval(8 * 86_400), fetchedAt: Fixtures.now)
                 let store = AppStore.preview(state: state, api: api, notebooks: entries, suggestion: suggestion,
                                              settings: Fixtures.settings)
-                return AnyView(FirstSyncView(previewSelection: ticked).environmentObject(store).rmScreen())
+                return AnyView(FirstSyncView(previewSelection: ticked).environmentObject(store).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background).foregroundStyle(Theme.text))
             }, fitsContent: true)
         }
         /// "Choose Different Notebooks": the full nested list with some notebooks ticked.
@@ -222,7 +222,7 @@ enum ScreenRenderer {
                 let api = MockLocalAPI(state: Fixtures.firstSyncPendingState, notebooks: library, suggestion: suggestion)
                 let store = AppStore.preview(state: Fixtures.firstSyncPendingState, api: api, notebooks: library.notebooks,
                                              folders: library.folders, suggestion: suggestion, settings: Fixtures.settings)
-                return AnyView(FirstSyncView(previewSelection: ticked).environmentObject(store).rmScreen())
+                return AnyView(FirstSyncView(previewSelection: ticked).environmentObject(store).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background).foregroundStyle(Theme.text))
             }, fitsContent: true)
         }
         /// One Settings pane at its real width, as tall as its form. The window's toolbar is not drawn.
@@ -275,7 +275,7 @@ enum ScreenRenderer {
                 let store = AppStore.preview(state: state, api: api,
                                              notebooks: Fixtures.readyNotebooks.notebooks,
                                              settings: Fixtures.settings, guidedSyncActive: true)
-                return AnyView(FirstSyncResultView(previewPage: page).environmentObject(store).rmScreen())
+                return AnyView(FirstSyncResultView(previewPage: page).environmentObject(store).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background).foregroundStyle(Theme.text))
             }, fitsContent: true)
         }
 
@@ -322,7 +322,7 @@ enum ScreenRenderer {
             Screen(name: "folder-sheet", size: CGSize(width: 400, height: 190)) {
                 AnyView(FolderSyncSheet(
                     request: FolderSyncRequest(folderID: "f-work", folderName: "Work", pages: 31, remaining: 12),
-                    onConfirm: {}, onCancel: {}).rmScreen())
+                    onConfirm: {}, onCancel: {}).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background).foregroundStyle(Theme.text))
             },
             mainList("ready-quota-min-size", size: listMinimumSize, state: Fixtures.quotaExhaustedState),
             mainList("tree-nested-open", list: MainListPreview(open: workOpen, selected: .notebook("nb-kickoff"))),

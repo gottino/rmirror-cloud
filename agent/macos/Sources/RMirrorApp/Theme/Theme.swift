@@ -13,11 +13,9 @@ enum Theme {
     static let border = Color(nsColor: .separatorColor)
     static let text = Color(nsColor: .labelColor)
     static let textSecondary = Color(nsColor: .secondaryLabelColor)
-    static let textOnAccent = Color(Palette.accentLabel)
 
     // Brand and meaning. Accent is for the one main action on a screen.
     static let accent = Color(Palette.accent)
-    static let accentPressed = Color(Palette.accent).opacity(0.8)
     static let accentTint = Color(Palette.accent).opacity(0.15)
     static let success = Color(Palette.success)
     static let successTint = Color(Palette.success).opacity(0.15)
@@ -93,34 +91,5 @@ extension NSColor {
             blue: CGFloat(hex & 0xFF) / 255,
             alpha: 1
         )
-    }
-}
-
-// MARK: - Buttons
-
-/// A text-only action, for quiet alternatives such as "Choose different notebooks".
-struct LinkButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body)
-            .foregroundStyle(Theme.accent)
-            .underline(configuration.isPressed)
-            .contentShape(Rectangle())
-    }
-}
-
-extension ButtonStyle where Self == LinkButtonStyle {
-    static var rmLink: LinkButtonStyle { LinkButtonStyle() }
-}
-
-// MARK: - Shared pieces
-
-extension View {
-    /// Window background for every top-level screen.
-    func rmScreen() -> some View {
-        self
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.background)
-            .foregroundStyle(Theme.text)
     }
 }
