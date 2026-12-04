@@ -64,6 +64,7 @@ final class MainCommands: NSObject, NSMenuItemValidation, NSToolbarItemValidatio
 
     /// Quitting: removals are saved now; ticks that add notebooks are kept and synced at the next launch.
     func flushForQuit() async {
+        store.rememberSyncOwedIfRunning()
         store.rememberUnsyncedAdds(await committer.flushForQuit())
     }
 

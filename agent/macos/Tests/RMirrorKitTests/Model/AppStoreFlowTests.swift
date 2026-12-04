@@ -443,6 +443,69 @@ final class AppStoreFlowTests: XCTestCase {
         XCTAssertFalse(api.calls.contains { if case .setSelection = $0 { return true } else { return false } })
     }
 
+    // MARK: A sync cut short by quitting is owed at the next launch
+
+    private func startSyncCalls(_ api: MockLocalAPI) -> [[String]?] {
+        api.calls.compactMap { if case .startSync(let uuids, _) = $0 { return uuids } else { return nil } }
+    }
+
+    private func idleCommitter(_ store: AppStore) -> SelectionCommitter {
+        SelectionCommitter(debounce: .zero, sleep: { _ in }) { [weak store] kind in
+            await store?.commit(kind) ?? .failed(.coreUnreachable)
+        }
+    }
+
+    func testQuitDuringARunningSyncOwesASyncAndNextReadyStartsOne() async {
+        let defaults = freshDefaults()
+        let runningAPI = MockLocalAPI(state: Fixtures.firstSyncRunningState, notebooks: Fixtures.libraryNotebooks)
+        let quitting = makeStore(runningAPI, preferences: defaults)
+        quitting.coreStatusChanged(.running(connection))
+        await waitUntil { quitting.state != nil }
+        quitting.rememberSyncOwedIfRunning()
+        XCTAssertTrue(quitting.syncOwedAtQuit)
+
+        let api = MockLocalAPI(notebooks: Fixtures.libraryNotebooks)
+        let store = makeStore(api, preferences: defaults)
+        let committer = idleCommitter(store)
+        store.coreStatusChanged(.running(connection))
+        await waitUntil { store.stage == .ready && store.notebooksLoaded }
+        store.replayUnsyncedAdds(through: committer)
+        await waitUntil { !self.startSyncCalls(api).isEmpty }
+        XCTAssertEqual(startSyncCalls(api).count, 1)
+        XCTAssertNil(startSyncCalls(api).first ?? ["x"], "Sync Now: the selection as the core has it")
+        XCTAssertFalse(store.syncOwedAtQuit, "cleared")
+        store.replayUnsyncedAdds(through: committer)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(startSyncCalls(api).count, 1, "once")
+    }
+
+    func testQuitWithNoSyncRunningOwesNothing() async {
+        let defaults = freshDefaults()
+        let api = MockLocalAPI(notebooks: Fixtures.libraryNotebooks)
+        let store = makeStore(api, preferences: defaults)
+        store.coreStatusChanged(.running(connection))
+        await waitUntil { store.stage == .ready && store.notebooksLoaded }
+        store.rememberSyncOwedIfRunning()
+        XCTAssertFalse(store.syncOwedAtQuit)
+    }
+
+    func testOwedSyncAndReplayedAddsStartOnlyOneSync() async {
+        let defaults = freshDefaults()
+        defaults.set(true, forKey: AppStore.syncOwedKey)
+        defaults.set(["nb-ideas"], forKey: AppStore.unsyncedAddsKey)
+        let api = MockLocalAPI(notebooks: Fixtures.libraryNotebooks)
+        let store = makeStore(api, preferences: defaults)
+        let committer = idleCommitter(store)
+        store.coreStatusChanged(.running(connection))
+        await waitUntil { store.stage == .ready && store.notebooksLoaded }
+        store.replayUnsyncedAdds(through: committer)
+        await waitUntil { committer.phase == .idle && !self.startSyncCalls(api).isEmpty }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(startSyncCalls(api).count, 1, "the replay's sync covers the owed one")
+        XCTAssertNotNil(startSyncCalls(api).first ?? nil)
+        XCTAssertFalse(store.syncOwedAtQuit)
+    }
+
     func testRememberedAddsAccumulateUntilReplayed() {
         let defaults = freshDefaults()
         let store = makeStore(MockLocalAPI(), preferences: defaults)

@@ -626,20 +626,44 @@ public final class AppStore: ObservableObject {
         preferences.set(all, forKey: Self.unsyncedAddsKey)
     }
 
+    static let syncOwedKey = "sync.owedAtQuit"
+
+    /// A sync was running when rMirror last quit: the pages it had not reached were recorded as present
+    /// (baseline) and would never upload, so the next launch owes one sync.
+    public var syncOwedAtQuit: Bool {
+        dependencies.preferences?.bool(forKey: Self.syncOwedKey) ?? false
+    }
+
+    /// Quitting: remembers that a sync is in flight (the core reports it running).
+    public func rememberSyncOwedIfRunning() {
+        guard state?.sync.state == .running else { return }
+        dependencies.preferences?.set(true, forKey: Self.syncOwedKey)
+    }
+
     /// Once the core is ready and the notebooks are loaded: hands the ticks left at the last quit to
     /// `committer` as a change, so they go out through `POST /api/v2/sync/start` (a plain save would not
     /// upload them) with the rest of the selection. Notebooks no longer in the folder are dropped. Once.
+    /// A sync owed from a quit during a running sync (`rememberSyncOwedIfRunning`) is started with Sync Now,
+    /// unless the replayed change already starts one or a sync is running.
     public func replayUnsyncedAdds(through committer: SelectionCommitter) {
         guard stage == .ready, notebooksLoaded, let preferences = dependencies.preferences else { return }
+        let owed = syncOwedAtQuit
+        var startedSync = false
         let adds = unsyncedAdds
-        guard !adds.isEmpty else { return }
-        preferences.removeObject(forKey: Self.unsyncedAddsKey)
-        let known = Set(notebooks.map(\.uuid))
-        let saved = NotebookList.savedSelection(notebooks)
-        let base = committer.phase == .idle ? saved : Set(committer.latest)
-        let draft = base.union(adds.filter(known.contains))
-        guard draft != base else { return }
-        committer.change(to: NotebookList.orderedSelection(notebooks, draft: draft), saved: saved)
+        if !adds.isEmpty {
+            preferences.removeObject(forKey: Self.unsyncedAddsKey)
+            let known = Set(notebooks.map(\.uuid))
+            let saved = NotebookList.savedSelection(notebooks)
+            let base = committer.phase == .idle ? saved : Set(committer.latest)
+            let draft = base.union(adds.filter(known.contains))
+            if draft != base {
+                committer.change(to: NotebookList.orderedSelection(notebooks, draft: draft), saved: saved)
+                startedSync = true
+            }
+        }
+        guard owed else { return }
+        preferences.removeObject(forKey: Self.syncOwedKey)
+        if !startedSync, state?.sync.state != .running { Task { await syncNow() } }
     }
 
     /// Which window an action came from, so its problem shows only there.

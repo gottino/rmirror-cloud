@@ -156,6 +156,28 @@ final class SelectionRoundTripTests: XCTestCase {
         XCTAssertTrue(nextStore.unsyncedAdds.isEmpty)
     }
 
+    /// Quitting while the core reports a sync running: the next launch owes a sync (its unreached pages
+    /// were baselined and would never upload).
+    func testQuitDuringARunningSyncOwesASyncAtTheNextLaunch() async {
+        let name = "rmirror-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let (api, store, commands) = await makeApp(preferences: defaults)
+        var running = Fixtures.readyState
+        running.sync.state = .running
+        api.stateResult = .success(running)
+        await store.refresh()
+        await commands.flushForQuit()
+        XCTAssertTrue(store.syncOwedAtQuit)
+
+        let (nextAPI, _, nextCommands) = await makeApp(preferences: defaults)
+        await waitUntil { !self.startSyncs(nextAPI).isEmpty }
+        XCTAssertEqual(startSyncs(nextAPI).count, 1)
+        XCTAssertNil(startSyncs(nextAPI).first ?? ["x"], "Sync Now, nothing changed")
+        XCTAssertEqual(nextCommands.committer.phase, .idle)
+    }
+
     /// A change that could not be saved keeps its footer line until a commit succeeds: Sync Now, which
     /// clears the store's own problem, must not take it away.
     func testFooterKeepsTheUnsavedChangeLineThroughSyncNow() async {
