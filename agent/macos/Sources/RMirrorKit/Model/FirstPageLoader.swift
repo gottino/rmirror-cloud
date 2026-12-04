@@ -87,16 +87,25 @@ public struct FirstPageLoader: Sendable {
         return await withTaskGroup(of: T?.self) { group in
             group.addTask { try? await operation() }
             group.addTask {
-                while !Task.isCancelled {
-                    guard (try? await sleep(max(deadline - now(), .zero))) != nil else { return nil }
-                    if now() >= deadline { return nil }
-                    await Task.yield()
-                }
+                await Self.wait(until: deadline, sleep: sleep, now: now)
                 return nil
             }
             let first = await group.next() ?? nil
             group.cancelAll()
             return first
+        }
+    }
+
+    /// Returns once `deadline` has passed or the task is cancelled. Kept out of the generic task-group
+    /// closure in `bounded` on purpose: Swift 6.2 and 6.3 debug builds miscompiled this loop inline
+    /// there, and a cancelled sleep aborted the process ("freed pointer was not the last allocation").
+    private static func wait(until deadline: ContinuousClock.Instant,
+                             sleep: @Sendable (Duration) async throws -> Void,
+                             now: @Sendable () -> ContinuousClock.Instant) async {
+        while !Task.isCancelled {
+            do { try await sleep(max(deadline - now(), .zero)) } catch { return }
+            if now() >= deadline { return }
+            await Task.yield()
         }
     }
 }
