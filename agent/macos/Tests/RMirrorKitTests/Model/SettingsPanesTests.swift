@@ -30,7 +30,9 @@ final class SettingsPanesTests: XCTestCase {
 
     func testNotifyProblemsKeyAndDefault() {
         XCTAssertEqual(SettingsKeys.notifyProblems, "notifyProblems")
-        let defaults = UserDefaults(suiteName: "SettingsPanesTests.\(UUID().uuidString)")!
+        let suite = "SettingsPanesTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertTrue(SettingsKeys.notifyProblemsEnabled(defaults))
         defaults.set(false, forKey: SettingsKeys.notifyProblems)
         XCTAssertFalse(SettingsKeys.notifyProblemsEnabled(defaults))

@@ -13,7 +13,7 @@ public enum SettingsCopy {
     public static let openLoginItems = "Open Login Items Settings…"
     public static let openRemarkableAtStart = "Open the reMarkable app when rMirror starts"
     public static let openRemarkableAtStartExplanation = "It opens hidden in the background, so new pages from your tablet keep arriving."
-    public static let notifyProblems = "Notify Me About Problems"
+    public static let notifyProblems = "Notify me about problems"
     public static let notifyProblemsExplanation = "Tells you when you need to sign in again, when your reMarkable has been away for days, or when this month's pages are used up."
 
     // Account
@@ -21,7 +21,7 @@ public enum SettingsCopy {
     public static let notSignedIn = "Not signed in"
     public static let signedInAs = "Signed in as"
     public static let pagesThisMonth = "Pages"
-    public static let openAccountOnWeb = "Open Account on the Web\u{2026}"
+    public static let openAccountOnWeb = "Open Account on the Web"
     public static let signOut = "Sign Out…"
     public static let signOutConfirmTitle = "Sign out of rMirror?"
     public static let signOutConfirmBody = "Syncing stops until you sign in again. Nothing you already uploaded is removed."
@@ -60,11 +60,11 @@ public enum SettingsCopy {
         [
             windowTitle, generalHeading, accountHeading, syncingHeading, Developer.heading, openLoginItems, signOut,
             signOutConfirmAction, cancel, save, chooseFolder, chooseFolderPrompt, Developer.apply,
-            notifyProblems, openAccountOnWeb, pagesThisMonth,
+            openAccountOnWeb, pagesThisMonth,
         ]
     }
 
-    /// Strings for the collapsed "Developer options" section. These may name the API.
+    /// Strings for the Developer pane. These may name the API.
     public enum Developer {
         public static let heading = "Developer"
         public static let note = "For self-hosted servers and testing. Most people never need this."

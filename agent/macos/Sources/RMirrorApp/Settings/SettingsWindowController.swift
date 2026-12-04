@@ -10,6 +10,9 @@ final class SettingsWindowController: NSWindowController {
     private let store: AppStore
     private let tabs = NSTabViewController()
     private var developerItem: NSTabViewItem?
+    private var hasBeenPresented = false
+    /// Watches each pane's preferred size, so the window follows a pane that grows or shrinks.
+    private var sizeObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
 
     init(store: AppStore) {
         self.store = store
@@ -23,7 +26,6 @@ final class SettingsWindowController: NSWindowController {
         for pane in SettingsPane.everyday { tabs.addTabViewItem(makeItem(for: pane)) }
         window.contentViewController = tabs
         window.title = tabs.tabViewItems.first?.label ?? SettingsCopy.windowTitle
-        window.center()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -35,9 +37,15 @@ final class SettingsWindowController: NSWindowController {
         let wants = SettingsPane.includesDeveloper(
             optionHeld: optionHeld,
             showDeveloperOptions: defaults.bool(forKey: SettingsKeys.showDeveloperOptions),
-            developerAlreadyShowing: developerItem != nil && window?.isVisible == true)
+            developerAlreadyShowing: developerItem != nil && (window?.isVisible == true || window?.isMiniaturized == true))
         setDeveloperPane(shown: wants)
         guard let window else { return }
+        if store.settings == nil { Task { await store.loadSettings() } }
+        if !hasBeenPresented {
+            hasBeenPresented = true
+            fitWindowToSelectedPane(animate: false)
+            window.center()
+        }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
     }
@@ -53,8 +61,19 @@ final class SettingsWindowController: NSWindowController {
         } else if !shown, let item = developerItem {
             if tabs.tabViewItems[tabs.selectedTabViewItemIndex] === item { tabs.selectedTabViewItemIndex = 0 }
             tabs.removeTabViewItem(item)
+            if let host = item.viewController { sizeObservations[ObjectIdentifier(host)] = nil }
             developerItem = nil
         }
+    }
+
+    /// Resizes the window's content to the selected pane's preferred size, keeping its top left corner.
+    private func fitWindowToSelectedPane(animate: Bool) {
+        guard let window, let item = tabs.tabViewItems[safe: tabs.selectedTabViewItemIndex],
+              let size = item.viewController?.preferredContentSize, size.height > 0 else { return }
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+        guard frame != window.frame else { return }
+        window.setFrame(frame, display: true, animate: animate)
     }
 
     private func makeItem(for pane: SettingsPane) -> NSTabViewItem {
@@ -77,10 +96,22 @@ final class SettingsWindowController: NSWindowController {
         let host = NSHostingController(rootView: root.environmentObject(store).tint(Theme.accent))
         host.sizingOptions = [.preferredContentSize]
         host.title = title
+        let selfItemID = pane.rawValue
+        sizeObservations[ObjectIdentifier(host)] = host.observe(\.preferredContentSize, options: [.new]) { [weak self] host, _ in
+            MainActor.assumeIsolated {
+                guard let self, let selected = self.tabs.tabViewItems[safe: self.tabs.selectedTabViewItemIndex],
+                      selected.identifier as? String == selfItemID, selected.viewController === host else { return }
+                self.fitWindowToSelectedPane(animate: self.window?.isVisible == true)
+            }
+        }
         let item = NSTabViewItem(viewController: host)
         item.identifier = pane.rawValue
         item.label = title
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         return item
     }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
