@@ -41,7 +41,9 @@ public final class SelectionCommitter: ObservableObject {
     private let sleep: (Duration) async throws -> Void
     private let commit: (CommitKind) async -> CommitOutcome
 
-    private var latest: [String] = []
+    /// The selection the user wants, as last changed. While `phase` is not `.idle` the core does not have
+    /// it yet: a list built afresh (after a stage round trip) shows this, not the core's selection.
+    public private(set) var latest: [String] = []
     private var saved: Set<String> = []
     /// Bumped by every change and every flush; a debounce that wakes up with an older number is stale.
     private var generation = 0

@@ -12,6 +12,24 @@ struct MainListPreview {
     var selected: TreeItem?
 }
 
+/// The notices the user dismissed, kept for the app's life by `MainCommands` (one list model lives only
+/// as long as the stage stays `.ready`). Cleared when the account or the server changes.
+@MainActor
+final class NoticeDismissals {
+    private(set) var keys: Set<String> = []
+    private var account: String?
+
+    func dismiss(_ key: String) { keys.insert(key) }
+
+    /// Returns true when `key` is another account or server than before (the dismissals were cleared).
+    func accountChanged(to key: String) -> Bool {
+        guard key != account else { return false }
+        account = key
+        keys = []
+        return true
+    }
+}
+
 /// The notebook list's local state: the view, the search, which folders are open, the outline shown, the
 /// ticked notebooks and the notices the user dismissed. The tree is built once per notebook reload; the
 /// outline is rebuilt only when the view, the search or the data change (and, with "Synced only", the
@@ -45,9 +63,14 @@ final class MainBrowserModel: ObservableObject {
     @Published var selectedRow: TreeItem?
     /// A folder tick that would upload more pages than are left this month: the sheet asks first.
     @Published var folderSyncRequest: FolderSyncRequest?
-    /// `MainNoticeKind.dismissalKey` of the notices the user dismissed. In memory only, and cleared when
-    /// the account or the server changes (`accountChanged(to:)`).
+    /// `MainNoticeKind.dismissalKey` of the notices the user dismissed. In memory only (`dismissals`, which
+    /// outlives this model), and cleared when the account or the server changes (`accountChanged(to:)`).
     @Published private(set) var dismissedNotices: Set<String> = []
+    /// Where dismissed notices are kept for the app's life (`MainCommands.noticeDismissals`), so a new
+    /// list after a stage round trip does not bring them back.
+    var dismissals = NoticeDismissals() {
+        didSet { if dismissedNotices != dismissals.keys { dismissedNotices = dismissals.keys } }
+    }
 
     /// Set by the toolbar: moves the keyboard to its search field (Edit › Find). Nil while the toolbar
     /// has no search field.
@@ -80,7 +103,6 @@ final class MainBrowserModel: ObservableObject {
     private var openIsSet = false
     private let defaults: UserDefaults?
     private var pendingSelection: TreeItem?
-    private var accountKey: String?
 
     /// - Parameter defaults: where the view, filter and open folders are remembered; nil remembers nothing.
     init(defaults: UserDefaults? = .standard, preview: MainListPreview? = nil, now: @escaping () -> Date = Date.init) {
@@ -108,21 +130,24 @@ final class MainBrowserModel: ObservableObject {
     var expanded: Set<String> { showsTree ? open : searchOpen }
     /// The Recent view's flat list, whose rows also show the folder path.
     var isFlat: Bool { view == .recent }
-    /// A change is waiting, in flight, queued behind a running sync, or failed: the list shows it, not
-    /// what the core has.
-    private var hasUnsentChange: Bool { committer.map { $0.phase != .idle } ?? false }
+    /// A change is waiting, in flight, queued behind a running sync, or failed: the list shows it (the
+    /// committer's `latest`, which outlives this model), not what the core has.
+    private var unsentSelection: Set<String>? {
+        guard let committer, committer.phase != .idle else { return nil }
+        return Set(committer.latest)
+    }
 
     /// Call whenever the store's notebooks or folders change. Keeps a change the core does not have yet,
     /// dropping notebooks that disappeared.
     func update(_ newNotebooks: [NotebookEntry], folders newFolders: [FolderEntry]) {
         guard newNotebooks != notebooks || newFolders != folders else { return }
-        let keepsChange = hasUnsentChange
+        let unsent = unsentSelection
         notebooks = newNotebooks
         folders = newFolders
         tree = NotebookTree(folders: newFolders, notebooks: newNotebooks)
         expandable = tree.expandableFolderIDs
         saved = NotebookList.savedSelection(newNotebooks)
-        selection = keepsChange ? NotebookList.reconciling(draft: selection, with: newNotebooks) : saved
+        selection = unsent.map { NotebookList.reconciling(draft: $0, with: newNotebooks) } ?? saved
         pageCounts = Dictionary(newNotebooks.map { ($0.uuid, $0.pageCount) }, uniquingKeysWith: { first, _ in first })
         kept = []
         settleOpenFolders()
@@ -193,14 +218,17 @@ final class MainBrowserModel: ObservableObject {
 
     // MARK: Notices
 
-    func dismissNotice(_ kind: MainNoticeKind) { dismissedNotices.insert(kind.dismissalKey) }
+    func dismissNotice(_ kind: MainNoticeKind) {
+        dismissals.dismiss(kind.dismissalKey)
+        dismissedNotices = dismissals.keys
+    }
 
     /// The signed-in account and the server, as one value (`accountKey(_:)`). When it changes, the
-    /// dismissed notices come back: "already online" means something new for another account.
+    /// dismissed notices come back: "already online" means something new for another account. Nil (the
+    /// core has not answered, as during a restart) is no change.
     func accountChanged(to key: String?) {
-        guard key != accountKey else { return }
-        accountKey = key
-        if !dismissedNotices.isEmpty { dismissedNotices = [] }
+        guard let key, dismissals.accountChanged(to: key) else { return }
+        if dismissedNotices != dismissals.keys { dismissedNotices = dismissals.keys }
     }
 
     /// Who is signed in, and where: nil while the core has not answered.

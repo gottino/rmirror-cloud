@@ -9,7 +9,7 @@ import SwiftUI
 /// screen or is closed.
 ///
 /// Also owns the app's one `SelectionCommitter`, so a tick change outlives the window (it is sent, or
-/// saved at quit, even after the window closes).
+/// saved at quit, even after the window closes) and every stage round trip, and the dismissed notices.
 @MainActor
 final class MainCommands: NSObject, NSMenuItemValidation, NSToolbarItemValidation {
     /// Where "rMirror Help" goes. The app has no help site of its own, so this is the support address
@@ -24,8 +24,11 @@ final class MainCommands: NSObject, NSMenuItemValidation, NSToolbarItemValidatio
     /// Called when the list registers or goes away (the toolbar follows its view and search).
     var browserChanged: (() -> Void)?
 
-    /// Sends the main window's tick changes to the core.
+    /// Sends the main window's tick changes to the core. Its `latest` is what the list shows while a
+    /// change is unsent, so the change survives the list being rebuilt.
     let committer: SelectionCommitter
+    /// The notices dismissed in the main window, kept while the list is rebuilt.
+    let noticeDismissals = NoticeDismissals()
     /// What each change that started a sync means ("2 notebooks added · 31 pages to upload"), sent once
     /// the core accepted it. The footer shows it for a few seconds.
     let committedChanges = PassthroughSubject<String, Never>()

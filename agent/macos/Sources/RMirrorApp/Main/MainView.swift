@@ -63,6 +63,7 @@ struct MainView: View {
         }
         .onAppear {
             browser.committer = commands?.committer
+            if let commands { browser.dismissals = commands.noticeDismissals }
             if browser.undoManager == nil { browser.undoManager = undoManager }
             browser.quota = store.state?.quota
             browser.accountChanged(to: MainBrowserModel.accountKey(store.state))
