@@ -47,7 +47,7 @@ final class MenuBarStateTests: XCTestCase {
         let quiet = queue(Fixtures.readyState)
         let stages: [(Stage, Bool)] = [
             (.starting, false), (.coreProblem(.portInUse), true), (.signIn(reason: .expired), true),
-            (.remarkableMissing, false), (.permission, true), (.firstSync, false), (.firstSyncProgress, false),
+            (.remarkableMissing, false), (.permission, true), (.firstSync, false), (.firstSyncProgress, false), (.firstSyncResult, false),
             (.ready, false),
         ]
         for (stage, expected) in stages {
