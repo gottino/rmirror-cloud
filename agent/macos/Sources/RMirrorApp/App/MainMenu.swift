@@ -92,7 +92,7 @@ enum MainMenu {
         mainMenu.addItem(submenuItem(windowMenu))
 
         // Help: the system adds its search field.
-        let helpMenu = NSMenu(title: copy.help)
+        let helpMenu = NSMenu(title: copy.helpMenu)
         add(to: helpMenu, copy.help, #selector(MainCommands.openHelp(_:)), "?", commands)
         mainMenu.addItem(submenuItem(helpMenu))
 

@@ -51,6 +51,7 @@ public enum AppCopy {
         public static let paste = "Paste"
         public static let selectAll = "Select All"
         public static let window = "Window"
+        public static let helpMenu = "Help"
         public static let minimize = AppCopy.minimize
         public static let zoom = AppCopy.zoom
         public static let help = AppCopy.help
@@ -85,7 +86,7 @@ public enum AppCopy {
             MainMenu.file, MainMenu.edit, MainMenu.find, MainMenu.view, MainMenu.showToolbar, MainMenu.hideToolbar,
             MainMenu.customizeToolbar, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
             MainMenu.selectAll, MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close,
-            MainMenu.bringAllToFront, MainMenu.help,
+            MainMenu.bringAllToFront, MainMenu.help, MainMenu.helpMenu,
             Update.download, Update.later, Update.ok,
         ]
     }
@@ -101,7 +102,7 @@ public enum AppCopy {
             MainMenu.about, MainMenu.settings, MainMenu.hide, MainMenu.hideOthers, MainMenu.showAll, MainMenu.quit,
             MainMenu.file, MainMenu.edit, MainMenu.find, MainMenu.view, MainMenu.showToolbar, MainMenu.hideToolbar,
             MainMenu.customizeToolbar, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
-            MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close, MainMenu.bringAllToFront, MainMenu.help,
+            MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close, MainMenu.bringAllToFront, MainMenu.help, MainMenu.helpMenu,
             Update.availableTitle("2.1.0"), Update.availableBody(current: "2.0.0"), Update.download, Update.later,
             Update.upToDate, Update.ok, Update.checkFailedTitle, Update.checkFailedOffline, Update.checkFailedNotRunning,
         ]
