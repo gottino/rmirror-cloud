@@ -65,7 +65,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard let store else { return false }
         let notices = NoticeQueue(state: store.state, remarkableRunning: !store.showsRemarkableAppWarning,
                                   selectionNoticeCount: store.selectionNoticeCount, dismissed: [])
-        return MenuBarState.needsAttention(notices)
+        return MenuBarState.needsAttention(notices, stage: store.stage)
     }
 
     private func refreshIcon() {
@@ -133,7 +133,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     /// The rM mark, drawn in code as a template image so it follows the menu bar's light or dark
     /// appearance and stays sharp at 1x and 2x. With `attention`, a 5 pt dot sits at the top right,
-    /// with a small gap cut around it so it reads against the "M".
+    /// with a 0.5 pt gap cut around it (clear of the "M") so it reads against the "M".
     static func icon(attention: Bool = false) -> NSImage {
         let image = NSImage(size: iconSize, flipped: false) { _ in
             NSColor.black.setStroke()
@@ -147,7 +147,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 // Cut a gap in the mark, then draw the dot in the gap.
                 NSGraphicsContext.current?.saveGraphicsState()
                 NSGraphicsContext.current?.compositingOperation = .clear
-                NSBezierPath(ovalIn: dotRect.insetBy(dx: -1, dy: -1)).fill()
+                NSBezierPath(ovalIn: dotRect.insetBy(dx: -0.5, dy: -0.5)).fill()
                 NSGraphicsContext.current?.restoreGraphicsState()
                 NSBezierPath(ovalIn: dotRect).fill()
             }
@@ -173,8 +173,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         path.move(to: NSPoint(x: 7.5, y: 3))
         path.line(to: NSPoint(x: 7.5, y: 11.5))
         path.line(to: NSPoint(x: 10.25, y: 5.5))
-        path.line(to: NSPoint(x: 13, y: 11.5))
-        path.line(to: NSPoint(x: 13, y: 3))
+        path.line(to: NSPoint(x: 12.5, y: 10.5))
+        path.line(to: NSPoint(x: 12.5, y: 3))
         return path
     }
 

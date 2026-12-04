@@ -61,4 +61,35 @@ final class StatusItemIconTests: XCTestCase {
             XCTAssertGreaterThan(added, 12 * Double(scale * scale), "scale \(scale)")
         }
     }
+
+    /// Everything but the dot (and the gap around it) is the same with and without attention: the
+    /// knockout never trims the "M" or the "r".
+    func testAttentionLeavesTheMarkUntouched() {
+        let dot = StatusItemController.dotRect
+        let centre = NSPoint(x: dot.midX, y: dot.midY)
+        let dotRadius = dot.width / 2
+        // Dot radius, the gap, and half a pixel's diagonal: the gap's anti-aliased edge may touch pixels at its rim.
+        let gap: CGFloat = 0.5
+        for scale in [1, 2] {
+            let reach = dotRadius + gap + 0.71 / CGFloat(scale) / 2 + 0.01
+            let plain = render(StatusItemController.icon(attention: false), scale: scale)
+            let flagged = render(StatusItemController.icon(attention: true), scale: scale)
+            var compared = 0
+            for py in 0..<plain.pixelsHigh {
+                for px in 0..<plain.pixelsWide {
+                    let x = (CGFloat(px) + 0.5) / CGFloat(scale)
+                    let y = CGFloat(plain.pixelsHigh - 1 - py + 0) / CGFloat(scale) + 0.5 / CGFloat(scale)
+                    let distance = hypot(x - centre.x, y - centre.y)
+                    let a = plain.colorAt(x: px, y: py)?.alphaComponent ?? 0
+                    let b = flagged.colorAt(x: px, y: py)?.alphaComponent ?? 0
+                    // No solid stroke pixel is cleared anywhere outside the dot itself.
+                    if distance > dotRadius, a >= 0.5 { XCTAssertGreaterThanOrEqual(b, 0.5, "solid pixel cleared \(px),\(py) at scale \(scale)") }
+                    if distance <= reach { continue }
+                    XCTAssertEqual(a, b, accuracy: 0.001, "pixel \(px),\(py) at scale \(scale)")
+                    if a > 0 { compared += 1 }
+                }
+            }
+            XCTAssertGreaterThan(compared, 20, "the mark has ink outside the dot, scale \(scale)")
+        }
+    }
 }

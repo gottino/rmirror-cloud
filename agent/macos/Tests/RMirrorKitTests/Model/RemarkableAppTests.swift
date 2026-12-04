@@ -162,7 +162,6 @@ final class RemarkableAppTests: XCTestCase {
         XCTAssertEqual(SettingsCopy.openRemarkableAtStart, "Open the reMarkable app when rMirror starts")
         // The banned-word checks of each Copy file cover these strings through `allStrings`.
         XCTAssertTrue(MainCopy.allStrings.contains(MainCopy.remarkableNotRunningBody))
-        XCTAssertTrue(AppCopy.allStrings.contains(AppCopy.StatusMenu.remarkableNotRunning))
         XCTAssertTrue(SettingsCopy.generalStrings.contains(SettingsCopy.openRemarkableAtStartExplanation))
     }
 }
