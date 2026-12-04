@@ -8,7 +8,7 @@ public enum FirstPage: Equatable, Sendable {
     case fallback
 }
 
-/// Fetches the newest page of a freshly synced notebook, waits (politely) for its text and then its PDF.
+/// Fetches the newest page with text of a freshly synced notebook, waits (politely) for one and then its PDF.
 /// Never throws and never hangs: every failure, the timeout and a cancelled task all end in `.fallback`.
 /// `timeout` bounds the real waiting, API calls included: each call is raced against what is left of it.
 public struct FirstPageLoader: Sendable {
@@ -36,28 +36,42 @@ public struct FirstPageLoader: Sendable {
         notebooks.first { $0.selected && $0.syncedPages > 0 }
     }
 
+    /// How many of the newest pages are looked at. The newest page is often not one to show: a blank
+    /// page at the end of the notebook has no `.rm` file (a `not_synced` stub forever) or no text.
+    static let window = 10
+
+    /// Statuses after which a page's text will not come (the allowance is used up, or it was not read).
+    private static let finalStatuses: Set<String> = ["pending_quota", "failed", "skipped"]
+
+    /// The newest page with recognised text, if any.
+    static func pageToShow(in pages: [PageSummary]) -> PageSummary? {
+        pages.first { $0.ocrStatus == "completed" && !($0.ocrText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    /// True when nothing in the window can still bring a page to show: some page's text will never
+    /// come, and none is still being read. Blank pages and `not_synced` stubs do not count either way.
+    static func nothingToWaitFor(in pages: [PageSummary]) -> Bool {
+        let real = pages.filter { $0.ocrStatus != "not_synced" && $0.ocrStatus != "completed" }
+        return !real.isEmpty && real.allSatisfy { finalStatuses.contains($0.ocrStatus) }
+    }
+
+    /// Looks at the newest pages (`window`, newest first) and shows the newest one with text. Keeps
+    /// looking every `poll` while none has any, within `timeout`; a listing that fails is tried again.
     public func load(notebook: NotebookEntry) async -> FirstPage {
         let start = now()
         let uuid = notebook.uuid
         let api = self.api
+        let limit = Self.window
         while true {
             if Task.isCancelled || now() - start >= timeout { return .fallback }
-            guard let listing = await bounded(since: start, { try await api.notebookPages(uuid: uuid, offset: 0, limit: 1, order: .desc) })
-            else { return .fallback }
-            if let page = listing.pages.first {
-                switch page.ocrStatus {
-                case "completed":
-                    if let text = page.ocrText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        let id = page.id
-                        guard let pdf = await bounded(since: start, { try await api.pagePDF(id: id) }), !Task.isCancelled
-                        else { return .fallback }
-                        return .ready(notebookName: notebook.name, page: page, pageCount: listing.total, pdf: pdf)
-                    }
-                case "pending_quota", "failed", "skipped":
-                    return .fallback
-                default:
-                    break // not yet: still being read
+            if let listing = await bounded(since: start, { try await api.notebookPages(uuid: uuid, offset: 0, limit: limit, order: .desc) }) {
+                if let page = Self.pageToShow(in: listing.pages) {
+                    let id = page.id
+                    guard let pdf = await bounded(since: start, { try await api.pagePDF(id: id) }), !Task.isCancelled
+                    else { return .fallback }
+                    return .ready(notebookName: notebook.name, page: page, pageCount: listing.total, pdf: pdf)
                 }
+                if Self.nothingToWaitFor(in: listing.pages) { return .fallback }
             }
             let left = timeout - (now() - start)
             if left <= .zero { return .fallback }

@@ -58,7 +58,65 @@ final class FirstPageLoaderTests: XCTestCase {
         let mock = MockLocalAPI()
         mock.notebookPagesResult = .success(listing("completed", text: "Hi"))
         _ = await loader(mock).load(notebook: notebook)
-        XCTAssertEqual(mock.calls, [.notebookPages(uuid: notebook.uuid, offset: 0, limit: 1, order: .desc), .pagePDF(id: 77)])
+        XCTAssertEqual(mock.calls, [.notebookPages(uuid: notebook.uuid, offset: 0, limit: 10, order: .desc), .pagePDF(id: 77)])
+    }
+
+    /// The newest pages, newest first: (page number, status, text).
+    private func window(_ pages: [(Int, String, String?)], total: Int = 12) -> NotebookPages {
+        NotebookPages(pages: pages.map { PageSummary(id: 100 + $0.0, pageNumber: $0.0, ocrStatus: $0.1, ocrText: $0.2) },
+                      total: total, hasMore: true)
+    }
+
+    func testTrailingBlankPageIsSkipped() async {
+        let mock = MockLocalAPI()
+        mock.notebookPagesResult = .success(window([(12, "completed", "   "), (11, "completed", "Agenda"), (10, "completed", "Older")]))
+        let result = await loader(mock).load(notebook: notebook)
+        XCTAssertEqual(result, .ready(notebookName: notebook.name,
+                                      page: PageSummary(id: 111, pageNumber: 11, ocrStatus: "completed", ocrText: "Agenda"),
+                                      pageCount: 12, pdf: Data("%PDF-1.4 mock".utf8)))
+    }
+
+    func testTrailingNotSyncedStubIsSkipped() async {
+        let mock = MockLocalAPI()
+        mock.notebookPagesResult = .success(window([(12, "not_synced", nil), (11, "completed", "Agenda")]))
+        let result = await loader(mock).load(notebook: notebook)
+        guard case .ready(_, let page, _, _) = result else { return XCTFail("expected a page, got \(result)") }
+        XCTAssertEqual(page.pageNumber, 11)
+        XCTAssertEqual(mock.calls.count, 2, "one look, one PDF")
+    }
+
+    func testPicksTheNewestPageWithTextEvenWhileANewerOneIsBeingRead() async {
+        let mock = MockLocalAPI()
+        mock.notebookPagesResult = .success(window([(12, "not_synced", nil), (11, "processing", nil), (10, "completed", "Old")]))
+        let result = await loader(mock).load(notebook: notebook)
+        guard case .ready(_, let page, _, _) = result else { return XCTFail("expected a page, got \(result)") }
+        XCTAssertEqual(page.pageNumber, 10, "the newest page with text is shown at once; nothing waits for 11")
+    }
+
+    func testAllPendingUntilTimeout() async {
+        let mock = MockLocalAPI()
+        mock.notebookPagesResult = .success(window([(12, "pending", nil), (11, "pending", nil), (10, "processing", nil)]))
+        let result = await loader(mock, timeout: .seconds(9)).load(notebook: notebook)
+        XCTAssertEqual(result, .fallback)
+        XCTAssertEqual(mock.calls.count, 3, "looks at 0, 3 and 6 s")
+    }
+
+    func testOnlyBlankAndStubPagesKeepPollingUntilTimeout() async {
+        let mock = MockLocalAPI()
+        mock.notebookPagesResult = .success(window([(12, "not_synced", nil), (11, "completed", "")]))
+        let result = await loader(mock, timeout: .seconds(6)).load(notebook: notebook)
+        XCTAssertEqual(result, .fallback)
+        XCTAssertEqual(mock.calls.count, 2)
+    }
+
+    func testATransientListingErrorIsRetriedWithinTheBudget() async {
+        let mock = MockLocalAPI()
+        mock.notebookPagesResult = .failure(.coreUnreachable)
+        mock.onNotebookPages = {
+            if mock.calls.count >= 2 { mock.notebookPagesResult = .success(self.listing("completed", text: "Hi")) }
+        }
+        let result = await loader(mock).load(notebook: notebook)
+        guard case .ready = result else { return XCTFail("expected a page, got \(result)") }
     }
 
     func testFallbackAfterTimeout() async {
@@ -82,19 +140,20 @@ final class FirstPageLoaderTests: XCTestCase {
     func testFallbackOnTerminalStatusesWithoutWaiting() async {
         for status in ["pending_quota", "failed", "skipped"] {
             let mock = MockLocalAPI()
-            mock.notebookPagesResult = .success(listing(status, text: nil))
+            mock.notebookPagesResult = .success(window([(12, "not_synced", nil), (11, status, nil), (10, "completed", " ")]))
             let result = await loader(mock).load(notebook: notebook)
             XCTAssertEqual(result, .fallback, status)
             XCTAssertEqual(mock.calls.count, 1, status)
         }
     }
 
-    func testFallbackOnNotFoundAndOtherErrors() async {
+    func testFallbackOnNotFoundAndOtherErrorsOnceTheBudgetRunsOut() async {
         for error in [LocalAPIError.api(code: .notFound, status: 404, detail: nil), .coreUnreachable] {
             let mock = MockLocalAPI()
             mock.notebookPagesResult = .failure(error)
-            let result = await loader(mock).load(notebook: notebook)
+            let result = await loader(mock, timeout: .seconds(9)).load(notebook: notebook)
             XCTAssertEqual(result, .fallback)
+            XCTAssertEqual(mock.calls.count, 3, "an error is tried again at the next poll")
         }
     }
 
