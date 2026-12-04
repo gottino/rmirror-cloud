@@ -198,8 +198,9 @@ final class MainBrowserModel: ObservableObject {
     func setExpanded(_ next: Set<String>) {
         if showsTree { setOpen(next) } else if next != searchOpen { searchOpen = next }
     }
-    func expandAll() { setOpen(expandable) }
-    func collapseAll() { setOpen([]) }
+    /// The whole outline only; a search opens its own folders (the menu items are disabled then too).
+    func expandAll() { if showsTree { setOpen(expandable) } }
+    func collapseAll() { if showsTree { setOpen([]) } }
     var canExpandAll: Bool { !expandable.isSubset(of: open) }
     var canCollapseAll: Bool { !open.isEmpty }
 

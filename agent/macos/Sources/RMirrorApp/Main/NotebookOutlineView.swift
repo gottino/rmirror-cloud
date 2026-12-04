@@ -329,17 +329,39 @@ struct NotebookOutlineView: NSViewRepresentable {
 // MARK: - Outline view
 
 /// The outline with the list's own keys: Space flips the selected row's checkbox and Return does
-/// nothing. Everything else (arrows, type-select, Full Keyboard Access) is the system's.
+/// nothing. Everything else (arrows, type-select, Full Keyboard Access) is the system's. A Space typed
+/// in the middle of a type-select ("meeting n") stays part of the name being typed.
 final class NotebookOutlineTable: NSOutlineView {
     var onSpace: () -> Void = {}
     var onKeyboardFocus: (Bool) -> Void = { _ in }
+    /// How long after a typed character a Space still belongs to type-select.
+    var typeSelectWindow: TimeInterval = 1.0
+    var now: () -> Date = Date.init
+    private var lastCharacterKeyAt: Date?
+
+    /// Space flips a checkbox unless a character was typed less than `window` ago (type-select is under way).
+    static func shouldToggleOnSpace(lastCharacterKeyAt: Date?, now: Date, window: TimeInterval) -> Bool {
+        guard let last = lastCharacterKeyAt else { return true }
+        return now.timeIntervalSince(last) >= window
+    }
 
     override func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
         switch event.keyCode {
-        case 49 where plain: onSpace()
+        case 49 where plain:
+            if Self.shouldToggleOnSpace(lastCharacterKeyAt: lastCharacterKeyAt, now: now(), window: typeSelectWindow) {
+                lastCharacterKeyAt = nil
+                onSpace()
+            } else {
+                lastCharacterKeyAt = now()
+                super.keyDown(with: event)
+            }
         case 36, 76: break
-        default: super.keyDown(with: event)
+        default:
+            let typesText = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+                && (event.characters ?? "").unicodeScalars.contains { CharacterSet.alphanumerics.union(.punctuationCharacters).union(.symbols).contains($0) }
+            lastCharacterKeyAt = typesText ? now() : nil
+            super.keyDown(with: event)
         }
     }
 
@@ -443,7 +465,8 @@ final class NotebookOutlineCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func show(_ content: Content) {
-        guard content != shown else { return }
+        // A click steps the checkbox's own state before the model answers, so compare that too.
+        guard content != shown || checkbox.state != content.state else { return }
         shown = content
         checkbox.allowsMixedState = content.isFolder
         checkbox.state = content.state

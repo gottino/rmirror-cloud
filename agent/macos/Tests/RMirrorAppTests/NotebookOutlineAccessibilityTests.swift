@@ -81,9 +81,40 @@ final class NotebookOutlineAccessibilityTests: XCTestCase {
         XCTAssertEqual((element(off).accessibilityValue() as? NSNumber)?.intValue, 0)
     }
 
+    func testAClickedCheckboxGoesBackToTheModelState() {
+        let cell = NotebookOutlineCell()
+        let content = NotebookOutlineCell.Content(isFolder: false, title: "Meeting Notes", detail: nil, state: .on,
+                                                  status: "", statusKind: nil, accessibilityLabel: "", accessibilityHelp: "")
+        cell.show(content)
+        cell.checkbox.state = .off  // what a click does before the model answers
+        cell.show(content)
+        XCTAssertEqual(cell.checkbox.state, .on)
+    }
+
     func testDecorationsAreHiddenFromVoiceOver() {
         let cell = hosted(coordinator { _ in .off }.makeCell(for: .notebook("n")))
         XCTAssertFalse(cell.icon.isAccessibilityElement())
         XCTAssertFalse(cell.dot.isAccessibilityElement())
+    }
+}
+
+/// Space flips a checkbox, except while type-select is under way ("meeting n").
+final class NotebookOutlineSpaceKeyTests: XCTestCase {
+    private let start = Date(timeIntervalSinceReferenceDate: 0)
+
+    func testSpaceTogglesWhenNothingWasTyped() {
+        XCTAssertTrue(NotebookOutlineTable.shouldToggleOnSpace(lastCharacterKeyAt: nil, now: start, window: 1))
+    }
+
+    func testSpaceRightAfterALetterBelongsToTypeSelect() {
+        XCTAssertFalse(NotebookOutlineTable.shouldToggleOnSpace(lastCharacterKeyAt: start,
+                                                                now: start.addingTimeInterval(0.3), window: 1))
+    }
+
+    func testSpaceAfterThePauseToggles() {
+        XCTAssertTrue(NotebookOutlineTable.shouldToggleOnSpace(lastCharacterKeyAt: start,
+                                                               now: start.addingTimeInterval(1), window: 1))
+        XCTAssertTrue(NotebookOutlineTable.shouldToggleOnSpace(lastCharacterKeyAt: start,
+                                                               now: start.addingTimeInterval(5), window: 1))
     }
 }
