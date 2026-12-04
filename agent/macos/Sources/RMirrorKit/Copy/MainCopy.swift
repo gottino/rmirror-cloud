@@ -69,6 +69,9 @@ public enum MainCopy {
     public static let signInProblemBody = "Your sign-in has expired. New pages wait on this Mac until you sign in."
     public static let signIn = "Sign In…"
 
+    public static let serverUnreachableTitle = "Can't reach the rMirror server"
+    public static let serverUnreachableBody = "Your notebooks will sync when it's back."
+
     // MARK: reMarkable app not running
 
     public static let remarkableNotRunningTitle = "The reMarkable app isn't running"
@@ -284,6 +287,7 @@ public enum MainCopy {
             queuedChange, changesNotSaved, folderSheetTitle(name: "Work", pages: 31, remaining: 12),
             folderSheetTitle(name: "Home", pages: 1, remaining: 1), syncFolder, cancel, undoTick, undoUntick,
             tickActionName, untickActionName, signInProblemTitle, signInProblemBody, signIn,
+            serverUnreachableTitle, serverUnreachableBody,
             syncingSubtitle(uploaded: 3, total: 12), syncingSubtitle(uploaded: 3, total: nil), syncingSubtitle(uploaded: 0, total: nil),
             uploadsPausedSubtitle, waitingForRemarkableSubtitle, syncedAgoSubtitle("2 minutes ago"), notSyncedYetSubtitle,
             deletedTitle, deletedBody, syncAgain, keepRemoved, deletedWhen("yesterday"),

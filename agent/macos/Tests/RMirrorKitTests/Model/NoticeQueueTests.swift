@@ -14,6 +14,23 @@ final class NoticeQueueTests: XCTestCase {
         return state
     }
 
+    func testServerUnreachableShowsOnlyWhileOffline() {
+        XCTAssertEqual(queue(Fixtures.offlineState).items, [.serverUnreachable])
+        XCTAssertEqual(queue(Fixtures.checkingSignInState).items, [])
+        XCTAssertEqual(queue(Fixtures.readyState).items, [])
+    }
+
+    func testServerUnreachableComesRightAfterSignInProblem() {
+        var state = everything
+        state.auth = Fixtures.offlineState.auth
+        XCTAssertEqual(queue(state, running: false, online: 2).items,
+                       [.signInProblem, .serverUnreachable, .allowanceUsed, .remarkableNotRunning, .alreadyOnline(count: 2)])
+    }
+
+    func testServerUnreachableCanBeDismissed() {
+        XCTAssertEqual(queue(Fixtures.offlineState, dismissed: ["serverUnreachable"]).items, [])
+    }
+
     func testNothingToSayWhenAllIsWell() {
         XCTAssertEqual(queue(Fixtures.readyState).items, [])
         XCTAssertEqual(queue(nil).items, [])
@@ -24,7 +41,7 @@ final class NoticeQueueTests: XCTestCase {
         let items = queue(everything, running: false, online: 4).items
         XCTAssertEqual(items, [.signInProblem, .allowanceUsed, .remarkableNotRunning, .alreadyOnline(count: 4)])
         XCTAssertEqual(MainNoticeKind.allCases.map(\.dismissalKey), [
-            "signInProblem", "allowanceUsed", "uploadsPaused", "remarkableNotRunning", "alreadyOnline",
+            "signInProblem", "serverUnreachable", "allowanceUsed", "uploadsPaused", "remarkableNotRunning", "alreadyOnline",
         ])
     }
 

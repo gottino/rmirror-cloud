@@ -49,6 +49,9 @@ live core uploads real pages and spends the account's allowance: use the test ac
   and can close the tab, the address bar shows `/auth/done` with no token in it, and the rMirror window moves on by
   itself.
 - [ ] Same in Safari and in Chrome if both are installed.
+- [ ] Server unreachable (stored sign-in kept, e.g. staging with an expired certificate): the main window opens on the
+  list with a notice "Can't reach the rMirror server" and a Try Again button (it re-checks; the notice stays while the
+  server stays unreachable and goes once it answers). It is never a blank window without a button.
 
 ## 5. First run: first sync and first page (#37)
 
@@ -240,6 +243,10 @@ Built `.app` only. Three kinds, each posted once per occurrence.
   opens (the allowance loading on Account, "Limit pages per notebook" turned on in Sync) grows the window too.
 - [ ] Account: the email and "N of M pages left this month · resets D Month" match the main window's footer. Open
   Account on the Web opens the browser. Sign Out… asks first; Cancel keeps you signed in. Sign out and in again.
+- [ ] Account while signed out: "Not signed in" with a Sign In… button; it brings the main window forward and opens the
+  browser sign-in. Account while the server cannot be reached (stored sign-in kept): the email, "Can't reach the rMirror
+  server right now." and Sign Out… (no Sign In…).
+- [ ] Settings title: clicking General, Account and Sync in the toolbar changes the window title to match each time.
 - [ ] Window size across sign-out and sign-in: make the main window clearly larger than its minimum, sign out. The
   window shrinks to the compact 520 pt sign-in page; after signing in it goes back to the main list at the size you
   left it, not stuck at the compact size or at the old page's height.

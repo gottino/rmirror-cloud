@@ -4,21 +4,24 @@ import Foundation
 /// applies is the one on screen (`NoticeQueue.current`).
 public enum MainNoticeKind: Equatable, CaseIterable, Sendable {
     case signInProblem
+    case serverUnreachable
     case allowanceUsed
     case uploadsPaused
     case remarkableNotRunning
     case alreadyOnline(count: Int)
 
     public static var allCases: [MainNoticeKind] {
-        [.signInProblem, .allowanceUsed, .uploadsPaused, .remarkableNotRunning, .alreadyOnline(count: 0)]
+        [.signInProblem, .serverUnreachable, .allowanceUsed, .uploadsPaused, .remarkableNotRunning, .alreadyOnline(count: 0)]
     }
 
     /// The stable string `NoticeQueue.dismissed` holds for this kind: the case name, nothing else
-    /// ("signInProblem", "allowanceUsed", "uploadsPaused", "remarkableNotRunning", "alreadyOnline").
+    /// ("signInProblem", "serverUnreachable", "allowanceUsed", "uploadsPaused", "remarkableNotRunning",
+    /// "alreadyOnline").
     /// The count of `alreadyOnline` is not part of it, so dismissing hides the kind whatever the count.
     public var dismissalKey: String {
         switch self {
         case .signInProblem: return "signInProblem"
+        case .serverUnreachable: return "serverUnreachable"
         case .allowanceUsed: return "allowanceUsed"
         case .uploadsPaused: return "uploadsPaused"
         case .remarkableNotRunning: return "remarkableNotRunning"
@@ -41,6 +44,8 @@ public struct NoticeQueue: Equatable, Sendable {
         let allowanceExhausted = state?.quota?.isExhausted == true
 
         if reason == .signIn { kinds.append(.signInProblem) }
+        // A stored sign-in the cloud cannot confirm (the server is down or the network is). The core keeps retrying.
+        if state?.auth.state == .offline { kinds.append(.serverUnreachable) }
         if allowanceExhausted { kinds.append(.allowanceUsed) }
         if !syncing, let state, Self.canTryAgain(state) { kinds.append(.uploadsPaused) }
         if !remarkableRunning { kinds.append(.remarkableNotRunning) }

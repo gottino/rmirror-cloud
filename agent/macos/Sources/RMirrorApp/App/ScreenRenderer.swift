@@ -303,6 +303,7 @@ enum ScreenRenderer {
             firstPage("first-page-ready-running", sampleReady, state: syncing),
             firstPage("first-page-fallback", .fallback),
             mainList("ready"),
+            mainList("ready-offline", state: Fixtures.offlineState),
             mainList("ready-syncing", state: syncing),
             // A tick made while a sync runs: the subtitle says it follows.
             mainList("ready-queued", state: syncing, phase: .queued),
@@ -340,6 +341,7 @@ enum ScreenRenderer {
             settingsPane("settings-general") { GeneralPane() },
             settingsPane("settings-account") { AccountPane() },
             settingsPane("settings-account-signed-out", state: Fixtures.signedOutState) { AccountPane() },
+            settingsPane("settings-account-offline", state: Fixtures.offlineState) { AccountPane() },
             settingsPane("settings-sync") { SyncPane() },
             settingsPane("settings-developer") { DeveloperPane() },
         ]

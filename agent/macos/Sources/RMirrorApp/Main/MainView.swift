@@ -132,6 +132,7 @@ struct MainView: View {
     private func action(for kind: MainNoticeKind) -> (() -> Void)? {
         switch kind {
         case .signInProblem: return { Task { await store.beginSignIn() } }
+        case .serverUnreachable: return { Task { await store.refresh() } }
         case .allowanceUsed: return nil
         case .uploadsPaused: return { Task { await store.resumeSync() } }
         case .remarkableNotRunning:

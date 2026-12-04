@@ -86,6 +86,9 @@ struct NoticeStrip: View {
         case .signInProblem:
             return Content(systemImage: "person.crop.circle.badge.exclamationmark", title: MainCopy.signInProblemTitle,
                            lines: [MainCopy.signInProblemBody], action: MainCopy.signIn, attention: true)
+        case .serverUnreachable:
+            return Content(systemImage: "icloud.slash", title: MainCopy.serverUnreachableTitle,
+                           lines: [MainCopy.serverUnreachableBody], action: MainCopy.tryAgain, attention: true)
         case .allowanceUsed:
             return Content(systemImage: "pause.circle", title: MainCopy.allowanceExhaustedTitle,
                            lines: MainCopy.allowanceExhaustedLines(uploadsPaused: uploadsPaused, resetDay: resetDay),
