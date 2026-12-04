@@ -188,15 +188,23 @@ final class MainBrowserModel: ObservableObject {
             apply(NotebookList.toggling(id, in: selection))
         case .folder(let id):
             let next = tree.togglingFolder(id, in: selection, visible: searchVisible)
-            let pages = newPages(next)
-            if pages > 0, NotebookList.exceedsAllowance(pages: pages, quota: quota),
-               let remaining = NotebookList.remainingPages(quota) {
-                folderSyncRequest = FolderSyncRequest(folderID: id, folderName: tree.folders[id]?.name ?? "",
-                                                      pages: pages, remaining: remaining)
+            if let request = folderRequestIfOverAllowance(id, next) {
+                folderSyncRequest = request
                 return
             }
-            apply(next)
+            apply(next, folderID: id)
         }
+    }
+
+    /// A folder change that would upload more pages than are left this month: the sheet's question.
+    private func folderRequestIfOverAllowance(_ folderID: String, _ next: Set<String>,
+                                              actionName: String? = nil, isUndoOrRedo: Bool = false) -> FolderSyncRequest? {
+        let pages = newPages(next)
+        guard pages > 0, NotebookList.exceedsAllowance(pages: pages, quota: quota),
+              let remaining = NotebookList.remainingPages(quota) else { return nil }
+        return FolderSyncRequest(folderID: folderID, folderName: tree.folders[folderID]?.name ?? "",
+                                 pages: pages, remaining: remaining,
+                                 selection: isUndoOrRedo ? next : nil, actionName: actionName)
     }
 
     /// "Sync Folder" in the sheet.
@@ -204,7 +212,12 @@ final class MainBrowserModel: ObservableObject {
         guard let request = folderSyncRequest else { return }
         folderSyncRequest = nil
         keepRowsOnScreen()
-        apply(tree.togglingFolder(request.folderID, in: selection, visible: searchVisible))
+        if let earlier = request.selection {
+            apply(NotebookList.reconciling(draft: earlier, with: notebooks), actionName: request.actionName,
+                  folderID: request.folderID)
+        } else {
+            apply(tree.togglingFolder(request.folderID, in: selection, visible: searchVisible), folderID: request.folderID)
+        }
     }
 
     func cancelFolderSync() { folderSyncRequest = nil }
@@ -275,24 +288,33 @@ final class MainBrowserModel: ObservableObject {
     }
 
     /// Shows `next`, makes it undoable and sends it. Undo and Redo come back here, so they are sent too.
-    private func apply(_ next: Set<String>, actionName: String? = nil) {
+    /// `folderID`: the change was a folder's, so undoing or redoing it asks first like the folder did.
+    private func apply(_ next: Set<String>, actionName: String? = nil, folderID: String? = nil) {
         let previous = selection
         guard next != previous else { return }
         let name = actionName ?? (next.isSubset(of: previous) ? MainCopy.untickActionName : MainCopy.tickActionName)
         setSelection(next)
         if let undoManager {
             undoManager.registerUndo(withTarget: self) { model in
-                MainActor.assumeIsolated { model.restore(previous, actionName: name) }
+                MainActor.assumeIsolated { model.restore(previous, actionName: name, folderID: folderID) }
             }
             undoManager.setActionName(name)
         }
         committer?.change(to: NotebookList.orderedSelection(notebooks, draft: next), saved: saved)
     }
 
-    /// Undo or Redo: back to an earlier selection, keeping the original action's name for the other direction.
-    private func restore(_ earlier: Set<String>, actionName: String) {
+    /// Undo or Redo: back to an earlier selection, keeping the original action's name for the other
+    /// direction. A folder's change that would now upload more pages than are left asks first (Cancel
+    /// leaves the ticks as they are; the step is then gone from the undo history).
+    private func restore(_ earlier: Set<String>, actionName: String, folderID: String?) {
         keepRowsOnScreen()
-        apply(NotebookList.reconciling(draft: earlier, with: notebooks), actionName: actionName)
+        let target = NotebookList.reconciling(draft: earlier, with: notebooks)
+        if let folderID,
+           let request = folderRequestIfOverAllowance(folderID, target, actionName: actionName, isUndoOrRedo: true) {
+            folderSyncRequest = request
+            return
+        }
+        apply(target, actionName: actionName, folderID: folderID)
     }
 
     private func setSelection(_ next: Set<String>) {

@@ -9,6 +9,10 @@ struct FolderSyncRequest: Identifiable, Equatable {
     let pages: Int
     /// Pages left this month.
     let remaining: Int
+    /// Undo or Redo of a folder tick: the selection it goes back to, and the action's name. Nil for a
+    /// click on the folder's checkbox.
+    var selection: Set<String>? = nil
+    var actionName: String? = nil
 
     var id: String { folderID }
 }

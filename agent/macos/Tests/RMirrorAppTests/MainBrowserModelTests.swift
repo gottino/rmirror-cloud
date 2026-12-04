@@ -107,6 +107,44 @@ final class MainBrowserModelTests: XCTestCase {
         XCTAssertTrue(uuids.contains("nb-taxes"))
     }
 
+    func testRedoOfAFolderOverThePagesLeftAsksFirst() async {
+        model.quota = QuotaInfo(used: 196, limit: 200, remaining: 4)
+        userAction { model.toggle(.folder("f-home-finance")) }
+        userAction { model.confirmFolderSync() }
+        await settle { sent.count == 1 }
+        undo.undo()
+        XCTAssertFalse(model.isSelected("nb-taxes"), "undo only removes: no question")
+        await settle { sent.count == 2 }
+
+        undo.redo()
+        XCTAssertFalse(model.isSelected("nb-taxes"), "nothing changes before the answer")
+        XCTAssertEqual(model.folderSyncRequest?.pages, 11)
+        XCTAssertEqual(model.folderSyncRequest?.folderName, "Finance")
+        model.cancelFolderSync()
+        XCTAssertFalse(model.isSelected("nb-taxes"))
+
+        // Asked again and confirmed: the redo goes through.
+        userAction { model.toggle(.folder("f-home-finance")) }
+        userAction { model.confirmFolderSync() }
+        XCTAssertTrue(model.isSelected("nb-taxes"))
+    }
+
+    func testUndoOfAFolderUntickOverThePagesLeftAsksFirstAndConfirmApplies() async {
+        // Budget and Taxes are both ticked, then the folder is unticked; undoing that would add 20 pages.
+        model.quota = QuotaInfo(used: 24, limit: 200, remaining: 176)
+        userAction { model.toggle(.folder("f-home-finance")) }
+        userAction { model.toggle(.folder("f-home-finance")) }
+        XCTAssertFalse(model.isSelected("nb-taxes"))
+        model.quota = QuotaInfo(used: 196, limit: 200, remaining: 4)
+
+        undo.undo()
+        XCTAssertNotNil(model.folderSyncRequest)
+        XCTAssertFalse(model.isSelected("nb-taxes"))
+        userAction { model.confirmFolderSync() }
+        XCTAssertTrue(model.isSelected("nb-taxes"), "the undone selection is applied, not a fresh folder toggle")
+        XCTAssertTrue(model.isSelected("nb-budget"))
+    }
+
     func testFolderWithinThePagesLeftAppliesAtOnce() {
         userAction { model.toggle(.folder("f-home-finance")) }
         XCTAssertNil(model.folderSyncRequest)
