@@ -27,7 +27,7 @@ The app starts the core as a plain child process:
 | stdout | After the ready line the core writes nothing more to stdout (logs go to the log file). The app must still keep draining stdout (and stderr) for the core's whole life so a write can never block it. |
 | Stop | `SIGTERM` → clean shutdown (existing `Agent.shutdown()`), exit 0. |
 | Exit codes | `0` clean stop · `3` port already in use on `127.0.0.1` or `[::1]` (another rMirror is running) · `4` no valid launch token on stdin (missing, empty, shorter than 32 characters, not within 10 s, or EOF first) · `1` anything else. |
-| Logs | `~/Library/Logs/rMirror/agent.log` (+ rotations `.1`–`.5`), beside the app's `core-failures.log`. Settings and upload records: `~/Library/Application Support/rMirror/`. Builds before 2.0 used `~/.config/rmirror/`; the core moves those files once at start-up (`app/storage.py`). Nothing sensitive on stdout/stderr. |
+| Logs | `~/Library/Logs/rMirror/agent.log` (+ rotations `.1`–`.3`, 5 MB each, user-only), beside the app's `core-failures.log`. Settings and upload records: `~/Library/Application Support/rMirror/`. Builds before 2.0 used `~/.config/rmirror/`; the core moves those files once at start-up (`app/storage.py`). Nothing sensitive on stdout/stderr. |
 
 ## Request rules
 
