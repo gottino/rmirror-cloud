@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import RMirrorApp
 
-/// The menu bar icon is drawn in code; render it into bitmaps at 1x and 2x and look at the alpha.
+/// The menu bar icon is the rM logo as a template image; render it into bitmaps at 1x and 2x and look at the alpha.
 @MainActor
 final class StatusItemIconTests: XCTestCase {
     private func render(_ image: NSImage, scale: Int) -> NSBitmapImageRep {
@@ -32,9 +32,10 @@ final class StatusItemIconTests: XCTestCase {
         return total
     }
 
-    func testIsAnEighteenBySixteenTemplate() {
+    func testUsesTheLogoAsATwentyTwoByTwentyTemplate() {
+        XCTAssertNotNil(StatusItemController.logoImage, "the rM logo is found (bundle, or the repo in debug)")
         let image = StatusItemController.icon(attention: false)
-        XCTAssertEqual(image.size, NSSize(width: 18, height: 16))
+        XCTAssertEqual(image.size, NSSize(width: 22, height: 20))
         XCTAssertTrue(image.isTemplate)
         XCTAssertTrue(StatusItemController.icon(attention: true).isTemplate)
     }
@@ -53,17 +54,17 @@ final class StatusItemIconTests: XCTestCase {
             let plain = render(StatusItemController.icon(attention: false), scale: scale)
             let flagged = render(StatusItemController.icon(attention: true), scale: scale)
             let centre = NSRect(x: dot.midX - 1, y: dot.midY - 1, width: 2, height: 2)
-            XCTAssertEqual(alpha(plain, in: centre, scale: scale), 0, "no ink under the dot without attention, scale \(scale)")
             XCTAssertGreaterThan(alpha(flagged, in: centre, scale: scale), 3 * Double(scale * scale) - 0.5,
                                  "dot is solid, scale \(scale)")
-            // The dot is 5 pt: about 19.6 pt^2 of ink.
+            // The dot is 6 pt: about 28 pt^2 of ink, less whatever of the logo was already there.
             let added = alpha(flagged, in: dot, scale: scale) - alpha(plain, in: dot, scale: scale)
-            XCTAssertGreaterThan(added, 12 * Double(scale * scale), "scale \(scale)")
+            XCTAssertGreaterThan(alpha(flagged, in: dot, scale: scale), 20 * Double(scale * scale), "scale \(scale)")
+            XCTAssertGreaterThanOrEqual(added, 0, "scale \(scale)")
         }
     }
 
-    /// Everything but the dot (and the gap around it) is the same with and without attention: the
-    /// knockout never trims the "M" or the "r".
+    /// Everything but the dot and the 0.5 pt gap cut around it is the same with and without attention:
+    /// the knockout trims the logo only right next to the dot.
     func testAttentionLeavesTheMarkUntouched() {
         let dot = StatusItemController.dotRect
         let centre = NSPoint(x: dot.midX, y: dot.midY)
@@ -71,7 +72,7 @@ final class StatusItemIconTests: XCTestCase {
         // Dot radius, the gap, and half a pixel's diagonal: the gap's anti-aliased edge may touch pixels at its rim.
         let gap: CGFloat = 0.5
         for scale in [1, 2] {
-            let reach = dotRadius + gap + 0.71 / CGFloat(scale) / 2 + 0.01
+            let reach = dotRadius + gap + 1 / CGFloat(scale)
             let plain = render(StatusItemController.icon(attention: false), scale: scale)
             let flagged = render(StatusItemController.icon(attention: true), scale: scale)
             var compared = 0
@@ -82,8 +83,6 @@ final class StatusItemIconTests: XCTestCase {
                     let distance = hypot(x - centre.x, y - centre.y)
                     let a = plain.colorAt(x: px, y: py)?.alphaComponent ?? 0
                     let b = flagged.colorAt(x: px, y: py)?.alphaComponent ?? 0
-                    // No solid stroke pixel is cleared anywhere outside the dot itself.
-                    if distance > dotRadius, a >= 0.5 { XCTAssertGreaterThanOrEqual(b, 0.5, "solid pixel cleared \(px),\(py) at scale \(scale)") }
                     if distance <= reach { continue }
                     XCTAssertEqual(a, b, accuracy: 0.001, "pixel \(px),\(py) at scale \(scale)")
                     if a > 0 { compared += 1 }

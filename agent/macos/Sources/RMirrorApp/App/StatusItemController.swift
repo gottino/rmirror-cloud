@@ -131,24 +131,29 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     // MARK: Icon
 
-    /// The rM mark, drawn in code as a template image so it follows the menu bar's light or dark
-    /// appearance and stays sharp at 1x and 2x. With `attention`, a 5 pt dot sits at the top right,
-    /// with a 0.5 pt gap cut around it (clear of the "M") so it reads against the "M".
+    /// The rM logo (the handwritten mark, `agent/resources/menubar_icon.png`) as a template image, so it
+    /// follows the menu bar's light or dark appearance. With `attention`, a 6 pt dot sits at the top right,
+    /// with a 0.5 pt gap cut around it so it reads against the "M". If the logo file is missing, the mark
+    /// is drawn in code instead.
     static func icon(attention: Bool = false) -> NSImage {
-        let image = NSImage(size: iconSize, flipped: false) { _ in
-            NSColor.black.setStroke()
-            NSColor.black.setFill()
-            let mark = markPath()
-            mark.lineWidth = 1.7
-            mark.lineCapStyle = .round
-            mark.lineJoinStyle = .round
-            mark.stroke()
+        let image = NSImage(size: iconSize, flipped: false) { rect in
+            if let logo = logoImage {
+                logo.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+            } else {
+                NSColor.black.setStroke()
+                let mark = markPath()
+                mark.lineWidth = 1.7
+                mark.lineCapStyle = .round
+                mark.lineJoinStyle = .round
+                mark.stroke()
+            }
             if attention {
                 // Cut a gap in the mark, then draw the dot in the gap.
                 NSGraphicsContext.current?.saveGraphicsState()
                 NSGraphicsContext.current?.compositingOperation = .clear
                 NSBezierPath(ovalIn: dotRect.insetBy(dx: -0.5, dy: -0.5)).fill()
                 NSGraphicsContext.current?.restoreGraphicsState()
+                NSColor.black.setFill()
                 NSBezierPath(ovalIn: dotRect).fill()
             }
             return true
@@ -157,11 +162,28 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return image
     }
 
-    static let iconSize = NSSize(width: 18, height: 16)
-    /// Where the attention dot sits (top right, 5 pt across).
-    static let dotRect = NSRect(x: 13, y: 11, width: 5, height: 5)
+    /// The logo artwork is 48 x 44 px; shown at 22 x 20 pt it stays sharp on Retina displays.
+    static let iconSize = NSSize(width: 22, height: 20)
+    /// Where the attention dot sits (top right, 6 pt across).
+    static let dotRect = NSRect(x: 16, y: 14, width: 6, height: 6)
 
-    /// A small "r" and a capital "M", as strokes.
+    /// `MenuBarIcon.png` from the app bundle (the build script copies `agent/resources/menubar_icon.png`
+    /// there). When running from the build folder during development, the file is read from the repo.
+    static let logoImage: NSImage? = {
+        if let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png"),
+           let image = NSImage(contentsOf: url) {
+            return image
+        }
+        #if DEBUG
+        var folder = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { folder.deleteLastPathComponent() }   // …/agent
+        let source = folder.appendingPathComponent("resources/menubar_icon.png")
+        if let image = NSImage(contentsOf: source) { return image }
+        #endif
+        return nil
+    }()
+
+    /// Fallback when the logo file is missing: a small "r" and a capital "M", as strokes.
     private static func markPath() -> NSBezierPath {
         let path = NSBezierPath()
         // r: stem with an arm curling to the right.

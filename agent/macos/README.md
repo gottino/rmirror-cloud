@@ -59,7 +59,7 @@ Hand checks before a release: [`docs/hand-test.md`](docs/hand-test.md).
   app not running, notebooks already online); `StatusLine` writes the subtitle. The status item uses the same two.
 - **Settings** (`Sources/RMirrorApp/Settings/`): a toolbar window with General, Account and Sync panes; Developer
   appears only when Option is held as Settings opens. Panes resize to their content.
-- **Status item** (`StatusItemController`): a vector template icon ("rM"), with a dot while something needs you, and
+- **Status item** (`StatusItemController`): the handwritten rM logo as a template icon (`agent/resources/menubar_icon.png`), with a dot while something needs you, and
   a standard menu (status line, allowance, Sync Now, Open rMirror, Open on the Web, Resume Syncing while paused,
   Open reMarkable, Settings, updates, Help, Quit).
 - **Notifications** (`Notifier`): only three problems (sign-in expired, no reMarkable app for 3 days with notebooks
