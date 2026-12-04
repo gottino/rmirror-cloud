@@ -1,0 +1,181 @@
+import XCTest
+@testable import RMirrorKit
+
+/// A sleep the test wakes by hand.
+@MainActor
+private final class SleepGate {
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    var sleepers: Int { waiting.count }
+    func sleep(_ duration: Duration) async throws {
+        await withCheckedContinuation { waiting.append($0) }
+    }
+    func releaseAll() {
+        let all = waiting
+        waiting = []
+        all.forEach { $0.resume() }
+    }
+}
+
+@MainActor
+final class SelectionCommitterTests: XCTestCase {
+    private var gate = SleepGate()
+    private var commits: [CommitKind] = []
+    private var outcomes: [CommitOutcome] = []
+
+    private func makeCommitter() -> SelectionCommitter {
+        gate = SleepGate()
+        commits = []
+        outcomes = []
+        return SelectionCommitter(sleep: { [gate] in try await gate.sleep($0) }, commit: { [unowned self] kind in
+            self.commits.append(kind)
+            return self.outcomes.isEmpty ? .done : self.outcomes.removeFirst()
+        })
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = Date().addingTimeInterval(3)
+        while !condition() {
+            if Date() > deadline { XCTFail("timed out", file: file, line: line); return }
+            try? await Task.sleep(nanoseconds: 2_000_000)
+        }
+    }
+
+    /// Ticks, lets the debounce pass and waits for the commit to be sent and answered.
+    private func tick(_ committer: SelectionCommitter, _ selection: [String], saved: Set<String> = []) async {
+        let before = commits.count
+        committer.change(to: selection, saved: saved)
+        await waitUntil { self.gate.sleepers > 0 }
+        gate.releaseAll()
+        await waitUntil { self.commits.count > before && committer.phase != .committing }
+    }
+
+    func testRapidTicksDebounceToOneCommit() async {
+        let committer = makeCommitter()
+        committer.change(to: ["a"], saved: [])
+        committer.change(to: ["a", "b"], saved: [])
+        committer.change(to: ["a", "b", "c"], saved: [])
+        XCTAssertEqual(committer.phase, .waiting)
+        await waitUntil { self.gate.sleepers == 3 }
+        gate.releaseAll()
+        await waitUntil { committer.phase == .idle }
+        XCTAssertEqual(commits, [.sync(["a", "b", "c"])])
+    }
+
+    func testAddingNotebookCommitsAsSync() async {
+        let committer = makeCommitter()
+        await tick(committer, ["a", "b"], saved: ["a"])
+        XCTAssertEqual(commits, [.sync(["a", "b"])])
+    }
+
+    func testUntickOnlyCommitsAsSave() async {
+        let committer = makeCommitter()
+        await tick(committer, ["a"], saved: ["a", "b"])
+        XCTAssertEqual(commits, [.save(["a"])])
+        await tick(committer, [], saved: ["a"])
+        XCTAssertEqual(commits.last, .save([]))
+    }
+
+    func testBusyQueuesOneFollowUp() async {
+        let committer = makeCommitter()
+        outcomes = [.busy]
+        await tick(committer, ["a"])
+        XCTAssertEqual(committer.phase, .queued)
+
+        committer.change(to: ["a", "b"], saved: [])
+        committer.change(to: ["a", "b", "c"], saved: [])
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(gate.sleepers, 0, "nothing is armed while queued")
+        XCTAssertEqual(commits.count, 1)
+        XCTAssertEqual(committer.phase, .queued)
+
+        committer.syncFinished()
+        await waitUntil { committer.phase == .idle }
+        XCTAssertEqual(commits, [.sync(["a"]), .sync(["a", "b", "c"])])
+
+        committer.syncFinished()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(commits.count, 2, "syncFinished with nothing queued sends nothing")
+    }
+
+    func testFailedCommitKeepsDraftAndRetriesOnNextChange() async {
+        let committer = makeCommitter()
+        outcomes = [.failed(.notSignedIn)]
+        await tick(committer, ["a"])
+        XCTAssertEqual(committer.phase, .failed(.notSignedIn))
+
+        await tick(committer, ["a", "b"])
+        XCTAssertEqual(commits, [.sync(["a"]), .sync(["a", "b"])])
+        XCTAssertEqual(committer.phase, .idle)
+    }
+
+    func testChangeDuringCommitRearmsDebounceAfterIt() async {
+        gate = SleepGate()
+        let releaseCommit = AsyncGate()
+        let recorder = Recorder()
+        let slow = SelectionCommitter(sleep: { [gate] in try await gate.sleep($0) }, commit: { kind in
+            recorder.kinds.append(kind)
+            if recorder.kinds.count == 1 { await releaseCommit.wait() }
+            return .done
+        })
+        slow.change(to: ["a"], saved: [])
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { slow.phase == .committing }
+
+        slow.change(to: ["a", "b"], saved: [])
+        XCTAssertEqual(slow.phase, .committing)
+        XCTAssertEqual(recorder.kinds.count, 1, "never two commits at once")
+        releaseCommit.open()
+        await waitUntil { slow.phase == .waiting }
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { slow.phase == .idle }
+        XCTAssertEqual(recorder.kinds, [.sync(["a"]), .sync(["a", "b"])])
+    }
+
+    func testFlushForQuitSavesQueuedChange() async {
+        let committer = makeCommitter()
+        outcomes = [.busy]
+        await tick(committer, ["a"])
+        committer.change(to: ["a", "b"], saved: [])
+        await committer.flushForQuit()
+        XCTAssertEqual(commits, [.sync(["a"]), .save(["a", "b"])])
+    }
+
+    func testFlushForQuitSavesChangeStillWaitingForTheDebounce() async {
+        let committer = makeCommitter()
+        committer.change(to: ["a"], saved: [])
+        await committer.flushForQuit()
+        XCTAssertEqual(commits, [.save(["a"])])
+        gate.releaseAll()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(commits.count, 1, "the stale debounce must not commit again")
+    }
+
+    func testFlushForQuitWhenIdleCommitsNothing() async {
+        let committer = makeCommitter()
+        await committer.flushForQuit()
+        XCTAssertTrue(commits.isEmpty)
+        await tick(committer, ["a"])
+        await committer.flushForQuit()
+        XCTAssertEqual(commits.count, 1)
+    }
+}
+
+@MainActor
+private final class Recorder { var kinds: [CommitKind] = [] }
+
+@MainActor
+private final class AsyncGate {
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+}

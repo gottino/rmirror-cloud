@@ -311,4 +311,49 @@ final class AppStoreFlowTests: XCTestCase {
         let unreachable = await running.checkForUpdate()
         XCTAssertEqual(unreachable, .coreNotRunning)
     }
+
+    // MARK: Committing ticks
+
+    func testCommitSyncAnswersBusyWhenASyncIsAlreadyRunning() async {
+        let api = MockLocalAPI()
+        let store = makeStore(api)
+        store.coreStatusChanged(.running(connection))
+        await settle()
+        api.actionResult = .failure(.api(code: .syncAlreadyRunning, status: 409, detail: nil))
+        let outcome = await store.commit(.sync(["nb-meeting-notes"]))
+        XCTAssertEqual(outcome, .busy)
+        XCTAssertNil(store.problem, "a queued change is not a problem to show")
+    }
+
+    func testCommitMapsOtherFailuresAndSuccess() async {
+        let api = MockLocalAPI()
+        let store = makeStore(api)
+        store.coreStatusChanged(.running(connection))
+        await settle()
+        api.actionResult = .failure(.api(code: .notSignedIn, status: 401, detail: nil))
+        let failed = await store.commit(.save(["nb-meeting-notes"]))
+        XCTAssertEqual(failed, .failed(.notSignedIn))
+        api.actionResult = .success(())
+        let saved = await store.commit(.save(["nb-meeting-notes"]))
+        XCTAssertEqual(saved, .done)
+        XCTAssertTrue(api.calls.contains(.setSelection(syncAll: false, selectedNotebooks: ["nb-meeting-notes"])))
+    }
+
+    func testSyncFinishedFiresWhenRunningBecomesDone() async {
+        let api = MockLocalAPI(state: Fixtures.firstSyncRunningState)
+        let store = makeStore(api)
+        var fired = 0
+        let subscription = store.syncFinished.sink { fired += 1 }
+        store.coreStatusChanged(.running(connection))
+        await settle()
+        await store.refresh()
+        XCTAssertEqual(store.state?.sync.state, .running)
+        XCTAssertEqual(fired, 0)
+        api.stateResult = .success(laterSyncDoneState)
+        await store.refresh()
+        XCTAssertEqual(fired, 1)
+        await store.refresh()
+        XCTAssertEqual(fired, 1, "done to done is not a finish")
+        subscription.cancel()
+    }
 }

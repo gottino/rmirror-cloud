@@ -73,6 +73,10 @@ public final class AppStore: ObservableObject {
     /// the dismissal failed (then it may come back).
     @Published public private(set) var selectionNoticeHidden = false
 
+    private let syncFinishedSubject = PassthroughSubject<Void, Never>()
+    /// Fires when the core's sync goes from running to done or idle.
+    public var syncFinished: AnyPublisher<Void, Never> { syncFinishedSubject.eraseToAnyPublisher() }
+
     // MARK: Dependencies
 
     public struct Dependencies {
@@ -238,6 +242,9 @@ public final class AppStore: ObservableObject {
             let previousStage = stage
             let previousState = state
             state = newState
+            if previousState?.sync.state == .running, newState.sync.state != .running {
+                syncFinishedSubject.send()
+            }
             if newState.auth.signedIn { isWaitingForSignIn = false }
             if selectionNoticeHidden, newState.catchUp.unselectedOnServer == 0 || reshowSelectionNotice {
                 selectionNoticeHidden = false
@@ -404,6 +411,25 @@ public final class AppStore: ObservableObject {
         let saved = await perform { try await $0.setSelection(syncAll: false, selectedNotebooks: notebookUUIDs) }
         if saved { await reloadNotebooks() }
         return saved
+    }
+
+    /// Sends one change to the ticked notebooks: a sync for ticks that add notebooks, a plain save
+    /// otherwise. A sync already running is not a problem to show: the caller queues the change.
+    public func commit(_ kind: CommitKind) async -> CommitOutcome {
+        let ok: Bool
+        switch kind {
+        case .sync(let uuids):
+            if isStartingSync { return .busy }
+            ok = await syncSelection(notebookUUIDs: uuids)
+        case .save(let uuids):
+            ok = await saveSelection(notebookUUIDs: uuids)
+        }
+        if ok { return .done }
+        if problem == .syncAlreadyRunning {
+            problem = nil
+            return .busy
+        }
+        return .failed(problem ?? .other)
     }
 
     public func resumeSync() async {
