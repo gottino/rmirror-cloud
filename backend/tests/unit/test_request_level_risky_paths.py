@@ -150,8 +150,11 @@ def test_real_rm_file_through_the_whole_converter(db, api):
     assert any(k.endswith(".pdf") and v.startswith(b"%PDF") for k, v in storage.stored.items())
 
 
-def test_unreadable_rm_file_stores_no_page_and_skips_ocr(db, api):
-    """The real content check rejects garbage: no OCR, no quota use, no page row."""
+def test_unreadable_rm_file_becomes_a_failed_page_and_skips_ocr(db, api):
+    """Garbage is not an empty page: a FAILED page with a reason, no OCR, no quota use.
+
+    More cases (version 5 pages, stubs, half-written files) are in test_rm_v5_upload.py.
+    """
     client, user, storage = api
     ocr = MagicMock()
     ocr.extract_text_from_pdf = AsyncMock(return_value="never")
@@ -161,11 +164,14 @@ def test_unreadable_rm_file_stores_no_page_and_skips_ocr(db, api):
 
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body["page_count"] == 0 and body["page_id"] is None and body["extracted_text"] == ""
+    assert body["ocr_status"] == "failed" and body["extracted_text"] == ""
     ocr.extract_text_from_pdf.assert_not_awaited()
     db.expire_all()
-    assert db.query(Page).count() == 0
-    assert storage.stored == {}
+    page = db.query(Page).one()
+    assert page.id == body["page_id"]
+    assert page.ocr_status == OcrStatus.FAILED and page.ocr_error
+    assert page.pdf_s3_key is None
+    assert list(storage.stored) == [page.s3_key]
     used = db.query(QuotaUsage).filter_by(user_id=user.id, quota_type=QuotaType.OCR).one().used
     assert used == 0
 
