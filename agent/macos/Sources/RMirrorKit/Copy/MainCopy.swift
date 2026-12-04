@@ -102,15 +102,12 @@ public enum MainCopy {
     public static let tickFolder = "Sync all notebooks in this folder"
     public static let untickFolder = "Stop syncing all notebooks in this folder"
 
-    /// VoiceOver label for a folder row: "Work, folder, 3 of 5 syncing, expanded".
-    public static func folderAccessibilityLabel(name: String, syncing: Int, total: Int, expanded: Bool) -> String {
+    /// VoiceOver label for a folder's checkbox: "Work, folder, 3 of 5 syncing". The outline itself says
+    /// whether the folder is expanded or collapsed.
+    public static func folderAccessibilityLabel(name: String, syncing: Int, total: Int) -> String {
         if total == 0 { return "\(name), folder, empty" }
-        return "\(name), folder, \(folderSummary(syncing: syncing, total: total)), \(expanded ? "expanded" : "collapsed")"
+        return "\(name), folder, \(folderSummary(syncing: syncing, total: total))"
     }
-    public static let folderAccessibilityHint = "Opens or closes the folder"
-
-    /// VoiceOver value for a notebook in the Recent view: "Changed 3 days ago".
-    public static func changedAccessibility(_ relative: String) -> String { "Changed \(relative)" }
 
     public static func groupAccessibility(folder: String, count: Int) -> String {
         "\(folder), \(SharedCopy.notebooks(count))"
@@ -128,15 +125,9 @@ public enum MainCopy {
     public static let syncing = "syncing"
     public static let notSyncing = "not syncing"
 
-    /// VoiceOver label for a row: "Meeting Notes, 12 pages, syncing".
+    /// VoiceOver label for a notebook's checkbox: "Meeting Notes, 12 pages, syncing".
     public static func rowAccessibilityLabel(name: String, pages: Int, syncing: Bool) -> String {
         "\(name), \(SharedCopy.pages(pages)), \(syncing ? Self.syncing : notSyncing)"
-    }
-
-    /// VoiceOver value for a row: where it is and how much has synced.
-    public static func rowAccessibilityValue(folder: String?, indicator: String) -> String {
-        guard let folder else { return indicator }
-        return "In \(folder). \(indicator)"
     }
 
     public static let rowAccessibilityHint = "Turns syncing on or off for this notebook"
@@ -249,17 +240,15 @@ public enum MainCopy {
             listIntroFolders, viewPickerLabel, viewFolders, viewRecent, expandAll, collapseAll,
             showSyncedOnly, syncedOnlyHelp, noSyncedTitle, noSyncedBody, showAllNotebooks, listAccessibilityLabel,
             folderSummary(syncing: 3, total: 5), folderSummary(syncing: 4, total: 4), folderSummary(syncing: 0, total: 4), emptyFolder, tickFolder, untickFolder,
-            folderAccessibilityLabel(name: "Work", syncing: 2, total: 5, expanded: true),
-            folderAccessibilityLabel(name: "Home", syncing: 0, total: 3, expanded: false),
-            folderAccessibilityLabel(name: "Templates", syncing: 0, total: 0, expanded: false),
-            folderAccessibilityHint, changedAccessibility("3 days ago"),
+            folderAccessibilityLabel(name: "Work", syncing: 2, total: 5),
+            folderAccessibilityLabel(name: "Home", syncing: 0, total: 3),
+            folderAccessibilityLabel(name: "Templates", syncing: 0, total: 0),
             groupAccessibility(folder: "Work", count: 4),
             syncIndicator(.empty), syncIndicator(.notSynced(total: 12)),
             syncIndicator(.partly(synced: 4, total: 12)), syncIndicator(.complete(total: 12)),
             syncing, notSyncing,
             rowAccessibilityLabel(name: "Meeting Notes", pages: 12, syncing: true),
             rowAccessibilityLabel(name: "Quick Notes", pages: 1, syncing: false),
-            rowAccessibilityValue(folder: "Work / 2026", indicator: syncIndicator(.complete(total: 12))),
             rowAccessibilityHint,
             loading, emptyTitle, emptyBody, noMatches("garden"), noMatchesBody,
             changeSummary(added: 2, removed: 0, pagesToUpload: 31), changeSummary(added: 0, removed: 1, pagesToUpload: 0),

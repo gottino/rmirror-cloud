@@ -17,7 +17,7 @@ public enum WindowRules {
     }
 
     /// Return goes to the default button only while neither the search field nor the notebook list has
-    /// the keyboard: in the list, Return ticks the highlighted notebook or opens and closes a folder.
+    /// the keyboard: in the list, Return does nothing (Space flips a checkbox), so it must not save.
     /// Esc is unaffected by the list and still follows `defaultButtonsTakeKeys`.
     public static func defaultButtonTakesReturn(searchFieldFocused: Bool, listHasKeyboard: Bool) -> Bool {
         defaultButtonsTakeKeys(searchFieldFocused: searchFieldFocused) && !listHasKeyboard

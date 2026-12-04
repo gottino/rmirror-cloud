@@ -67,9 +67,9 @@ final class MainCopyTests: XCTestCase {
         XCTAssertEqual(MainCopy.folderSummary(syncing: 3, total: 5), "3 of 5 syncing")
         XCTAssertEqual(MainCopy.folderSummary(syncing: 4, total: 4), "All 4 syncing")
         XCTAssertEqual(MainCopy.folderSummary(syncing: 0, total: 4), "None syncing")
-        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Work", syncing: 2, total: 5, expanded: true),
-                       "Work, folder, 2 of 5 syncing, expanded")
-        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Templates", syncing: 0, total: 0, expanded: false),
+        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Work", syncing: 2, total: 5),
+                       "Work, folder, 2 of 5 syncing")
+        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Templates", syncing: 0, total: 0),
                        "Templates, folder, empty")
     }
 

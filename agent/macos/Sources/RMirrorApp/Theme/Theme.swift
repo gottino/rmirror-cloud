@@ -25,6 +25,13 @@ enum Theme {
     static let warningTint = Color(Palette.warning).opacity(0.15)
     static let danger = Color(nsColor: .systemRed)
 
+    /// The same brand and status colours for AppKit views (the notebook outline).
+    enum NS {
+        static let accent = NSColor.palette(Palette.accent)
+        static let success = NSColor.palette(Palette.success)
+        static let warning = NSColor.palette(Palette.warning)
+    }
+
     /// The first-page screen only: cream paper and charcoal ink in every appearance.
     enum Paper {
         static let background = Color(Palette.paper)
@@ -53,7 +60,14 @@ enum Theme {
 extension Color {
     /// A brand colour that follows the appearance, including Increase Contrast.
     init(_ palette: PaletteColor) {
-        self.init(nsColor: NSColor(name: nil) { appearance in
+        self.init(nsColor: NSColor.palette(palette))
+    }
+}
+
+extension NSColor {
+    /// A brand colour that follows the appearance, including Increase Contrast (for AppKit views).
+    static func palette(_ palette: PaletteColor) -> NSColor {
+        NSColor(name: nil) { appearance in
             let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
             switch match {
             case .darkAqua: return NSColor(hex: palette.dark)
@@ -61,11 +75,9 @@ extension Color {
             case .accessibilityHighContrastDarkAqua: return NSColor(hex: palette.darkHighContrast)
             default: return NSColor(hex: palette.light)
             }
-        })
+        }
     }
-}
 
-extension NSColor {
     convenience init(hex: UInt32) {
         self.init(
             srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,

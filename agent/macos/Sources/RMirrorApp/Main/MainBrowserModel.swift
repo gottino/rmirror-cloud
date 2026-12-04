@@ -8,32 +8,38 @@ struct MainListPreview {
     /// nil: the first-run default (top-level folders with a ticked notebook).
     var open: Set<String>?
     var query = ""
-    var highlight: TreeItem?
-    /// Draw the highlight as if the list had the keyboard.
-    var keyboard = false
+    /// The row shown selected.
+    var selected: TreeItem?
 }
 
-/// The notebook list's local state: the view, the search, which folders are open, the rows shown and
-/// the selection being edited. The tree is built once per notebook reload; the rows are rebuilt only
-/// when the view, the search, the open folders or the data change (and, with "Synced only", the ticks);
-/// folder tick counts once per selection change.
+/// The notebook list's local state: the view, the search, which folders are open, the outline shown and
+/// the selection being edited. The tree is built once per notebook reload; the outline is rebuilt only
+/// when the view, the search or the data change (and, with "Synced only", the ticks); opening and
+/// closing folders never rebuilds it. Folder tick counts are worked out once per selection change.
 @MainActor
 final class MainBrowserModel: ObservableObject {
     @Published var query = "" {
-        didSet { if query != oldValue { rebuildRows() } }
+        didSet {
+            guard query != oldValue else { return }
+            searchOpen = tree.searchExpanded(query)
+            rebuildOutline()
+        }
     }
     @Published private(set) var view: NotebookListView
     @Published private(set) var syncedOnly: Bool
+    /// Folders open in the outline (remembered); a search opens its own set, `searchOpen`.
     @Published private(set) var open: Set<String> = []
-    @Published private(set) var rows: [TreeRow] = []
+    /// Folders a search opened: every folder above a match, until the user closes one.
+    @Published private(set) var searchOpen: Set<String> = []
+    @Published private(set) var outline = NotebookOutline()
     /// The selection as the user is editing it. Sent to the core only on "Save" / "Save and sync".
     @Published private(set) var draft: Set<String> = []
     @Published private(set) var diff = SelectionDiff()
     /// Ticked notebooks below each folder, for the folder checkboxes and "2 of 5 selected".
     @Published private(set) var folderCounts: [String: Int] = [:]
-    /// The row the arrow keys move; drawn only while the list has the keyboard.
-    @Published var highlight: TreeItem?
-    /// The list, not the search field or a button, takes the arrow keys, Space and Return.
+    /// The outline's selected row.
+    @Published var selectedRow: TreeItem?
+    /// The outline has the keyboard: Return then does not reach the footer's default button.
     @Published var listHasKeyboard = false
     @Published private(set) var allVisibleSelected = true
     @Published private(set) var noVisibleSelected = true
@@ -53,12 +59,15 @@ final class MainBrowserModel: ObservableObject {
     private var expandable: Set<String> = []
     /// Notebooks "Select all" / "Select none" act on: the search results or the Recent list, else every notebook.
     private var visibleNotebookIDs: [String] = []
+    /// The notebooks a search shows, nil when not searching the outline. Folder checkboxes and folder
+    /// ticks then count only these.
+    private var searchVisible: Set<String>?
     /// "Synced only": rows that were on screen when something was ticked here (see `RecentList`).
     private var kept: Set<String> = []
     private var rememberedOpen: Set<String>?
     private var openIsSet = false
     private let defaults: UserDefaults?
-    private var pendingHighlight: TreeItem?
+    private var pendingSelection: TreeItem?
 
     /// - Parameter defaults: where the view, filter and open folders are remembered; nil remembers nothing.
     init(defaults: UserDefaults? = .standard, preview: MainListPreview? = nil, now: @escaping () -> Date = Date.init) {
@@ -69,8 +78,7 @@ final class MainBrowserModel: ObservableObject {
             syncedOnly = preview.syncedOnly
             rememberedOpen = preview.open
             query = preview.query
-            pendingHighlight = preview.highlight
-            listHasKeyboard = preview.keyboard
+            pendingSelection = preview.selected
         } else {
             let prefs = defaults.map(NotebookListPreferences.load(from:)) ?? NotebookListPreferences()
             view = prefs.view
@@ -81,8 +89,12 @@ final class MainBrowserModel: ObservableObject {
 
     var hasNotebooks: Bool { !notebooks.isEmpty }
     var isSearching: Bool { !NotebookList.searchTerms(query).isEmpty }
-    /// The outline (not a flat list of search results or recent notebooks).
+    /// The whole outline, with the remembered open folders (not search results or recent notebooks).
     var showsTree: Bool { view == .folders && !isSearching }
+    /// Which folders are open in the list as shown: the remembered ones, or a search's own.
+    var expanded: Set<String> { showsTree ? open : searchOpen }
+    /// The Recent view's flat list, whose rows also show the folder path.
+    var isFlat: Bool { view == .recent }
     /// The draft in list order, for sending to the core.
     var selectionToSave: [String] { NotebookList.orderedSelection(notebooks, draft: draft) }
 
@@ -99,12 +111,13 @@ final class MainBrowserModel: ObservableObject {
         pageCounts = Dictionary(newNotebooks.map { ($0.uuid, $0.pageCount) }, uniquingKeysWith: { first, _ in first })
         kept = []
         settleOpenFolders()
+        if isSearching { searchOpen = tree.searchExpanded(query) }
         folderCounts = tree.selectedCounts(draft)
-        rebuildRows()
+        rebuildOutline()
         recomputeDiff()
-        if let pendingHighlight, !rows.isEmpty {
-            highlight = pendingHighlight
-            self.pendingHighlight = nil
+        if let pendingSelection, !outline.isEmpty {
+            selectedRow = pendingSelection
+            self.pendingSelection = nil
         }
     }
 
@@ -112,14 +125,26 @@ final class MainBrowserModel: ObservableObject {
 
     func isSelected(_ uuid: String) -> Bool { draft.contains(uuid) }
     func isSaved(_ uuid: String) -> Bool { saved.contains(uuid) }
-    func tickState(_ folderID: String) -> TickState { tree.tickState(folderID, counts: folderCounts) }
-    func selectedCount(_ folderID: String) -> Int { folderCounts[folderID] ?? 0 }
+    /// A folder's checkbox; while searching it counts only the notebooks shown.
+    func checkState(_ folderID: String) -> TriState {
+        guard let searchVisible else { return tree.tickState(folderID, counts: folderCounts) }
+        return tree.checkState(for: folderID, selected: draft, visible: searchVisible)
+    }
+
+    /// Ticked and all notebooks below a folder ("3 of 5 syncing"); while searching only those shown.
+    func folderCounts(_ folderID: String) -> (syncing: Int, total: Int) {
+        guard let searchVisible else {
+            return (folderCounts[folderID] ?? 0, tree.folders[folderID]?.totalNotebooks ?? 0)
+        }
+        let shown = tree.notebookIDs(under: folderID).filter(searchVisible.contains)
+        return (shown.filter(draft.contains).count, shown.count)
+    }
 
     func toggle(_ item: TreeItem) {
         keepRowsOnScreen()
         switch item {
         case .notebook(let id): setDraft(NotebookList.toggling(id, in: draft))
-        case .folder(let id): setDraft(tree.togglingFolder(id, in: draft))
+        case .folder(let id): setDraft(tree.togglingFolder(id, in: draft, visible: searchVisible))
         }
     }
 
@@ -158,7 +183,7 @@ final class MainBrowserModel: ObservableObject {
         view = next
         kept = []
         savePreferences()
-        rebuildRows()
+        rebuildOutline()
     }
 
     func setSyncedOnly(_ next: Bool) {
@@ -166,29 +191,17 @@ final class MainBrowserModel: ObservableObject {
         syncedOnly = next
         kept = []
         savePreferences()
-        rebuildRows()
+        rebuildOutline()
     }
 
-    func toggleOpen(_ folderID: String) { setOpen(open.symmetricDifference([folderID])) }
+    /// The outline opened or closed folders: remembered in the outline, kept for the search only while searching.
+    func setExpanded(_ next: Set<String>) {
+        if showsTree { setOpen(next) } else if next != searchOpen { searchOpen = next }
+    }
     func expandAll() { setOpen(expandable) }
     func collapseAll() { setOpen([]) }
     var canExpandAll: Bool { !expandable.isSubset(of: open) }
     var canCollapseAll: Bool { !open.isEmpty }
-
-    // MARK: Keyboard
-
-    func handleKey(_ key: ListKey) {
-        let outcome = tree.handle(key, rows: rows, highlight: highlight, open: open, flat: !showsTree)
-        if outcome.open != open { setOpen(outcome.open) }
-        if outcome.highlight != highlight { highlight = outcome.highlight }
-        if let item = outcome.toggle { toggle(item) }
-    }
-
-    /// From the search field (Down arrow): give the list the keyboard at its first row.
-    func enterList() {
-        listHasKeyboard = true
-        if highlight == nil || !rows.contains(where: { $0.item == highlight }) { highlight = rows.first?.item }
-    }
 
     // MARK: Private
 
@@ -196,7 +209,7 @@ final class MainBrowserModel: ObservableObject {
         guard next != draft else { return }
         draft = next
         folderCounts = tree.selectedCounts(next)
-        if view == .recent && syncedOnly { rebuildRows() } else { recomputeVisibleFlags() }
+        if view == .recent && syncedOnly { rebuildOutline() } else { recomputeVisibleFlags() }
         recomputeDiff()
     }
 
@@ -210,7 +223,6 @@ final class MainBrowserModel: ObservableObject {
         guard next != open else { return }
         open = next
         savePreferences()
-        rebuildRows()
     }
 
     /// First load: the remembered folders (pruned), or the first-run default. Later loads: prune.
@@ -236,27 +248,26 @@ final class MainBrowserModel: ObservableObject {
             .save(to: defaults)
     }
 
-    private func rebuildRows() {
-        let flatIDs: [String]
+    private func rebuildOutline() {
+        let next: NotebookOutline
         switch (view, isSearching) {
         case (.folders, false):
-            rows = tree.visibleRows(open: open)
+            next = tree.outline()
             visibleNotebookIDs = tree.notebookOrder
-            flatIDs = []
+            searchVisible = nil
         case (.folders, true):
-            flatIDs = tree.searchResults(query)
+            let ids = tree.searchResults(query)
+            let shown = Set(ids)
+            next = tree.outline(only: shown)
+            visibleNotebookIDs = ids
+            searchVisible = shown
         case (.recent, _):
-            flatIDs = RecentList.visible(tree, query: query, syncedOnly: syncedOnly, saved: saved, draft: draft, kept: kept)
+            let ids = RecentList.visible(tree, query: query, syncedOnly: syncedOnly, saved: saved, draft: draft, kept: kept)
+            next = .flat(ids)
+            visibleNotebookIDs = ids
+            searchVisible = nil
         }
-        if !showsTree {
-            rows = flatIDs.map { TreeRow(item: .notebook($0), depth: 0) }
-            visibleNotebookIDs = flatIDs
-        }
-        if let current = highlight {
-            let shown = Set(rows.map(\.item))
-            let next = showsTree ? tree.nearestVisible(current, in: shown) : (shown.contains(current) ? current : nil)
-            if next != highlight { highlight = next }
-        }
+        if next != outline { outline = next }
         recomputeVisibleFlags()
     }
 

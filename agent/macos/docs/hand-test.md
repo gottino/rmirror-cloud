@@ -69,16 +69,19 @@ Needs a core that sends `folders` and `parent_uuid` (with an older core the fold
   are ticked); the footer numbers are the same as ticking those notebooks one by one.
 - Close and reopen the window, then quit and start rMirror again. Expected: the same folders are open, the same
   view (Folders or Recent) and the same "Synced only" setting.
-- Search: the list goes flat with folder paths; clearing it brings back the outline with the same folders open.
+- Search: the outline shows only matching notebooks and the folders above them, all open, however deep. A folder's
+  checkbox and "1 of 2 syncing" count only the notebooks shown, and its checkbox turns only those on or off.
+  Clearing the search brings back the whole outline with the same folders open as before.
 - Recent: newest change first, with "2 hours ago" style times. "Synced only" shows ticked or uploaded notebooks;
   unticking one there does not make it vanish until the filter is switched off and on again.
-- Keyboard (not covered by tests): click a row, then Up/Down move the outline, Right opens a folder or steps into
-  it, Left closes it or steps out, Space ticks, Return ticks a notebook or opens a folder. While the list has the
-  keyboard, Return does not save; click elsewhere or Tab to "Save and sync". Down in the search field moves into
-  the list; Return and Esc in the search field still only belong to the field; Cmd-F goes back to the search.
-  In Recent, Left and Right do nothing. The highlighted row scrolls into view.
-- VoiceOver on a folder row reads e.g. "Work, folder, 2 of 5 selected, expanded"; the Actions rotor offers
-  "Tick all in this folder".
+- Keyboard (not covered by tests): click a row, then Up/Down move the selection, Right opens a folder, Left closes
+  it, typing a name jumps to it (type-select), Space flips the selected row's checkbox, Return does nothing (and
+  does not save while the list has the keyboard; click elsewhere or Tab to "Save and sync"). Down in the search
+  field moves into the list at its first row; Return and Esc in the search field still only belong to the field;
+  Cmd-F goes back to the search. View > Expand All and Collapse All open and close every folder in the outline.
+- Accessibility Inspector on a running build: each row's checkbox is an `AXCheckBox` with value 0, 1 or 2 (2 is a
+  folder with some notebooks syncing) and a label such as "Work, folder, 2 of 5 syncing" or "Meeting Notes,
+  12 pages, syncing". VoiceOver says whether a folder row is expanded or collapsed.
 - With full keyboard access on (System Settings > Keyboard), Tab reaches the list and a focus ring shows.
 
 ### reMarkable app not running
