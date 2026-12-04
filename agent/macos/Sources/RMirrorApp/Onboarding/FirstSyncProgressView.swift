@@ -8,7 +8,7 @@ struct FirstSyncProgressView: View {
     private var counts: SyncCounts { store.state?.sync.counts ?? SyncCounts() }
 
     var body: some View {
-        OnboardingScaffold(title: OnboardingCopy.progressTitle) {
+        OnboardingLayout(step: Stage.firstSyncProgress.onboardingStep, title: OnboardingCopy.progressTitle) {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
                 progressBar
                 HStack(alignment: .firstTextBaseline) {
@@ -23,29 +23,25 @@ struct FirstSyncProgressView: View {
                             .monospacedDigit()
                     }
                 }
+                Text(OnboardingCopy.progressReassurance)
+                    .font(.body)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.Space.xs)
             }
-            .rmCard()
-
-            Text(OnboardingCopy.progressReassurance)
-                .font(.body)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } actions: {
-            EmptyView()
         }
     }
 
+    /// Determinate once the total is known, otherwise the system's indeterminate bar.
     @ViewBuilder
     private var progressBar: some View {
         if let fraction = SharedCopy.progressFraction(counts) {
             ProgressView(value: fraction)
                 .progressViewStyle(.linear)
-                .tint(Theme.accent)
                 .accessibilityLabel(SharedCopy.progressLine(counts))
         } else {
             ProgressView()
                 .progressViewStyle(.linear)
-                .tint(Theme.accent)
                 .accessibilityLabel(SharedCopy.progressLine(counts))
         }
     }

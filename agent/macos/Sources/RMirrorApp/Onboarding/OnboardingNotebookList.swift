@@ -1,113 +1,108 @@
+import AppKit
 import RMirrorKit
 import SwiftUI
 
-/// One notebook with a checkbox: name, folder (if any) and page count.
-struct OnboardingNotebookRow: View {
-    let name: String
-    let folder: String?
-    let pages: Int
-    @Binding var isOn: Bool
+/// The first-run notebook list: the main window's outline (system outline view, checkboxes, folders,
+/// arrow keys, Space) with first run's own choice. Ticking changes only `selection`; nothing is saved or
+/// sent until the Sync button, so `SelectionCommitter` is not involved.
+struct OnboardingNotebookList: View {
+    let tree: NotebookTree
+    @Binding var selection: Set<String>
+    /// Only notebooks matching this (and the folders above them) are listed. Blank lists everything.
+    var query = ""
+    /// The list's height: rows are fixed, so the window's height is known without measuring.
+    var height: CGFloat = OnboardingNotebookList.chooseHeight
+
+    @State private var open: Set<String>?
+    @State private var row: TreeItem?
+
+    static let chooseHeight: CGFloat = 240
+    /// Room for `count` rows (the suggestion), at most `chooseHeight`.
+    static func height(forRows count: Int) -> CGFloat {
+        min(chooseHeight, CGFloat(max(count, 1)) * NotebookOutlineView.rowHeight + 12)
+    }
+
+    private var isSearching: Bool { !NotebookList.searchTerms(query).isEmpty }
+    private var shown: Set<String>? { isSearching ? Set(tree.searchResults(query)) : nil }
+    private var visible: Set<String> { shown ?? Set(tree.notebookOrder) }
+
+    private var expanded: Binding<Set<String>> {
+        Binding(
+            get: { isSearching ? tree.searchExpanded(query) : (open ?? tree.defaultOpen(selected: selection)) },
+            set: { if !isSearching { open = tree.pruned(open: $0) } }
+        )
+    }
 
     var body: some View {
-        Toggle(isOn: $isOn) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(2)
-                    if let folder, !folder.isEmpty {
-                        Text(folder)
-                            .font(.callout)
-                            .foregroundStyle(Theme.textSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                Spacer(minLength: Theme.Space.m)
-                Text(SharedCopy.pages(pages))
+        let outline = tree.outline(only: shown)
+        Group {
+            if outline.isEmpty {
+                Text(OnboardingCopy.noMatches(query.trimmingCharacters(in: .whitespacesAndNewlines)))
                     .font(.body)
                     .foregroundStyle(Theme.textSecondary)
-                    .monospacedDigit()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .toggleStyle(.checkbox)
-        .padding(.vertical, Theme.Space.s)
-        .padding(.horizontal, Theme.Space.m)
-        .accessibilityLabel(OnboardingCopy.notebookRow(name: name, folder: folder, pages: pages))
-    }
-}
-
-/// The suggested notebooks: a short list, all visible.
-struct OnboardingSuggestedList: View {
-    let notebooks: [SuggestedNotebook]
-    let isOn: (String) -> Binding<Bool>
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(notebooks.enumerated()), id: \.element.id) { index, notebook in
-                if index > 0 { Divider().overlay(Theme.border) }
-                OnboardingNotebookRow(name: notebook.name, folder: nil, pages: notebook.pageCount,
-                                      isOn: isOn(notebook.uuid))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                NotebookOutlineView(
+                    tree: outline,
+                    title: title,
+                    detail: { _ in nil },
+                    checkState: checkState,
+                    status: status,
+                    accessibility: accessibility,
+                    onToggle: { selection = OnboardingSelection.toggled($0, selection: selection, tree: tree, visible: visible) },
+                    expanded: expanded,
+                    selection: $row
+                )
             }
         }
-        .rmCard(padding: Theme.Space.xs)
+        .frame(height: height)
+        .onAppear { if open == nil { open = tree.defaultOpen(selected: selection) } }
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.border))
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
-}
 
-/// Every notebook, searchable by name and folder, in a scrolling box.
-struct OnboardingAllNotebooksList: View {
-    let notebooks: [NotebookEntry]
-    @Binding var query: String
-    var searchFocused: FocusState<Bool>.Binding
-    let isOn: (String) -> Binding<Bool>
+    // MARK: Rows
 
-    static let listHeight: CGFloat = 230
-
-    private var filtered: [NotebookEntry] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return notebooks }
-        return notebooks.filter {
-            $0.name.localizedCaseInsensitiveContains(trimmed)
-                || folderText($0).localizedCaseInsensitiveContains(trimmed)
+    private func title(_ item: TreeItem) -> String {
+        switch item {
+        case .folder(let id): return tree.folders[id]?.name ?? ""
+        case .notebook(let id): return tree.notebooks[id]?.name ?? ""
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            TextField(OnboardingCopy.searchPrompt, text: $query)
-                .textFieldStyle(.roundedBorder)
-                .font(.body)
-                .accessibilityLabel(OnboardingCopy.searchPrompt)
-                .focused(searchFocused)
-                .onExitCommand { query = "" }
-
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(filtered.enumerated()), id: \.element.id) { index, notebook in
-                        if index > 0 { Divider().overlay(Theme.border) }
-                        OnboardingNotebookRow(name: notebook.name, folder: folderText(notebook),
-                                              pages: notebook.pageCount, isOn: isOn(notebook.uuid))
-                    }
-                    if filtered.isEmpty {
-                        Text(OnboardingCopy.noMatches(query.trimmingCharacters(in: .whitespacesAndNewlines)))
-                            .font(.body)
-                            .foregroundStyle(Theme.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Theme.Space.m)
-                    }
-                }
-                .padding(Theme.Space.xs)
+    private func checkState(_ item: TreeItem) -> NSControl.StateValue {
+        switch item {
+        case .notebook(let id):
+            return selection.contains(id) ? .on : .off
+        case .folder(let id):
+            switch tree.checkState(for: id, selected: selection, visible: visible) {
+            case .off: return .off
+            case .mixed: return .mixed
+            case .on: return .on
             }
-            .frame(height: Self.listHeight)
-            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).strokeBorder(Theme.border))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
         }
     }
 
-    private func folderText(_ notebook: NotebookEntry) -> String {
-        notebook.folderPath.joined(separator: " / ")
+    /// Folders say how many notebooks they hold, notebooks how many pages.
+    private func status(_ item: TreeItem) -> (text: String, kind: StatusKind?) {
+        switch item {
+        case .folder(let id):
+            return (SharedCopy.notebooks(tree.folders[id]?.totalNotebooks ?? 0), nil)
+        case .notebook(let id):
+            return (SharedCopy.pages(tree.notebooks[id]?.pageCount ?? 0), nil)
+        }
+    }
+
+    private func accessibility(_ item: TreeItem) -> (label: String, help: String) {
+        switch item {
+        case .folder(let id):
+            let label = OnboardingCopy.folderRow(name: title(item), notebooks: tree.folders[id]?.totalNotebooks ?? 0)
+            let allOn = checkState(item) == .on
+            return (label, allOn ? MainCopy.untickFolder : MainCopy.tickFolder)
+        case .notebook(let id):
+            let notebook = tree.notebooks[id]
+            return (OnboardingCopy.notebookRow(name: title(item), folder: tree.pathText(of: id), pages: notebook?.pageCount ?? 0),
+                    MainCopy.rowAccessibilityHint)
+        }
     }
 }

@@ -91,9 +91,13 @@ public enum OnboardingCopy {
     /// "No notebooks match “Book”."
     public static func noMatches(_ query: String) -> String { "No notebooks match “\(query)”." }
 
-    /// "Sync 3 notebooks (23 pages)"
+    /// "Sync 3 Notebooks (23 Pages)": a button, so title case.
     public static func syncButton(notebooks: Int, pages: Int) -> String {
-        "Sync \(SharedCopy.notebooks(notebooks)) (\(SharedCopy.pages(pages)))"
+        "Sync \(buttonCount(notebooks, "Notebook")) (\(buttonCount(pages, "Page")))"
+    }
+
+    private static func buttonCount(_ count: Int, _ noun: String) -> String {
+        count == 1 ? "1 \(noun)" : "\(count) \(noun)s"
     }
 
     public static let nothingTicked = "Choose at least one notebook to sync."
@@ -101,6 +105,11 @@ public enum OnboardingCopy {
     /// "That's more than the 12 pages you have left this month. Choose fewer notebooks."
     public static func overAllowance(remaining: Int) -> String {
         "That's more than the \(SharedCopy.pages(remaining)) you have left this month. Choose fewer notebooks."
+    }
+
+    /// Accessibility label for a folder's checkbox row: "Work, folder, 5 notebooks".
+    public static func folderRow(name: String, notebooks: Int) -> String {
+        "\(name), folder, \(SharedCopy.notebooks(notebooks))"
     }
 
     /// Accessibility label for a notebook checkbox row: "Meeting Notes, in Work, 12 pages".
@@ -131,9 +140,9 @@ public enum OnboardingCopy {
     public static let noPagesLeftMessage = "Your notebooks can still upload now. They are turned into text when your pages reset."
     public static let noPagesLeftNothingToUpload = "When your pages reset, rMirror can turn your notebooks into text again. This screen moves on by itself."
 
-    /// "Upload 3 notebooks (23 pages)": with no pages left the upload still happens, so the count is shown.
+    /// "Upload 3 Notebooks (23 Pages)": with no pages left the upload still happens, so the count is shown.
     public static func uploadNowButton(notebooks: Int, pages: Int) -> String {
-        "Upload \(SharedCopy.notebooks(notebooks)) (\(SharedCopy.pages(pages)))"
+        "Upload \(buttonCount(notebooks, "Notebook")) (\(buttonCount(pages, "Page")))"
     }
 
     /// Under that button: what happens to those pages. `resetDay` is "1 December" when known.
@@ -156,6 +165,22 @@ public enum OnboardingCopy {
 
     /// The marker that shows where first run is: "1 Sign In · 2 Folder Access · 3 Notebooks · 4 First Sync".
     public static let steps = ["Sign In", "Folder Access", "Notebooks", "First Sync"]
+    /// Read aloud for the marker: "Step 2 of 4: Folder Access". `step` counts from 0.
+    public static func stepAccessibility(step: Int) -> String {
+        guard steps.indices.contains(step) else { return "" }
+        return "Step \(step + 1) of \(steps.count): \(steps[step])"
+    }
+
+    /// What went wrong, in plain words, under the problem screen's message. Never an exit code or a path.
+    public static func coreProblemCause(_ failure: CoreFailure) -> String {
+        switch failure {
+        case .portInUse: return otherCopyHowTo
+        case .cannotLaunch: return "The part of rMirror that syncs is missing or could not be opened."
+        case .readyTimeout: return "The part of rMirror that syncs did not answer in time."
+        case .crashLoop: return "The part of rMirror that syncs stopped several times in a row."
+        }
+    }
+
     /// Reveals the log file in Finder. The one place the word "log" is allowed.
     public static let showLog = "Show Log"
     public static let contactSupport = "Contact Support…"
@@ -167,6 +192,8 @@ public enum OnboardingCopy {
         [
             tryAgain, quit, cancel, done, signIn, openSignInAgain, getRemarkableApp, openSystemSettings, reopen,
             chooseDifferent, backToSuggestion, openOnWeb, showLog, contactSupport,
+            syncButton(notebooks: 1, pages: 1), syncButton(notebooks: 3, pages: 23),
+            uploadNowButton(notebooks: 1, pages: 1), uploadNowButton(notebooks: 3, pages: 23),
         ] + steps
     }
 
@@ -199,6 +226,10 @@ public enum OnboardingCopy {
             noPagesLeftUploadNote(resetDay: "1 December"), noPagesLeftUploadNote(resetDay: nil),
             progressTitle, progressReassurance,
             openOnWeb, whatHappensNext, showLog, contactSupport,
+            folderRow(name: "Work", notebooks: 5), folderRow(name: "Home", notebooks: 1),
+            stepAccessibility(step: 0), stepAccessibility(step: 3),
+            coreProblemCause(.portInUse), coreProblemCause(.cannotLaunch("x")), coreProblemCause(.readyTimeout),
+            coreProblemCause(.crashLoop(lastExitCode: 1)),
         ] + remarkableMissingSteps + steps
     }
 }

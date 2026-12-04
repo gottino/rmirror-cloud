@@ -7,8 +7,6 @@ struct FirstSyncResultView: View {
 
     private var progress: SyncProgress { store.state?.sync ?? SyncProgress(state: .done) }
 
-    private var isSuccess: Bool { progress.outcome == .success }
-
     /// The website's notebook list, if the core knows where the website is (and `SafeURL` allows it).
     private var dashboardURL: URL? { MainCommands.dashboardURL(store.state) }
 
@@ -22,50 +20,41 @@ struct FirstSyncResultView: View {
     }
 
     var body: some View {
-        OnboardingScaffold(
-            symbol: isSuccess ? "checkmark.circle" : "exclamationmark.circle",
-            symbolTint: isSuccess ? Theme.success : Theme.warning,
-            title: SharedCopy.resultTitle(progress)
-        ) {
+        OnboardingLayout(title: SharedCopy.resultTitle(progress)) {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 ForEach(SharedCopy.resultDetails(progress, quota: store.state?.quota), id: \.self) { line in
                     Text(line)
                         .font(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            Text(OnboardingCopy.whatHappensNext)
-                .font(.body)
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } actions: {
-            VStack(alignment: .leading, spacing: Theme.Space.s) {
-                buttons
+                Text(OnboardingCopy.whatHappensNext)
+                    .font(.body)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 OnboardingProblemLine(problem: store.problem)
             }
-            .padding(.top, Theme.Space.s)
+        } actions: {
+            buttons
         }
         // The list loaded before the sync started; reload so the saved selection is current.
         .task { await store.reloadNotebooks() }
     }
 
+    /// Secondary buttons first, the default last (the system's order at the right of a bar).
     @ViewBuilder
     private var buttons: some View {
-        HStack(spacing: Theme.Space.m) {
-            if let dashboardURL {
-                Button(OnboardingCopy.openOnWeb) { OnboardingSystem.openInBrowser(dashboardURL) }
-                    .buttonStyle(.rmPrimary)
-                    .keyboardShortcut(.defaultAction)
-                if offersRetry { retryButton }
-                Button(OnboardingCopy.done) { store.finishGuidedSync() }
-                    .buttonStyle(.rmSecondary)
-                    .keyboardShortcut(.cancelAction)
-            } else {
-                Button(OnboardingCopy.done) { store.finishGuidedSync() }
-                    .buttonStyle(.rmPrimary)
-                    .keyboardShortcut(.defaultAction)
-                if offersRetry { retryButton }
-            }
+        if let dashboardURL {
+            Button(OnboardingCopy.done) { store.finishGuidedSync() }
+                .keyboardShortcut(.cancelAction)
+            if offersRetry { retryButton }
+            Button(OnboardingCopy.openOnWeb) { OnboardingSystem.openInBrowser(dashboardURL) }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        } else {
+            if offersRetry { retryButton }
+            Button(OnboardingCopy.done) { store.finishGuidedSync() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
     }
 
@@ -76,7 +65,6 @@ struct FirstSyncResultView: View {
         } label: {
             OnboardingBusyLabel(title: OnboardingCopy.tryAgain, busy: store.isStartingSync)
         }
-        .buttonStyle(.rmSecondary)
         .disabled(store.isStartingSync)
     }
 }

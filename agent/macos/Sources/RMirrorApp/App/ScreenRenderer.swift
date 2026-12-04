@@ -22,7 +22,9 @@ enum ScreenRenderer {
         var fitsContent = false
     }
 
-    private static let mainSize = CGSize(width: 760, height: 620)
+    /// A first-run or problem screen: 520 wide, as tall as its content (`WindowCoordinator.MainWindowSize`).
+    private static let pageSize = CGSize(width: WindowCoordinator.MainWindowSize.pageWidth,
+                                         height: WindowCoordinator.MainWindowSize.pageMinHeight)
     /// The main window's standard and minimum content sizes (`WindowCoordinator.MainWindowSize`), plus
     /// the stand-in title bar and toolbar.
     private static let listSize = CGSize(width: 760, height: 560 + RenderedTitleBar.height)
@@ -166,13 +168,13 @@ enum ScreenRenderer {
         func main(_ name: String, core: CoreStatus = .running(CoreConnection(port: 5555, appToken: "preview")),
                   state: AppState?, suggestion: FirstRunSuggestion? = nil, guided: Bool = false,
                   waiting: Bool = false, unreachable: Bool = false) -> Screen {
-            Screen(name: name, size: mainSize) {
+            Screen(name: name, size: pageSize, make: {
                 let api = MockLocalAPI(state: state ?? Fixtures.readyState, notebooks: Fixtures.readyNotebooks)
                 let store = AppStore.preview(state: state, core: core, api: api, suggestion: suggestion,
                                              settings: Fixtures.settings, guidedSyncActive: guided,
                                              isWaitingForSignIn: waiting, suggestionUnreachable: unreachable)
                 return AnyView(RootView().environmentObject(store))
-            }
+            }, fitsContent: true)
         }
         /// The main window's list screen on the nested library, with the list set up as given, under a
         /// stand-in title bar showing the subtitle for `phase`.
@@ -197,7 +199,7 @@ enum ScreenRenderer {
         }
         /// The first-sync screen with notebooks ticked (the suggestion is empty when no pages are left).
         func firstSyncTicked(_ name: String, suggestion: FirstRunSuggestion, ticked: Set<String>) -> Screen {
-            Screen(name: name, size: mainSize) {
+            Screen(name: name, size: pageSize, make: {
                 let entries = Fixtures.threeNotebookSuggestion.notebooks.map {
                     NotebookEntry(uuid: $0.uuid, name: $0.name, pageCount: $0.pageCount)
                 }
@@ -210,7 +212,18 @@ enum ScreenRenderer {
                 let store = AppStore.preview(state: state, api: api, notebooks: entries, suggestion: suggestion,
                                              settings: Fixtures.settings)
                 return AnyView(FirstSyncView(previewSelection: ticked).environmentObject(store).rmScreen())
-            }
+            }, fitsContent: true)
+        }
+        /// "Choose Different Notebooks": the full nested list with some notebooks ticked.
+        func firstSyncChoose(_ name: String, ticked: Set<String>) -> Screen {
+            Screen(name: name, size: pageSize, make: {
+                let suggestion = FirstRunSuggestion(
+                    notebooks: [], totalPages: 0, quota: SuggestionQuota(limit: 200, remaining: 40), reason: .noneFit)
+                let api = MockLocalAPI(state: Fixtures.firstSyncPendingState, notebooks: library, suggestion: suggestion)
+                let store = AppStore.preview(state: Fixtures.firstSyncPendingState, api: api, notebooks: library.notebooks,
+                                             folders: library.folders, suggestion: suggestion, settings: Fixtures.settings)
+                return AnyView(FirstSyncView(previewSelection: ticked).environmentObject(store).rmScreen())
+            }, fitsContent: true)
         }
         /// One Settings pane at its real width, as tall as its form. The window's toolbar is not drawn.
         func settingsPane<Pane: View>(_ name: String, state: AppState = Fixtures.readyState,
@@ -253,6 +266,8 @@ enum ScreenRenderer {
             main("starting", core: .starting, state: nil),
             main("core-port-in-use", core: .failed(.portInUse), state: nil),
             main("core-crash-loop", core: .failed(.crashLoop(lastExitCode: 1)), state: nil),
+            main("core-cannot-launch", core: .failed(.cannotLaunch("missing")), state: nil),
+            main("core-ready-timeout", core: .failed(.readyTimeout), state: nil),
             main("sign-in", state: Fixtures.signedOutState),
             main("sign-in-waiting", state: Fixtures.signedOutState, waiting: true),
             main("sign-in-expired", state: Fixtures.signInRequiredState),
@@ -262,6 +277,7 @@ enum ScreenRenderer {
             main("first-sync-quota", state: Fixtures.firstSyncPendingState, suggestion: quotaGone),
             firstSyncTicked("first-sync-quota-ticked", suggestion: quotaGone,
                             ticked: Set(Fixtures.threeNotebookSuggestion.notebooks.map(\.uuid))),
+            firstSyncChoose("first-sync-choose", ticked: ["nb-kickoff", "nb-roadmap"]),
             main("first-sync-progress", state: Fixtures.firstSyncRunningState, guided: true),
             main("first-sync-result", state: Fixtures.syncDonePartialState, guided: true),
             mainList("ready"),

@@ -14,7 +14,7 @@ import SwiftUI
 final class MainCommands: NSObject, NSMenuItemValidation, NSToolbarItemValidation {
     /// Where "rMirror Help" goes. The app has no help site of its own, so this is the support address
     /// the dashboard and the legal pages already give.
-    static let helpURL = URL(string: "mailto:support@rmirror.io")!
+    static let helpURL = SupportMail.url(version: nil)
 
     private let store: AppStore
     private let open: (URL) -> Void

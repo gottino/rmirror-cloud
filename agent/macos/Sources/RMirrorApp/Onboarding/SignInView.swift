@@ -15,34 +15,33 @@ struct SignInView: View {
     }
 
     private var start: some View {
-        OnboardingScaffold(
+        OnboardingLayout(
+            step: Stage.signIn(reason: reason).onboardingStep,
             title: reason == .expired ? OnboardingCopy.signInRenewTitle : OnboardingCopy.signInTitle,
             message: reason == .expired ? OnboardingCopy.signInRenewMessage : OnboardingCopy.signInIntro
         ) {
-            OnboardingProblemLine(problem: store.problem)
-        } actions: {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                Button(OnboardingCopy.signIn) { Task { await store.beginSignIn() } }
-                    .buttonStyle(.rmPrimary)
-                    .keyboardShortcut(.defaultAction)
                 Text(OnboardingCopy.signInHint)
                     .font(.callout)
                     .foregroundStyle(Theme.textSecondary)
+                OnboardingProblemLine(problem: store.problem)
             }
+        } actions: {
+            Button(OnboardingCopy.signIn) { Task { await store.beginSignIn() } }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
     }
 
     private var waiting: some View {
-        OnboardingScaffold(title: OnboardingCopy.connectingTitle) {
+        OnboardingLayout(step: Stage.signIn(reason: reason).onboardingStep, title: OnboardingCopy.connectingTitle) {
             OnboardingWaitingLine(text: OnboardingCopy.connectingMessage)
         } actions: {
-            HStack(spacing: Theme.Space.l) {
-                Button(OnboardingCopy.openSignInAgain) { Task { await store.beginSignIn() } }
-                    .buttonStyle(.rmLink)
-                Button(OnboardingCopy.cancel) { store.cancelSignIn() }
-                    .buttonStyle(.rmLink)
-                    .keyboardShortcut(.cancelAction)
-            }
+            Button(OnboardingCopy.cancel) { store.cancelSignIn() }
+                .keyboardShortcut(.cancelAction)
+            Button(OnboardingCopy.openSignInAgain) { Task { await store.beginSignIn() } }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
     }
 }

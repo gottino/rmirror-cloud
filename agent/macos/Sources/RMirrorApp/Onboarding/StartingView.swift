@@ -38,7 +38,7 @@ struct StartingView: View {
         }
         .multilineTextAlignment(.center)
         .padding(Theme.Space.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 160)
         .accessibilityElement(children: .combine)
         .task {
             try? await Task.sleep(nanoseconds: Self.slowAfter * 1_000_000_000)

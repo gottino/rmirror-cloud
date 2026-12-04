@@ -3,12 +3,12 @@ import XCTest
 
 final class OnboardingCopyTests: XCTestCase {
     func testSyncButtonLabel() {
-        XCTAssertEqual(OnboardingCopy.syncButton(notebooks: 1, pages: 1), "Sync 1 notebook (1 page)")
-        XCTAssertEqual(OnboardingCopy.syncButton(notebooks: 3, pages: 23), "Sync 3 notebooks (23 pages)")
+        XCTAssertEqual(OnboardingCopy.syncButton(notebooks: 1, pages: 1), "Sync 1 Notebook (1 Page)")
+        XCTAssertEqual(OnboardingCopy.syncButton(notebooks: 3, pages: 23), "Sync 3 Notebooks (23 Pages)")
     }
 
     func testNoPagesLeftButtonShowsThePages() {
-        XCTAssertEqual(OnboardingCopy.uploadNowButton(notebooks: 3, pages: 23), "Upload 3 notebooks (23 pages)")
+        XCTAssertEqual(OnboardingCopy.uploadNowButton(notebooks: 3, pages: 23), "Upload 3 Notebooks (23 Pages)")
         XCTAssertEqual(OnboardingCopy.noPagesLeftUploadNote(resetDay: "1 December"),
                        "These pages are turned into text after your pages reset on 1 December, and they count against next month's pages.")
     }
@@ -30,6 +30,20 @@ final class OnboardingCopyTests: XCTestCase {
     func testSuggestionTitleAdaptsToCount() {
         XCTAssertEqual(OnboardingCopy.suggestionTitle(count: 3), "Start with your 3 most recent notebooks")
         XCTAssertEqual(OnboardingCopy.suggestionTitle(count: 1), "Start with your most recent notebook")
+    }
+
+    func testStepMarkerAndProblemCauses() {
+        XCTAssertEqual(OnboardingCopy.stepAccessibility(step: 1), "Step 2 of 4: Folder Access")
+        XCTAssertEqual(OnboardingCopy.stepAccessibility(step: 9), "")
+        let failures: [CoreFailure] = [.portInUse, .cannotLaunch("/private/path"), .readyTimeout, .crashLoop(lastExitCode: 139)]
+        let causes = failures.map(OnboardingCopy.coreProblemCause)
+        XCTAssertEqual(Set(causes).count, causes.count, "each cause reads differently")
+        for cause in causes {
+            XCTAssertFalse(cause.contains("/"), cause)
+            XCTAssertNil(cause.range(of: "\\d{3}", options: .regularExpression), "no exit codes: \(cause)")
+            XCTAssertTrue(OnboardingCopy.allStrings.contains(cause), "unregistered: \(cause)")
+        }
+        XCTAssertEqual(OnboardingCopy.folderRow(name: "Work", notebooks: 1), "Work, folder, 1 notebook")
     }
 
     func testNoTechnicalWords() throws {

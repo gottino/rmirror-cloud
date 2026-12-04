@@ -98,49 +98,6 @@ extension NSColor {
 
 // MARK: - Buttons
 
-/// The single main action on a screen.
-struct PrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.medium))
-            .foregroundStyle(Theme.textOnAccent)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .frame(minHeight: 34)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(configuration.isPressed ? Theme.accentPressed : Theme.accent)
-            )
-            .opacity(isEnabled ? 1 : 0.45)
-            .contentShape(Rectangle())
-    }
-}
-
-/// Any other action.
-struct SecondaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.medium))
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(minHeight: 32)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(configuration.isPressed ? Theme.surfaceSunken : Theme.surface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.border)
-            )
-            .opacity(isEnabled ? 1 : 0.45)
-            .contentShape(Rectangle())
-    }
-}
-
 /// A text-only action, for quiet alternatives such as "Choose different notebooks".
 struct LinkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -152,14 +109,6 @@ struct LinkButtonStyle: ButtonStyle {
     }
 }
 
-extension ButtonStyle where Self == PrimaryButtonStyle {
-    static var rmPrimary: PrimaryButtonStyle { PrimaryButtonStyle() }
-}
-
-extension ButtonStyle where Self == SecondaryButtonStyle {
-    static var rmSecondary: SecondaryButtonStyle { SecondaryButtonStyle() }
-}
-
 extension ButtonStyle where Self == LinkButtonStyle {
     static var rmLink: LinkButtonStyle { LinkButtonStyle() }
 }
@@ -167,14 +116,6 @@ extension ButtonStyle where Self == LinkButtonStyle {
 // MARK: - Shared pieces
 
 extension View {
-    /// A bordered panel. Use for a group that is one object, not for every block.
-    func rmCard(padding: CGFloat = Theme.Space.l) -> some View {
-        self
-            .padding(padding)
-            .background(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).strokeBorder(Theme.border))
-    }
-
     /// Window background for every top-level screen.
     func rmScreen() -> some View {
         self

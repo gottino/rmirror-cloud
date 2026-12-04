@@ -542,10 +542,19 @@ public enum CoreLocator {
 public enum CoreDiagnostics {
     public static let maxFileBytes = 64 * 1024
 
-    public static var fileURL: URL {
+    /// `~/Library/Logs/rMirror`: where the app's `core-failures.log` and the core's `agent.log` live.
+    public static var directoryURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/rMirror", isDirectory: true)
-            .appendingPathComponent("core-failures.log")
+    }
+
+    public static var fileURL: URL {
+        directoryURL.appendingPathComponent("core-failures.log")
+    }
+
+    /// The core's own log, beside `core-failures.log`. What Show Log reveals.
+    public static var agentLogURL: URL {
+        directoryURL.appendingPathComponent("agent.log")
     }
 
     public static func record(_ message: String) {
