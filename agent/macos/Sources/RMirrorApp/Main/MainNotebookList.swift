@@ -36,11 +36,13 @@ struct MainNotebookSection: View {
                 MainSearchField(text: $browser.query, focused: searchFocused)
                     .frame(maxWidth: 260)
             }
-            Text(browser.view == .folders ? MainCopy.listIntroFolders : MainCopy.listIntro)
-                .font(.callout)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+            if browser.view == .folders {
+                Text(MainCopy.listIntroFolders)
+                    .font(.callout)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: Theme.Space.m) {
                 Picker(MainCopy.viewPickerLabel, selection: Binding(get: { browser.view }, set: { browser.setView($0) })) {
                     Text(MainCopy.viewFolders).tag(NotebookListView.folders)
@@ -56,14 +58,14 @@ struct MainNotebookSection: View {
                         quietLink(MainCopy.collapseAll, enabled: browser.canCollapseAll) { browser.collapseAll() }
                     }
                 } else {
-                    MainFilterToggle(title: MainCopy.syncedOnly, help: MainCopy.syncedOnlyHelp, isOn: browser.syncedOnly) {
+                    MainFilterToggle(title: MainCopy.showSyncedOnly, help: MainCopy.syncedOnlyHelp, isOn: browser.syncedOnly) {
                         browser.setSyncedOnly(!browser.syncedOnly)
                     }
                 }
                 Spacer(minLength: Theme.Space.s)
-                quietLink(showsShownWording ? MainCopy.selectAllMatching : MainCopy.selectAll,
+                quietLink(showsShownWording ? MainCopy.syncAllShown : MainCopy.syncAll,
                           enabled: !browser.allVisibleSelected) { browser.selectAllVisible() }
-                quietLink(showsShownWording ? MainCopy.selectNoneMatching : MainCopy.selectNone,
+                quietLink(showsShownWording ? MainCopy.syncNoneShown : MainCopy.syncNone,
                           enabled: !browser.noVisibleSelected) { browser.selectNoneVisible() }
             }
             .frame(minHeight: 28)
@@ -133,7 +135,7 @@ struct MainFilterToggle: View {
         .fixedSize()
         .help(help)
         .accessibilityLabel(title)
-        .accessibilityValue(isOn ? MainCopy.selected : MainCopy.notSelected)
+        .accessibilityValue(isOn ? MainCopy.syncing : MainCopy.notSyncing)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

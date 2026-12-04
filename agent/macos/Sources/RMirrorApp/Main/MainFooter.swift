@@ -38,13 +38,13 @@ struct MainFooter: View {
                     .foregroundStyle(Theme.warning)
                 }
                 if !diff.removed.isEmpty {
-                    Text(MainCopy.removalNote)
+                    Text(MainCopy.Legacy.removalNote)
                         .font(.callout)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if isSyncRunning && !diff.onlyRemoves {
-                    Text(MainCopy.waitForSync)
+                    Text(MainCopy.Legacy.waitForSync)
                         .font(.callout)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -59,7 +59,7 @@ struct MainFooter: View {
             Button(action: onSave) {
                 HStack(spacing: 6) {
                     if isSaving { ProgressView().controlSize(.small).tint(Theme.textOnAccent) }
-                    Text(isSaving ? MainCopy.saving : (diff.onlyRemoves ? MainCopy.save : MainCopy.saveAndSync))
+                    Text(isSaving ? MainCopy.Legacy.saving : (diff.onlyRemoves ? MainCopy.Legacy.save : MainCopy.Legacy.saveAndSync))
                 }
             }
             .buttonStyle(.rmPrimary)

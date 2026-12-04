@@ -46,7 +46,7 @@ struct MainFolderRow: View {
                 .padding(.leading, MainRowMetrics.gap)
                 .layoutPriority(1)
             Spacer(minLength: Theme.Space.s)
-            Text(isEmpty ? MainCopy.emptyFolder : MainCopy.folderSummary(selected: selected, total: folder.totalNotebooks))
+            Text(isEmpty ? MainCopy.emptyFolder : MainCopy.folderSummary(syncing: selected, total: folder.totalNotebooks))
                 .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .monospacedDigit()
@@ -61,7 +61,7 @@ struct MainFolderRow: View {
         .contentShape(Rectangle())
         .onTapGesture { if folder.hasChildren { onToggleOpen() } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(MainCopy.folderAccessibilityLabel(name: folder.name, selected: selected,
+        .accessibilityLabel(MainCopy.folderAccessibilityLabel(name: folder.name, syncing: selected,
                                                               total: folder.totalNotebooks, expanded: isOpen))
         .accessibilityHint(folder.hasChildren ? MainCopy.folderAccessibilityHint : "")
         .accessibilityAddTraits(.isButton)

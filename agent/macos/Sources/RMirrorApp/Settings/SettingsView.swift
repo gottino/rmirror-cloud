@@ -203,7 +203,7 @@ struct SettingsView: View {
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            Button(SettingsCopy.changeFolder) { chooseFolder() }
+                            Button(SettingsCopy.chooseFolder) { chooseFolder() }
                                 .buttonStyle(.rmSecondary)
                         }
                     }

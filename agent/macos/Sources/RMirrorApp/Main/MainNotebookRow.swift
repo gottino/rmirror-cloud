@@ -92,7 +92,7 @@ struct MainNotebookRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(MainRowButtonStyle())
-        .accessibilityLabel(MainCopy.rowAccessibilityLabel(name: notebook.name, pages: notebook.pageCount, selected: isSelected))
+        .accessibilityLabel(MainCopy.rowAccessibilityLabel(name: notebook.name, pages: notebook.pageCount, syncing: isSelected))
         .accessibilityValue(accessibilityValue)
         .accessibilityHint(MainCopy.rowAccessibilityHint)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

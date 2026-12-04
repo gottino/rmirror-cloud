@@ -22,7 +22,7 @@ struct SignInView: View {
             OnboardingProblemLine(problem: store.problem)
         } actions: {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                Button(OnboardingCopy.signInButton) { Task { await store.beginSignIn() } }
+                Button(OnboardingCopy.signIn) { Task { await store.beginSignIn() } }
                     .buttonStyle(.rmPrimary)
                     .keyboardShortcut(.defaultAction)
                 Text(OnboardingCopy.signInHint)

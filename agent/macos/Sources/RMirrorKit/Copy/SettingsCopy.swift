@@ -1,6 +1,7 @@
 import Foundation
 
-/// Every string in the settings window. Plain, calm, sentence case.
+/// Every string in the settings window. Plain and calm: title case for buttons and tabs, sentence case
+/// for body text.
 public enum SettingsCopy {
     public static let windowTitle = "Settings"
     public static let loading = "Loading settings"
@@ -9,7 +10,7 @@ public enum SettingsCopy {
     public static let generalHeading = "General"
     public static let openAtLogin = "Open rMirror when I log in"
     public static let loginItemOff = "This was turned off in System Settings. You can turn it back on there."
-    public static let openLoginItems = "Open Login Items settings"
+    public static let openLoginItems = "Open Login Items Settings…"
     public static let openRemarkableAtStart = "Open the reMarkable app when rMirror starts"
     public static let openRemarkableAtStartExplanation = "It opens hidden in the background, so new pages from your tablet keep arriving."
 
@@ -17,15 +18,15 @@ public enum SettingsCopy {
     public static let accountHeading = "Account"
     public static let notSignedIn = "Not signed in"
     public static let signedInAs = "Signed in as"
-    public static let signOut = "Sign out"
+    public static let signOut = "Sign Out…"
     public static let signOutConfirmTitle = "Sign out of rMirror?"
     public static let signOutConfirmBody = "Syncing stops until you sign in again. Nothing you already uploaded is removed."
-    public static let signOutConfirmAction = "Sign out"
+    public static let signOutConfirmAction = "Sign Out"
     public static let cancel = "Cancel"
 
     // Syncing
-    public static let syncingHeading = "Syncing"
-    public static let moreOptions = "More options"
+    public static let syncingHeading = "Sync"
+    public static let moreOptions = "More Options"
     public static let limitPages = "Limit pages per notebook"
     public static let limitPagesExplanation = "Only the most recent pages of each notebook are uploaded. Useful for very long notebooks."
     public static let pageLimitField = "Number of pages"
@@ -33,7 +34,7 @@ public enum SettingsCopy {
     public static let save = "Save"
     public static let folderLabel = "reMarkable folder"
     public static let folderNotSet = "Not set"
-    public static let changeFolder = "Change…"
+    public static let chooseFolder = "Choose Folder…"
     public static let chooseFolderPrompt = "Choose"
     public static let chooseFolderMessage = "Choose the folder where the reMarkable desktop app keeps your notebooks."
 
@@ -41,6 +42,14 @@ public enum SettingsCopy {
     public static func version(_ version: String) -> String { "rMirror \(version)" }
 
     public static let pageLimitRange = 1...9999
+
+    /// Buttons, tabs and the window title: checked for title case.
+    public static var controlStrings: [String] {
+        [
+            windowTitle, generalHeading, accountHeading, syncingHeading, openLoginItems, signOut,
+            signOutConfirmAction, cancel, moreOptions, save, chooseFolder, chooseFolderPrompt, Developer.apply,
+        ]
+    }
 
     /// Strings for the collapsed "Developer options" section. These may name the API.
     public enum Developer {
@@ -68,7 +77,7 @@ public enum SettingsCopy {
             openRemarkableAtStart, openRemarkableAtStartExplanation,
             accountHeading, notSignedIn, signedInAs, signOut, signOutConfirmTitle, signOutConfirmBody,
             signOutConfirmAction, cancel, syncingHeading, moreOptions, limitPages, limitPagesExplanation,
-            pageLimitField, pageLimitInvalid, save, folderLabel, folderNotSet, changeFolder,
+            pageLimitField, pageLimitInvalid, save, folderLabel, folderNotSet, chooseFolder,
             chooseFolderPrompt, chooseFolderMessage, version("2.0"),
         ]
     }

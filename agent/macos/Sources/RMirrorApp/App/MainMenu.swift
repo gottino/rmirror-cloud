@@ -50,7 +50,7 @@ enum MainMenu {
 
         // Window.
         let windowMenu = NSMenu(title: copy.window)
-        windowMenu.addItem(withTitle: copy.minimise, action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: copy.minimize, action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: copy.close, action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(.separator())
         windowMenu.addItem(withTitle: copy.bringAllToFront, action: #selector(NSApplication.arrangeInFront(_:)),

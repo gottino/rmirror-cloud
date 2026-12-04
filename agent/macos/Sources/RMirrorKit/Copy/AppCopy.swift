@@ -7,11 +7,19 @@ public enum AppCopy {
     public static let mainWindowTitle = "rMirror"
     public static let settingsWindowTitle = "rMirror Settings"
 
+    /// Standard titles shared by the menu bar item and the main menu. "Minimize" and "Zoom" are the
+    /// system's own titles for those window commands.
+    public static let minimize = "Minimize"
+    public static let zoom = "Zoom"
+    public static let checkForUpdates = "Check for Updates…"
+    public static let settingsMenu = "Settings…"
+    public static let help = "rMirror Help"
+
     /// The menu bar item.
     public enum StatusMenu {
         public static let open = "Open rMirror"
-        public static let settings = "Settings…"
-        public static let checkForUpdates = "Check for Updates…"
+        public static let settings = AppCopy.settingsMenu
+        public static let checkForUpdates = AppCopy.checkForUpdates
         /// Shown after a background check found an update; opens the update window.
         public static let updateAvailable = "Update Available…"
         public static let quit = "Quit rMirror"
@@ -24,7 +32,7 @@ public enum AppCopy {
     /// The main menu (shown while a window is open; its shortcuts work whenever rMirror is active).
     public enum MainMenu {
         public static let about = "About rMirror"
-        public static let settings = "Settings…"
+        public static let settings = AppCopy.settingsMenu
         public static let hide = "Hide rMirror"
         public static let hideOthers = "Hide Others"
         public static let showAll = "Show All"
@@ -37,7 +45,9 @@ public enum AppCopy {
         public static let paste = "Paste"
         public static let selectAll = "Select All"
         public static let window = "Window"
-        public static let minimise = "Minimise"
+        public static let minimize = AppCopy.minimize
+        public static let zoom = AppCopy.zoom
+        public static let help = AppCopy.help
         public static let close = "Close"
         public static let bringAllToFront = "Bring All to Front"
     }
@@ -59,7 +69,22 @@ public enum AppCopy {
         public static let checkFailedNotRunning = "rMirror is not ready yet. Try again in a moment, or quit and reopen rMirror."
     }
 
-    /// Every string above, with representative arguments, for wording checks.
+    /// Menu items, window titles and alert buttons: checked for title case.
+    public static var controlStrings: [String] {
+        [
+            mainWindowTitle, settingsWindowTitle, minimize, zoom, checkForUpdates, settingsMenu, help,
+            StatusMenu.open, StatusMenu.settings, StatusMenu.checkForUpdates, StatusMenu.updateAvailable,
+            StatusMenu.quit, StatusMenu.openRemarkable,
+            MainMenu.about, MainMenu.settings, MainMenu.hide, MainMenu.hideOthers, MainMenu.showAll, MainMenu.quit,
+            MainMenu.edit, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
+            MainMenu.selectAll, MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close,
+            MainMenu.bringAllToFront, MainMenu.help,
+            Update.download, Update.later, Update.ok,
+        ]
+    }
+
+    /// Every string above, with representative arguments, for wording checks. Edit › Select All is left
+    /// out: it is the system's own title for a standard command, not rMirror wording.
     public static var allStrings: [String] {
         [
             appName, mainWindowTitle, settingsWindowTitle,
@@ -68,7 +93,7 @@ public enum AppCopy {
             StatusMenu.remarkableNotRunning, StatusMenu.openRemarkable,
             MainMenu.about, MainMenu.settings, MainMenu.hide, MainMenu.hideOthers, MainMenu.showAll, MainMenu.quit,
             MainMenu.edit, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
-            MainMenu.selectAll, MainMenu.window, MainMenu.minimise, MainMenu.close, MainMenu.bringAllToFront,
+            MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close, MainMenu.bringAllToFront, MainMenu.help,
             Update.availableTitle("2.1.0"), Update.availableBody(current: "2.0.0"), Update.download, Update.later,
             Update.upToDate, Update.ok, Update.checkFailedTitle, Update.checkFailedOffline, Update.checkFailedNotRunning,
         ]

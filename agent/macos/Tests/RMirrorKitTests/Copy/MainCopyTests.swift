@@ -57,15 +57,38 @@ final class MainCopyTests: XCTestCase {
                        "That's more than the 12 pages you have left this month. The rest is turned into text after your pages reset.")
         XCTAssertEqual(MainCopy.overAllowance(remaining: 0),
                        "You have no pages left this month. These pages are turned into text after your pages reset.")
-        XCTAssertEqual(MainCopy.rowAccessibilityLabel(name: "Meeting Notes", pages: 12, selected: true),
-                       "Meeting Notes, 12 pages, selected")
+        XCTAssertEqual(MainCopy.rowAccessibilityLabel(name: "Meeting Notes", pages: 12, syncing: true),
+                       "Meeting Notes, 12 pages, syncing")
+        XCTAssertEqual(MainCopy.rowAccessibilityLabel(name: "Quick Notes", pages: 1, syncing: false),
+                       "Quick Notes, 1 page, not syncing")
     }
 
     func testFolderWording() {
-        XCTAssertEqual(MainCopy.folderSummary(selected: 2, total: 5), "2 of 5 selected")
-        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Work", selected: 2, total: 5, expanded: true),
-                       "Work, folder, 2 of 5 selected, expanded")
-        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Templates", selected: 0, total: 0, expanded: false),
+        XCTAssertEqual(MainCopy.folderSummary(syncing: 3, total: 5), "3 of 5 syncing")
+        XCTAssertEqual(MainCopy.folderSummary(syncing: 4, total: 4), "All 4 syncing")
+        XCTAssertEqual(MainCopy.folderSummary(syncing: 0, total: 4), "None syncing")
+        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Work", syncing: 2, total: 5, expanded: true),
+                       "Work, folder, 2 of 5 syncing, expanded")
+        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Templates", syncing: 0, total: 0, expanded: false),
                        "Templates, folder, empty")
+    }
+
+    func testNewStrings() {
+        XCTAssertEqual(MainCopy.openOnWeb, "Open on the Web")
+        XCTAssertEqual(MainCopy.syncNow, "Sync Now")
+        XCTAssertEqual(MainCopy.showSyncedOnly, "Show Synced Only")
+        XCTAssertEqual(MainCopy.syncAllShown, "Sync All Shown")
+        XCTAssertEqual(MainCopy.syncNoneShown, "Sync None Shown")
+        XCTAssertEqual(MainCopy.queuedChange, "Will sync your changes when the current sync finishes")
+        XCTAssertEqual(MainCopy.syncFolder, "Sync Folder")
+        XCTAssertEqual(MainCopy.folderSheetTitle(name: "Work", pages: 31, remaining: 12),
+                       "\u{201C}Work\u{201D} has 31 pages, and you have 12 pages left this month")
+    }
+
+    /// The save bar's words are only for `MainFooter`, which goes in a later change; the wording rules
+    /// do not cover them.
+    func testLegacySaveBarWordsAreNotChecked() {
+        XCTAssertFalse(MainCopy.allStrings.contains(MainCopy.Legacy.removalNote))
+        XCTAssertFalse(MainCopy.controlStrings.contains(MainCopy.Legacy.saveAndSync))
     }
 }

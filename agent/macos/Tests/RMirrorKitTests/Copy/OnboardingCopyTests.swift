@@ -15,16 +15,16 @@ final class OnboardingCopyTests: XCTestCase {
 
     func testOverAllowanceMessage() {
         XCTAssertEqual(OnboardingCopy.overAllowance(remaining: 12),
-                       "That's more than the 12 pages you have left this month. Untick a notebook.")
+                       "That's more than the 12 pages you have left this month. Choose fewer notebooks.")
         XCTAssertEqual(OnboardingCopy.overAllowance(remaining: 1),
-                       "That's more than the 1 page you have left this month. Untick a notebook.")
+                       "That's more than the 1 page you have left this month. Choose fewer notebooks.")
     }
 
     func testNoneFitMessage() {
         XCTAssertEqual(OnboardingCopy.noneFitMessage(remaining: 12),
-                       "Your most recent notebooks are larger than the 12 pages you have left this month. Tick smaller ones to start.")
+                       "Your most recent notebooks are larger than the 12 pages you have left this month. Choose smaller ones to start.")
         XCTAssertEqual(OnboardingCopy.noneFitMessage(remaining: 1),
-                       "Your most recent notebooks are larger than the 1 page you have left this month. Tick smaller ones to start.")
+                       "Your most recent notebooks are larger than the 1 page you have left this month. Choose smaller ones to start.")
     }
 
     func testSuggestionTitleAdaptsToCount() {
@@ -34,9 +34,10 @@ final class OnboardingCopyTests: XCTestCase {
 
     func testNoTechnicalWords() throws {
         let banned = ["token", "rate limit", "callback", "log", "queue", "quota", "OCR", "API", "Web UI", "agent"]
+        // "Show Log" reveals the log file in Finder: the spec's one use of the word.
         let pattern = "\\b(" + banned.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|") + ")\\b"
         let regex = try NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
-        for string in OnboardingCopy.allStrings {
+        for string in OnboardingCopy.allStrings where string != OnboardingCopy.showLog {
             let range = NSRange(string.startIndex..., in: string)
             XCTAssertNil(regex.firstMatch(in: string, range: range), "Technical word in: \(string)")
         }

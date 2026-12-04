@@ -130,7 +130,7 @@ struct MainView: View {
                        lines: [MainCopy.selectionNoticeBody(count: count)]) {
                 Button(MainCopy.notNow) { store.dismissSelectionNotice() }
                     .buttonStyle(.rmSecondary)
-                Button(MainCopy.tickThem(count: count)) { tickNotebooksOnServer() }
+                Button(MainCopy.syncThem(count: count)) { tickNotebooksOnServer() }
                     .buttonStyle(.rmSecondary)
             }
         }

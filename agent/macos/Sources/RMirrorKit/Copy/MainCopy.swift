@@ -2,11 +2,13 @@ import Foundation
 
 /// Wording for the main window (the notebook list after onboarding). Shared wording such as the status
 /// line, the allowance, sync progress and results lives in `SharedCopy`; this file only holds what is
-/// specific to this window. Plain language, sentence case, no exclamation marks or em dashes.
+/// specific to this window. Plain language: title case for buttons, menu items and tabs, sentence case for body text and notices,
+/// "Sync" as the one verb (never "tick" or "select"), no exclamation marks or em dashes.
 public enum MainCopy {
     // MARK: Header
 
-    public static let openOnWeb = "Open on the web"
+    public static let openOnWeb = "Open on the Web"
+    public static let syncNow = "Sync Now"
     public static let settings = "Settings"
     public static let settingsHelp = "Open rMirror settings"
     public static let accountFallback = "Your rMirror account"
@@ -35,7 +37,7 @@ public enum MainCopy {
 
     public static let syncingTitle = "Syncing your notebooks"
     public static let dismiss = "Dismiss"
-    public static let tryAgain = "Try again"
+    public static let tryAgain = "Try Again"
     public static let pausedTitle = "Uploads are paused"
     public static let pausedBody = "New pages are waiting to upload. Try again to continue."
 
@@ -47,55 +49,59 @@ public enum MainCopy {
 
     // MARK: Notebooks already online (after switching server or account)
 
-    /// "12 notebooks from this account are already online but not ticked on this Mac."
+    /// "12 notebooks from this account are already online but not syncing on this Mac."
     public static func selectionNoticeTitle(count: Int) -> String {
         count == 1
-            ? "1 notebook from this account is already online but not ticked on this Mac."
-            : "\(count) notebooks from this account are already online but not ticked on this Mac."
+            ? "1 notebook from this account is already online but not syncing on this Mac."
+            : "\(count) notebooks from this account are already online but not syncing on this Mac."
     }
     public static func selectionNoticeBody(count: Int) -> String {
-        count == 1 ? "Ticking it only uploads what is new or changed." : "Ticking them only uploads what is new or changed."
+        count == 1 ? "Syncing it only uploads what is new or changed." : "Syncing them only uploads what is new or changed."
     }
-    public static func tickThem(count: Int) -> String { count == 1 ? "Tick it" : "Tick them" }
-    public static let notNow = "Not now"
+    public static func syncThem(count: Int) -> String { count == 1 ? "Sync It" : "Sync Them" }
+    public static let notNow = "Not Now"
 
     // MARK: Notebook list
 
     public static let listTitle = "Notebooks to sync"
-    public static let listIntro = "Ticked notebooks stay in sync. New pages upload on their own."
     public static let searchPlaceholder = "Search notebooks"
-    public static let clearSearch = "Clear search"
-    public static let selectAll = "Select all"
-    public static let selectNone = "Select none"
-    public static let selectAllMatching = "Select all shown"
-    public static let selectNoneMatching = "Select none shown"
+    public static let clearSearch = "Clear Search"
+    public static let syncAll = "Sync All"
+    public static let syncNone = "Sync None"
+    public static let syncAllShown = "Sync All Shown"
+    public static let syncNoneShown = "Sync None Shown"
     /// Heading for notebooks that are not in a folder.
     public static let topLevelGroup = "Notebooks"
 
-    /// The intro line in the "Folders" view: ticking a folder is a shortcut, not a standing rule.
-    public static let listIntroFolders = "Ticked notebooks stay in sync. Ticking a folder ticks the notebooks in it now, not ones added later."
+    /// The intro line in the "Folders" view: syncing a folder is a shortcut, not a standing rule.
+    public static let listIntroFolders = "Notebooks you sync stay in sync, and new pages upload on their own. Syncing a folder syncs the notebooks in it now, not ones added later."
     public static let viewPickerLabel = "Show notebooks"
     public static let viewFolders = "Folders"
     public static let viewRecent = "Recent"
-    public static let expandAll = "Expand all"
-    public static let collapseAll = "Collapse all"
-    public static let syncedOnly = "Synced only"
-    public static let syncedOnlyHelp = "Show only notebooks that are ticked or already have pages in rMirror"
+    public static let expandAll = "Expand All"
+    public static let collapseAll = "Collapse All"
+    public static let showSyncedOnly = "Show Synced Only"
+    public static let syncedOnlyHelp = "Show only notebooks that are syncing or already have pages in rMirror"
     public static let noSyncedTitle = "No synced notebooks yet"
-    public static let noSyncedBody = "Tick a notebook and save to start syncing it."
-    public static let showAllNotebooks = "Show all notebooks"
+    public static let noSyncedBody = "Turn on a notebook's checkbox to start syncing it."
+    public static let showAllNotebooks = "Show All Notebooks"
     public static let listAccessibilityLabel = "Notebooks"
 
-    /// Right-hand text on a folder row: "2 of 5 selected", counting every notebook below it.
-    public static func folderSummary(selected: Int, total: Int) -> String { "\(selected) of \(total) selected" }
+    /// Right-hand text on a folder row: "3 of 5 syncing", "All 4 syncing" or "None syncing", counting
+    /// every notebook below it.
+    public static func folderSummary(syncing: Int, total: Int) -> String {
+        if syncing <= 0 { return "None syncing" }
+        if syncing >= total { return "All \(total) syncing" }
+        return "\(syncing) of \(total) syncing"
+    }
     public static let emptyFolder = "Empty"
-    public static let tickFolder = "Tick all in this folder"
-    public static let untickFolder = "Untick all in this folder"
+    public static let tickFolder = "Sync all notebooks in this folder"
+    public static let untickFolder = "Stop syncing all notebooks in this folder"
 
-    /// VoiceOver label for a folder row: "Work, folder, 2 of 5 selected, expanded".
-    public static func folderAccessibilityLabel(name: String, selected: Int, total: Int, expanded: Bool) -> String {
+    /// VoiceOver label for a folder row: "Work, folder, 3 of 5 syncing, expanded".
+    public static func folderAccessibilityLabel(name: String, syncing: Int, total: Int, expanded: Bool) -> String {
         if total == 0 { return "\(name), folder, empty" }
-        return "\(name), folder, \(folderSummary(selected: selected, total: total)), \(expanded ? "expanded" : "collapsed")"
+        return "\(name), folder, \(folderSummary(syncing: syncing, total: total)), \(expanded ? "expanded" : "collapsed")"
     }
     public static let folderAccessibilityHint = "Opens or closes the folder"
 
@@ -115,12 +121,12 @@ public enum MainCopy {
         }
     }
 
-    public static let selected = "selected"
-    public static let notSelected = "not selected"
+    public static let syncing = "syncing"
+    public static let notSyncing = "not syncing"
 
-    /// VoiceOver label for a row: "Meeting Notes, 12 pages, selected".
-    public static func rowAccessibilityLabel(name: String, pages: Int, selected: Bool) -> String {
-        "\(name), \(SharedCopy.pages(pages)), \(selected ? Self.selected : notSelected)"
+    /// VoiceOver label for a row: "Meeting Notes, 12 pages, syncing".
+    public static func rowAccessibilityLabel(name: String, pages: Int, syncing: Bool) -> String {
+        "\(name), \(SharedCopy.pages(pages)), \(syncing ? Self.syncing : notSyncing)"
     }
 
     /// VoiceOver value for a row: where it is and how much has synced.
@@ -129,7 +135,7 @@ public enum MainCopy {
         return "In \(folder). \(indicator)"
     }
 
-    public static let rowAccessibilityHint = "Ticks or unticks the notebook"
+    public static let rowAccessibilityHint = "Turns syncing on or off for this notebook"
 
     // MARK: Empty and loading states
 
@@ -160,27 +166,56 @@ public enum MainCopy {
         return "That's more than the \(SharedCopy.pages(remaining)) you have left this month. The rest is turned into text after your pages reset."
     }
 
-    public static let removalNote = "Unticked notebooks stop syncing. Pages already in rMirror stay there."
+    /// Subtitle while a change waits for the running sync to finish.
+    public static let queuedChange = "Will sync your changes when the current sync finishes"
+
+    // MARK: Syncing a folder that would use more than the pages left
+
+    /// Title of the sheet asking first: "“Work” has 31 pages, and you have 12 pages left this month".
+    public static func folderSheetTitle(name: String, pages: Int, remaining: Int) -> String {
+        "\u{201C}\(name)\u{201D} has \(SharedCopy.pages(pages)), and you have \(SharedCopy.pages(remaining)) left this month"
+    }
+    public static let syncFolder = "Sync Folder"
     public static let cancel = "Cancel"
-    public static let saveAndSync = "Save and sync"
-    public static let save = "Save"
-    public static let saving = "Saving…"
-    public static let waitForSync = "You can sync these once the current sync finishes."
+
+    // MARK: Undo (Edit menu)
+
+    public static let undoTick = "Undo Sync Notebook"
+    public static let undoUntick = "Undo Stop Syncing"
+
+    /// The save bar's words. `MainFooter` still shows them; they go when it does.
+    public enum Legacy {
+        public static let removalNote = "Notebooks that stop syncing keep their pages in rMirror."
+        public static let saveAndSync = "Save and sync"
+        public static let save = "Save"
+        public static let saving = "Saving…"
+        public static let waitForSync = "You can sync these once the current sync finishes."
+    }
 
     // MARK: Removed on the web
 
     public static let deletedTitle = "Removed on the web"
     public static let deletedBody = "You deleted these notebooks on the rMirror website. Sync one again to bring it back, or keep it removed and rMirror leaves it alone."
-    public static let syncAgain = "Sync again"
+    public static let syncAgain = "Sync Again"
     /// Under a notebook removed on the web: what "Sync again" uploads.
     public static func syncAgainUploads(pages: Int?) -> String {
         guard let pages else { return "Sync again uploads the whole notebook again." }
         return "Sync again uploads \(SharedCopy.pages(pages))."
     }
-    public static let keepRemoved = "Keep removed"
+    public static let keepRemoved = "Keep Removed"
     public static func deletedWhen(_ relative: String) -> String { "Removed \(relative)" }
 
     // MARK: Checks
+
+    /// Buttons, menu items, toolbar labels, tabs and window titles: checked for title case.
+    public static var controlStrings: [String] {
+        [
+            openOnWeb, syncNow, settings, dismiss, tryAgain, openRemarkable, syncThem(count: 1), syncThem(count: 12),
+            notNow, clearSearch, syncAll, syncNone, syncAllShown, syncNoneShown, viewFolders, viewRecent,
+            expandAll, collapseAll, showSyncedOnly, showAllNotebooks, syncFolder, cancel, undoTick, undoUntick,
+            syncAgain, keepRemoved,
+        ]
+    }
 
     /// Every string above, with representative arguments, for wording checks.
     public static var allStrings: [String] {
@@ -190,29 +225,30 @@ public enum MainCopy {
             syncingTitle, dismiss, tryAgain, pausedTitle, pausedBody,
             remarkableNotRunningTitle, remarkableNotRunningBody, openRemarkable,
             selectionNoticeTitle(count: 1), selectionNoticeTitle(count: 12),
-            selectionNoticeBody(count: 1), selectionNoticeBody(count: 12), tickThem(count: 1), tickThem(count: 12), notNow,
-            listTitle, listIntro, searchPlaceholder, clearSearch, selectAll, selectNone,
-            selectAllMatching, selectNoneMatching, topLevelGroup,
+            selectionNoticeBody(count: 1), selectionNoticeBody(count: 12), syncThem(count: 1), syncThem(count: 12), notNow, syncNow,
+            listTitle, searchPlaceholder, clearSearch, syncAll, syncNone,
+            syncAllShown, syncNoneShown, topLevelGroup,
             listIntroFolders, viewPickerLabel, viewFolders, viewRecent, expandAll, collapseAll,
-            syncedOnly, syncedOnlyHelp, noSyncedTitle, noSyncedBody, showAllNotebooks, listAccessibilityLabel,
-            folderSummary(selected: 2, total: 5), emptyFolder, tickFolder, untickFolder,
-            folderAccessibilityLabel(name: "Work", selected: 2, total: 5, expanded: true),
-            folderAccessibilityLabel(name: "Home", selected: 0, total: 3, expanded: false),
-            folderAccessibilityLabel(name: "Templates", selected: 0, total: 0, expanded: false),
+            showSyncedOnly, syncedOnlyHelp, noSyncedTitle, noSyncedBody, showAllNotebooks, listAccessibilityLabel,
+            folderSummary(syncing: 3, total: 5), folderSummary(syncing: 4, total: 4), folderSummary(syncing: 0, total: 4), emptyFolder, tickFolder, untickFolder,
+            folderAccessibilityLabel(name: "Work", syncing: 2, total: 5, expanded: true),
+            folderAccessibilityLabel(name: "Home", syncing: 0, total: 3, expanded: false),
+            folderAccessibilityLabel(name: "Templates", syncing: 0, total: 0, expanded: false),
             folderAccessibilityHint, changedAccessibility("3 days ago"),
             groupAccessibility(folder: "Work", count: 4),
             syncIndicator(.empty), syncIndicator(.notSynced(total: 12)),
             syncIndicator(.partly(synced: 4, total: 12)), syncIndicator(.complete(total: 12)),
-            selected, notSelected,
-            rowAccessibilityLabel(name: "Meeting Notes", pages: 12, selected: true),
-            rowAccessibilityLabel(name: "Quick Notes", pages: 1, selected: false),
+            syncing, notSyncing,
+            rowAccessibilityLabel(name: "Meeting Notes", pages: 12, syncing: true),
+            rowAccessibilityLabel(name: "Quick Notes", pages: 1, syncing: false),
             rowAccessibilityValue(folder: "Work / 2026", indicator: syncIndicator(.complete(total: 12))),
             rowAccessibilityHint,
             loading, emptyTitle, emptyBody, noMatches("garden"), noMatchesBody,
             changeSummary(added: 2, removed: 0, pagesToUpload: 31), changeSummary(added: 0, removed: 1, pagesToUpload: 0),
             changeSummary(added: 1, removed: 2, pagesToUpload: 1),
             overAllowance(remaining: 12), overAllowance(remaining: 1), overAllowance(remaining: 0),
-            removalNote, cancel, saveAndSync, save, saving, waitForSync,
+            queuedChange, folderSheetTitle(name: "Work", pages: 31, remaining: 12),
+            folderSheetTitle(name: "Home", pages: 1, remaining: 1), syncFolder, cancel, undoTick, undoUntick,
             deletedTitle, deletedBody, syncAgain, keepRemoved, deletedWhen("yesterday"),
             syncAgainUploads(pages: 12), syncAgainUploads(pages: 1), syncAgainUploads(pages: nil),
         ] + allowanceExhaustedLines(uploadsPaused: true, resetDay: "1 December")
