@@ -89,6 +89,9 @@ public enum OnboardingCopy {
     public static let searchPrompt = "Search notebooks"
 
     /// "No notebooks match “Book”."
+    /// VoiceOver label of a numbered step: "Step 2: Open the reMarkable app".
+    public static func stepAccessibility(number: Int, text: String) -> String { "Step \(number): \(text)" }
+
     public static func noMatches(_ query: String) -> String { "No notebooks match “\(query)”." }
 
     /// "Sync 3 Notebooks (23 Pages)": a button, so title case.
@@ -225,7 +228,7 @@ public enum OnboardingCopy {
     /// check the wording stays free of technical terms.
     public static var allStrings: [String] {
         [
-            tryAgain, quit, cancel, done, checksByItself,
+            tryAgain, quit, cancel, done, checksByItself, stepAccessibility(number: 1, text: "Sign in"),
             startingTitle, startingMessage, startingSlowMessage, checkingSignIn,
             checkingOnlineTitle, checkingOnlineMessage,
             otherCopyTitle, otherCopyMessage, otherCopyHowTo,

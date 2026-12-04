@@ -136,7 +136,7 @@ struct OnboardingStep: View {
             Text(text)
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("Step \(number): \(text)")
+                .accessibilityLabel(OnboardingCopy.stepAccessibility(number: number, text: text))
             Spacer(minLength: 0)
         }
     }

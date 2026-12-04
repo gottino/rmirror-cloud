@@ -42,6 +42,21 @@ final class TitleCaseTests: XCTestCase {
             AppCopy.settingsMenu, AppCopy.checkForUpdates,
         ]
         for opener in openers { XCTAssertTrue(opener.hasSuffix("\u{2026}"), opener) }
+        // Opens System Settings and asks nothing more there: no ellipsis (like "Open System Settings").
+        XCTAssertEqual(SettingsCopy.openLoginItems, "Open Login Items Settings")
+    }
+
+    /// Notification text is sentence case (HIG), like the window's notice for the same problem.
+    func testNotificationTitlesAreSentenceCase() {
+        XCTAssertEqual(AppCopy.Notification.titles,
+                       ["Sign in again to keep syncing", "No new pages for 3 days", "This month's pages are used up"])
+        XCTAssertFalse(AppCopy.controlStrings.contains(AppCopy.Notification.signInExpiredTitle))
+    }
+
+    func testStepAccessibilityLabelIsCopy() {
+        XCTAssertEqual(OnboardingCopy.stepAccessibility(number: 2, text: "Open the reMarkable app"),
+                       "Step 2: Open the reMarkable app")
+        XCTAssertTrue(OnboardingCopy.allStrings.contains(OnboardingCopy.stepAccessibility(number: 1, text: "Sign in")))
     }
 
     func testSystemMenuTitles() {

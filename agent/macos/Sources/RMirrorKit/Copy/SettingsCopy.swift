@@ -10,7 +10,7 @@ public enum SettingsCopy {
     public static let generalHeading = "General"
     public static let openAtLogin = "Open rMirror when I log in"
     public static let loginItemOff = "This was turned off in System Settings. You can turn it back on there."
-    public static let openLoginItems = "Open Login Items Settings…"
+    public static let openLoginItems = "Open Login Items Settings"
     public static let openRemarkableAtStart = "Open the reMarkable app when rMirror starts"
     public static let openRemarkableAtStartExplanation = "It opens hidden in the background, so new pages from your tablet keep arriving."
     public static let notifyProblems = "Notify me about problems"

@@ -61,13 +61,14 @@ public enum AppCopy {
         public static let bringAllToFront = "Bring All to Front"
     }
 
-    /// The three notifications. Titles are short and in title case; bodies are sentence case.
+    /// The three notifications. Titles are short; titles and bodies are sentence case (notification text,
+    /// like the window's notice for the same problem).
     public enum Notification {
-        public static let signInExpiredTitle = "Sign In Again to Keep Syncing"
+        public static let signInExpiredTitle = "Sign in again to keep syncing"
         public static let signInExpiredBody = "Your sign-in has expired. New pages wait on this Mac until you sign in."
-        public static let noRemarkableTitle = "No New Pages for 3 Days"
+        public static let noRemarkableTitle = "No new pages for 3 days"
         public static let noRemarkableBody = "The reMarkable app has not been running. Open it so new pages can reach this Mac."
-        public static let pagesUsedUpTitle = "This Month's Pages Are Used Up"
+        public static let pagesUsedUpTitle = "This month's pages are used up"
         public static let pagesUsedUpBody = "New pages wait on this Mac until next month."
 
         public static func title(_ kind: ProblemNotification) -> String {
@@ -120,7 +121,7 @@ public enum AppCopy {
             MainMenu.selectAll, MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close,
             MainMenu.bringAllToFront, MainMenu.help, MainMenu.helpMenu,
             Update.download, Update.later, Update.ok,
-        ] + Notification.titles
+        ]
     }
 
     /// Every string above, with representative arguments, for wording checks. Edit › Select All is left
