@@ -15,7 +15,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let openRemarkable: () -> Void
     private let openMain: () -> Void
     private var planner = NotificationPlanner()
-    private var previousStage: Stage?
     private var cancellables: Set<AnyCancellable> = []
 
     private nonisolated static let kindKey = "problemNotification"
@@ -34,52 +33,61 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var hasBundle: Bool { NotifierPolicy.hasAppBundle(bundleURL: bundleURL) }
 
     /// Sets the delegate (so a click that launched the app is delivered) and starts watching the store.
+    /// `@Published` emits before it stores the new value, so both subscriptions hop to the next run loop
+    /// turn; `evaluate` then reads the current state.
     func start() {
         guard hasBundle else { return }
         UNUserNotificationCenter.current().delegate = self
         store.$stage
             .removeDuplicates()
+            .receive(on: RunLoop.main)
             .sink { [weak self] stage in self?.stageChanged(stage) }
             .store(in: &cancellables)
         store.$state
+            .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.evaluate() }
             .store(in: &cancellables)
     }
 
     private func stageChanged(_ stage: Stage) {
-        let previous = previousStage
-        previousStage = stage
-        if NotifierPolicy.shouldRequestPermission(previous: previous, stage: stage,
-                                                  alreadyAsked: defaults.bool(forKey: NotifierPolicy.askedKey),
+        if NotifierPolicy.shouldRequestPermission(stage: stage, alreadyAsked: defaults.bool(forKey: NotifierPolicy.askedKey),
                                                   bundleURL: bundleURL) {
             defaults.set(true, forKey: NotifierPolicy.askedKey)
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
+                Task { @MainActor in self?.evaluate() }
+            }
         }
         evaluate()
     }
 
     private func evaluate() {
-        let now = Date()
-        // While the reMarkable app runs it was seen just now.
-        let lastSeen = store.remarkableAppRunning ? now : store.lastSeenRemarkableRunning
-        let kinds = planner.evaluate(state: store.state, lastSeenRemarkableRunning: lastSeen, now: now,
-                                     hasTickedNotebooks: store.hasTickedNotebooks)
-        guard NotifierPolicy.mayPost(bundleURL: bundleURL, notifyProblems: SettingsKeys.notifyProblemsEnabled(defaults))
-        else { return }
-        for kind in kinds { post(kind) }
+        Task { @MainActor in
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            let authorized = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            // Read after the await so the values are current.
+            let canPost = NotifierPolicy.mayPost(bundleURL: bundleURL,
+                                                 notifyProblems: SettingsKeys.notifyProblemsEnabled(defaults),
+                                                 authorized: authorized)
+            let now = Date()
+            // While the reMarkable app runs it was seen just now.
+            let lastSeen = store.remarkableAppRunning ? now : store.lastSeenRemarkableRunning
+            let kinds = planner.evaluate(state: store.state, lastSeenRemarkableRunning: lastSeen, now: now,
+                                         hasTickedNotebooks: store.hasTickedNotebooks, canPost: canPost)
+            for kind in kinds { post(kind) }
+        }
     }
 
     private func post(_ kind: ProblemNotification) {
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
-            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            content.title = AppCopy.Notification.title(kind)
-            content.body = AppCopy.Notification.body(kind)
-            content.userInfo = [Self.kindKey: kind.rawValue]
-            center.add(UNNotificationRequest(identifier: "rmirror.\(kind.rawValue)", content: content, trigger: nil))
-        }
+        let content = UNMutableNotificationContent()
+        content.title = AppCopy.Notification.title(kind)
+        content.body = AppCopy.Notification.body(kind)
+        content.userInfo = [Self.kindKey: kind.rawValue]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "rmirror.\(kind.rawValue)",
+                                                                     content: content, trigger: nil))
     }
+
+    // There is no `willPresent`: while rMirror is frontmost macOS shows no banner, which is intended,
+    // because the window already shows the problem.
 
     // MARK: Clicks
 
@@ -87,6 +95,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                                             didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let raw = response.notification.request.content.userInfo[Self.kindKey] as? String
+        completionHandler()
         Task { @MainActor in
             switch raw.flatMap(ProblemNotification.init(rawValue:)) {
             case .signInExpired: self.openSignIn()
@@ -94,7 +103,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             case .pagesUsedUp: self.openMain()
             case nil: break
             }
-            completionHandler()
         }
     }
 }

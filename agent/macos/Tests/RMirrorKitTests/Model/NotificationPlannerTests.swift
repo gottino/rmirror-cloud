@@ -81,24 +81,36 @@ final class NotifierPolicyTests: XCTestCase {
 
     func testNoBundleNoNotifications() {
         XCTAssertFalse(NotifierPolicy.hasAppBundle(bundleURL: bare))
-        XCTAssertFalse(NotifierPolicy.mayPost(bundleURL: bare, notifyProblems: true))
-        XCTAssertFalse(NotifierPolicy.shouldRequestPermission(previous: .firstSyncResult, stage: .ready,
-                                                              alreadyAsked: false, bundleURL: bare))
-        XCTAssertTrue(NotifierPolicy.mayPost(bundleURL: app, notifyProblems: true))
+        XCTAssertFalse(NotifierPolicy.mayPost(bundleURL: bare, notifyProblems: true, authorized: true))
+        XCTAssertFalse(NotifierPolicy.shouldRequestPermission(stage: .ready, alreadyAsked: false, bundleURL: bare))
+        XCTAssertTrue(NotifierPolicy.mayPost(bundleURL: app, notifyProblems: true, authorized: true))
     }
 
-    func testSettingSwitchesPostingOff() {
-        XCTAssertFalse(NotifierPolicy.mayPost(bundleURL: app, notifyProblems: false))
+    func testSettingAndAuthorizationSwitchPostingOff() {
+        XCTAssertFalse(NotifierPolicy.mayPost(bundleURL: app, notifyProblems: false, authorized: true))
+        XCTAssertFalse(NotifierPolicy.mayPost(bundleURL: app, notifyProblems: true, authorized: false))
     }
 
-    func testPermissionAskedOnceAfterTheFirstSyncResult() {
-        func ask(_ previous: Stage?, _ stage: Stage, asked: Bool = false) -> Bool {
-            NotifierPolicy.shouldRequestPermission(previous: previous, stage: stage, alreadyAsked: asked, bundleURL: app)
+    func testPermissionAskedOnceAtTheFirstReadyStage() {
+        func ask(_ stage: Stage, asked: Bool = false) -> Bool {
+            NotifierPolicy.shouldRequestPermission(stage: stage, alreadyAsked: asked, bundleURL: app)
         }
-        XCTAssertTrue(ask(.firstSyncResult, .ready))
-        XCTAssertFalse(ask(.firstSyncResult, .ready, asked: true))
-        XCTAssertFalse(ask(nil, .ready), "never at launch")
-        XCTAssertFalse(ask(.starting, .ready))
-        XCTAssertFalse(ask(.firstSyncProgress, .firstSyncResult))
+        XCTAssertTrue(ask(.ready), "after the first sync, or the first launch of an upgraded app")
+        XCTAssertFalse(ask(.ready, asked: true))
+        XCTAssertFalse(ask(.starting), "never at launch")
+        XCTAssertFalse(ask(.firstSyncResult))
+        XCTAssertFalse(ask(.signIn(reason: .expired)))
+    }
+
+    func testProblemHeldWhilePostingIsNotAllowedIsAnnouncedOnceWhenItIs() {
+        var planner = NotificationPlanner()
+        func run(_ canPost: Bool) -> [ProblemNotification] {
+            planner.evaluate(state: Fixtures.signInRequiredState, lastSeenRemarkableRunning: Fixtures.now,
+                             now: Fixtures.now, hasTickedNotebooks: true, canPost: canPost)
+        }
+        XCTAssertEqual(run(false), [])
+        XCTAssertEqual(run(false), [])
+        XCTAssertEqual(run(true), [.signInExpired])
+        XCTAssertEqual(run(true), [])
     }
 }

@@ -24,8 +24,12 @@ public struct NotificationPlanner: Sendable {
     /// - Parameter state: the core's state; nil (not known right now) changes nothing.
     /// - Parameter lastSeenRemarkableRunning: nil when it was never seen: no notification then.
     /// - Parameter hasTickedNotebooks: the saved selection is not empty.
+    /// - Parameter canPost: false while posting is not possible (switched off, not authorised, no bundle).
+    ///   Nothing is returned and nothing is remembered, so a problem that holds meanwhile is announced
+    ///   once posting becomes possible.
     public mutating func evaluate(state: AppState?, lastSeenRemarkableRunning: Date?, now: Date,
-                                  hasTickedNotebooks: Bool) -> [ProblemNotification] {
+                                  hasTickedNotebooks: Bool, canPost: Bool = true) -> [ProblemNotification] {
+        guard canPost else { active = []; return [] }
         guard let state else { return [] }
         var holding: Set<ProblemNotification> = []
         if state.auth.signInRequired { holding.insert(.signInExpired) }
@@ -49,16 +53,16 @@ public enum NotifierPolicy {
         bundleURL.pathExtension == "app"
     }
 
-    /// Whether to post: in an app bundle and not switched off in Settings.
-    public static func mayPost(bundleURL: URL, notifyProblems: Bool) -> Bool {
-        hasAppBundle(bundleURL: bundleURL) && notifyProblems
+    /// Whether to post: in an app bundle, not switched off in Settings, and allowed by macOS.
+    public static func mayPost(bundleURL: URL, notifyProblems: Bool, authorized: Bool) -> Bool {
+        hasAppBundle(bundleURL: bundleURL) && notifyProblems && authorized
     }
 
-    /// Ask the first time the main window's stage becomes `ready` right after the first sync's result,
-    /// and never again. Never at launch.
-    public static func shouldRequestPermission(previous: Stage?, stage: Stage, alreadyAsked: Bool,
-                                               bundleURL: URL) -> Bool {
-        hasAppBundle(bundleURL: bundleURL) && !alreadyAsked && previous == .firstSyncResult && stage == .ready
+    /// Ask the first time the stage is `ready` (after the first sync's result, or for someone who
+    /// already finished it in an earlier version), and never again. Never at launch: the stage is
+    /// `starting` then.
+    public static func shouldRequestPermission(stage: Stage, alreadyAsked: Bool, bundleURL: URL) -> Bool {
+        hasAppBundle(bundleURL: bundleURL) && !alreadyAsked && stage == .ready
     }
 
     /// UserDefaults key (Bool): permission was asked for.
