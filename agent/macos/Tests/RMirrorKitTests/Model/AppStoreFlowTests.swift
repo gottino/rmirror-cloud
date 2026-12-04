@@ -213,6 +213,19 @@ final class AppStoreFlowTests: XCTestCase {
         XCTAssertFalse(store.isStartingSync)
     }
 
+    func testSyncNowStartsTheCurrentSelectionWithoutChangingIt() async {
+        let api = MockLocalAPI(state: Fixtures.firstSyncPendingState, suggestion: Fixtures.emptySuggestion)
+        let store = makeStore(api)
+        store.coreStatusChanged(.running(connection))
+        await store.refresh()
+        await settle()
+        let accepted = await store.syncNow()
+        XCTAssertTrue(accepted)
+        let starts = api.calls.filter { if case .startSync = $0 { return true } else { return false } }
+        XCTAssertEqual(starts.count, 1)
+        XCTAssertFalse(store.isStartingSync)
+    }
+
     // MARK: S12 suggestion
 
     private func suggestionFetches(_ api: MockLocalAPI) -> Int {

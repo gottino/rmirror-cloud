@@ -404,6 +404,22 @@ public final class AppStore: ObservableObject {
         return started
     }
 
+    /// File › Sync Now: syncs the current selection as the core has it, changing nothing.
+    /// Does nothing while another start is in flight.
+    /// - Returns: true if the core accepted the sync.
+    @discardableResult
+    public func syncNow() async -> Bool {
+        guard !isStartingSync else { return false }
+        isStartingSync = true
+        defer { isStartingSync = false }
+        let started = await perform { try await $0.startSync(notebookUUIDs: nil, pageLimit: nil) }
+        if started {
+            discardRefreshesInFlight()
+            await refresh()
+        }
+        return started
+    }
+
     /// Saves the selection without starting a sync (new pages in selected notebooks sync on their own).
     /// - Returns: true if the core saved it.
     @discardableResult

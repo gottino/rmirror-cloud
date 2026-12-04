@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var supervisor: CoreSupervisor?
     private var store: AppStore!
     private var windows: WindowCoordinator!
+    private var commands: MainCommands!
     private var statusItem: StatusItemController!
     private var cancellables: Set<AnyCancellable> = []
     private var hasShownWindowForFirstRun = false
@@ -23,10 +24,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences: .standard
         ))
 
+        commands = MainCommands(store: store)
+
         windows = WindowCoordinator(
-            content: { [store] kind in
+            content: { [store, commands] kind in
                 switch kind {
-                case .main: return AnyView(RootView().environmentObject(store!).tint(Theme.accent))
+                case .main:
+                    return AnyView(RootView().environmentObject(store!).environment(\.mainCommands, commands)
+                        .tint(Theme.accent))
                 case .settings: return AnyView(SettingsView().environmentObject(store!).tint(Theme.accent))
                 }
             },
@@ -43,8 +48,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             checkForUpdates: { [weak self] in self?.checkForUpdates() }
         )
 
-        // Cmd-Q, Cmd-W, Cmd-comma and the text editing commands.
-        MainMenu.install(openSettings: { [weak self] in self?.windows.show(.settings) })
+        // The standard menu bar: Cmd-Q, Cmd-W, Cmd-comma, the editing commands and the list commands.
+        MainMenu.install(
+            commands: commands,
+            openSettings: { [weak self] in self?.windows.show(.settings) },
+            checkForUpdates: { [weak self] in self?.checkForUpdates() }
+        )
 
         // The main window's gear button asks for the settings window this way.
         NotificationCenter.default.addObserver(
@@ -97,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stageChanged(_ stage: Stage) {
+        windows.fit(to: stage)
         let opens = WindowRules.opensWindowByItself(
             stage: stage,
             firstLaunch: !hasShownWindowForFirstRun && !Preferences.hasLaunchedBefore,

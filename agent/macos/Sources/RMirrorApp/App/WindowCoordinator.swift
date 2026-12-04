@@ -15,6 +15,18 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
     private let content: (WindowKind) -> AnyView
     private let visibilityChanged: (Bool) -> Void
     private var closeObserver: NSObjectProtocol?
+    private var stage: Stage = .starting
+    private static let mainFrameName = "io.rmirror.agent.main"
+
+    /// Sizes of the main window: the list screen is a resizable window; every other screen is a
+    /// fixed-width page that is as tall as its content.
+    enum MainWindowSize {
+        static let minimum = NSSize(width: 560, height: 420)
+        static let standard = NSSize(width: 760, height: 560)
+        static let pageWidth: CGFloat = 520
+        static let pageMinHeight: CGFloat = 300
+        static let pageMaxHeight: CGFloat = 760
+    }
 
     init(content: @escaping (WindowKind) -> AnyView, visibilityChanged: @escaping (Bool) -> Void = { _ in }) {
         self.content = content
@@ -29,6 +41,57 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
                 MainActor.assumeIsolated { self?.updatePolicyAfterClose() }
             }
         }
+    }
+
+    /// Sizes the main window for the screen it now shows. `.ready`: a resizable window, 760 by 560 unless
+    /// the user's own size was saved. Any other screen: fixed width 520, height from the content.
+    func fit(to stage: Stage) {
+        self.stage = stage
+        guard let window = windows[.main] else { return }
+        apply(stage, to: window)
+        // The new screen's view is not laid out yet; measure again once it is.
+        guard stage != .ready else { return }
+        DispatchQueue.main.async { [weak self, weak window] in
+            MainActor.assumeIsolated {
+                guard let self, let window, self.stage == stage else { return }
+                self.apply(stage, to: window)
+            }
+        }
+    }
+
+    private func apply(_ stage: Stage, to window: NSWindow) {
+        if stage == .ready {
+            let wasPage = !window.styleMask.contains(.resizable)
+            window.styleMask.insert(.resizable)
+            window.contentMinSize = MainWindowSize.minimum
+            window.contentMaxSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                                           height: CGFloat.greatestFiniteMagnitude)
+            if wasPage {
+                // Back from a page: the saved size wins, else the standard one.
+                if !window.setFrameUsingName(Self.mainFrameName) { resize(window, to: MainWindowSize.standard) }
+            }
+            window.setFrameAutosaveName(Self.mainFrameName)
+            return
+        }
+        // Pages must not overwrite the saved size of the list window.
+        window.setFrameAutosaveName("")
+        window.styleMask.remove(.resizable)
+        window.contentView?.layoutSubtreeIfNeeded()
+        let fitting = window.contentView?.fittingSize ?? .zero
+        let height = min(max(fitting.height, MainWindowSize.pageMinHeight), MainWindowSize.pageMaxHeight)
+        let size = NSSize(width: MainWindowSize.pageWidth, height: height)
+        window.contentMinSize = size
+        window.contentMaxSize = size
+        resize(window, to: size)
+    }
+
+    /// Resizes the content, keeping the window's top left corner where it is.
+    private func resize(_ window: NSWindow, to size: NSSize) {
+        let top = window.frame.maxY
+        window.setContentSize(size)
+        var frame = window.frame
+        frame.origin.y = top - frame.height
+        window.setFrame(frame, display: true)
     }
 
     func show(_ kind: WindowKind) {
@@ -52,7 +115,7 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func makeWindow(_ kind: WindowKind) -> NSWindow {
-        let size: NSSize = kind == .main ? NSSize(width: 760, height: 620) : NSSize(width: 520, height: 460)
+        let size: NSSize = kind == .main ? MainWindowSize.standard : NSSize(width: 520, height: 460)
         // No `.fullSizeContentView`: the title bar is the standard opaque one, so content starts below it
         // and the header can never sit under the title.
         let window = NSWindow(
@@ -69,10 +132,13 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         window.contentViewController = NSHostingController(rootView: content(kind))
         window.setContentSize(size)
         if kind == .main {
-            window.contentMinSize = NSSize(width: 640, height: 520)
-            window.setFrameAutosaveName("io.rmirror.agent.main")
+            // The saved size is read first; `fit` then decides what this screen needs.
+            if !window.setFrameUsingName(Self.mainFrameName) { window.center() }
+            windows[.main] = window
+            apply(stage, to: window)
+        } else if !window.setFrameUsingName(window.frameAutosaveName) {
+            window.center()
         }
-        if !window.setFrameUsingName(window.frameAutosaveName) { window.center() }
         return window
     }
 

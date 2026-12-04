@@ -6,6 +6,7 @@ import SwiftUI
 struct MainView: View {
     @EnvironmentObject private var store: AppStore
     @StateObject private var browser: MainBrowserModel
+    @Environment(\.mainCommands) private var commands
     /// Screenshot renderer only: ticks to show as an unsaved change.
     var previewDraft: Set<String>?
 
@@ -59,6 +60,14 @@ struct MainView: View {
             }
         }
         .animation(.easeInOut(duration: 0.15), value: browser.diff.isEmpty)
+        .onAppear {
+            // Edit › Find (Cmd-F) lives in the menu bar; it reaches the search field through here.
+            browser.focusSearch = { searchFocused = true }
+            commands?.browser = browser
+        }
+        .onDisappear {
+            if commands?.browser === browser { commands?.browser = nil }
+        }
         .task {
             browser.update(store.notebooks, folders: store.folders)
             if let previewDraft { browser.replaceDraft(previewDraft) }

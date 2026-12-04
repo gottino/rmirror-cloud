@@ -38,6 +38,9 @@ final class MainBrowserModel: ObservableObject {
     @Published private(set) var allVisibleSelected = true
     @Published private(set) var noVisibleSelected = true
 
+    /// Set by the main view: moves the keyboard to the search field (Edit › Find).
+    var focusSearch: (() -> Void)?
+
     private(set) var tree = NotebookTree.empty
     private(set) var notebooks: [NotebookEntry] = []
     private(set) var saved: Set<String> = []

@@ -71,13 +71,6 @@ struct MainNotebookSection: View {
             .frame(minHeight: 28)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .background(
-            // Cmd-F focuses the search field.
-            Button("") { searchFocused.wrappedValue = true }
-                .keyboardShortcut("f", modifiers: .command)
-                .opacity(0)
-                .accessibilityHidden(true)
-        )
     }
 
     /// "Select all shown" whenever the list shows only some notebooks (a search, or Recent with "Synced only").

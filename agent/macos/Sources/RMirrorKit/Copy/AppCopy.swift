@@ -37,7 +37,13 @@ public enum AppCopy {
         public static let hideOthers = "Hide Others"
         public static let showAll = "Show All"
         public static let quit = "Quit rMirror"
+        public static let file = "File"
         public static let edit = "Edit"
+        public static let find = "Find"
+        public static let view = "View"
+        public static let showToolbar = "Show Toolbar"
+        public static let hideToolbar = "Hide Toolbar"
+        public static let customizeToolbar = "Customize Toolbar…"
         public static let undo = "Undo"
         public static let redo = "Redo"
         public static let cut = "Cut"
@@ -76,7 +82,8 @@ public enum AppCopy {
             StatusMenu.open, StatusMenu.settings, StatusMenu.checkForUpdates, StatusMenu.updateAvailable,
             StatusMenu.quit, StatusMenu.openRemarkable,
             MainMenu.about, MainMenu.settings, MainMenu.hide, MainMenu.hideOthers, MainMenu.showAll, MainMenu.quit,
-            MainMenu.edit, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
+            MainMenu.file, MainMenu.edit, MainMenu.find, MainMenu.view, MainMenu.showToolbar, MainMenu.hideToolbar,
+            MainMenu.customizeToolbar, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
             MainMenu.selectAll, MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close,
             MainMenu.bringAllToFront, MainMenu.help,
             Update.download, Update.later, Update.ok,
@@ -92,7 +99,8 @@ public enum AppCopy {
             StatusMenu.quit, StatusMenu.tooltip("Up to date"),
             StatusMenu.remarkableNotRunning, StatusMenu.openRemarkable,
             MainMenu.about, MainMenu.settings, MainMenu.hide, MainMenu.hideOthers, MainMenu.showAll, MainMenu.quit,
-            MainMenu.edit, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
+            MainMenu.file, MainMenu.edit, MainMenu.find, MainMenu.view, MainMenu.showToolbar, MainMenu.hideToolbar,
+            MainMenu.customizeToolbar, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
             MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close, MainMenu.bringAllToFront, MainMenu.help,
             Update.availableTitle("2.1.0"), Update.availableBody(current: "2.0.0"), Update.download, Update.later,
             Update.upToDate, Update.ok, Update.checkFailedTitle, Update.checkFailedOffline, Update.checkFailedNotRunning,
