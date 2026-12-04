@@ -159,6 +159,22 @@ final class SelectionCommitterTests: XCTestCase {
         XCTAssertEqual(commits, [.sync(["a"]), .sync(["a"])])
     }
 
+    func testRevertingAFailedChangeClearsItAndStopsTheRetry() async {
+        let committer = makeCommitter()
+        outcomes = [.failed(.cloudUnavailable)]
+        await tick(committer, ["a"], saved: ["x"])
+        XCTAssertEqual(committer.phase, .failed(.cloudUnavailable))
+        await waitUntil { self.gate.sleepers == 1 }
+
+        committer.change(to: ["x"], saved: ["x"])
+        XCTAssertEqual(committer.phase, .idle)
+        XCTAssertNil(committer.unsavedProblem)
+        gate.releaseAll()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(commits.count, 1, "no no-op request, neither from the debounce nor the old retry")
+        XCTAssertEqual(committer.phase, .idle)
+    }
+
     func testAStaleFailedRetryDoesNothingAfterANewChange() async {
         let committer = makeCommitter()
         outcomes = [.failed(.other)]

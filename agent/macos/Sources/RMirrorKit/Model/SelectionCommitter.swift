@@ -88,6 +88,13 @@ public final class SelectionCommitter: ObservableObject {
         latest = selection
         self.saved = saved
         generation += 1
+        if case .failed = phase, Set(selection) == saved {
+            // Reverted to what the core has: nothing is unsaved, nothing to retry.
+            retryToken += 1
+            unsavedProblem = nil
+            phase = .idle
+            return
+        }
         switch phase {
         case .committing:
             changedWhileCommitting = true
