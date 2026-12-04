@@ -44,13 +44,18 @@ Sources/RMirrorKit/        library, no UI, unit-tested
   Core/                    CoreSupervisor, CoreLocator, launch token
   Model/                   AppStore (ObservableObject), Stage (which screen), NotebookList (selection maths),
                            NotebookTree (folder tree, visible rows, keys), RecentList (date order, synced-only filter),
+                           SelectionCommitter (instant ticking), NoticeQueue and StatusLine (what the window says),
+                           MenuBarState, NotificationPlanner, FirstPageLoader, PageMarkdown,
                            RemarkableApp (is the reMarkable desktop app running: warning rule, open-at-start rule)
   Copy/                    every user-facing string, as functions of codes and counts
 Sources/RMirrorApp/        executable
-  App/                     main, AppDelegate, StatusItemController, WindowCoordinator, LoginItem, Updater
-  Onboarding/              sign-in, missing reMarkable app, permission, first sync, progress
-  Main/                    main window: status, allowance, notebook list, save-and-sync footer
-  Settings/                settings window, developer options
+  App/                     main, AppDelegate, MainMenu, MainCommands, StatusItemController, Notifier,
+                           WindowCoordinator, LoginItem, Updater, ScreenRenderer (--render-screens)
+  Onboarding/              compact first-run window: sign-in, missing reMarkable app, permission, first sync,
+                           progress, result with the first page (PageBesideText)
+  Main/                    main window: NSToolbar, NSOutlineView notebook list, notice strip, status footer,
+                           folder sheet
+  Settings/                toolbar-pane settings window (General, Account, Sync, Developer)
   Theme/                   colours, type, shared controls
 Tests/RMirrorKitTests/
 Resources/                 Info.plist template (no entitlements needed; icon generated at build time)
@@ -72,6 +77,88 @@ Derived from the supervisor status and `GET /api/v2/state` in `Stage.derive`, fi
 7. guided first sync started in this session: running → `firstSyncProgress`, done → `firstSyncResult` (until dismissed)
 8. `first_sync.completed == false` → `firstSync` (or `firstSyncProgress` if a sync is already running)
 9. otherwise → `ready` (main window)
+
+## Instant ticking (`SelectionCommitter`, `RMirrorKit/Model`)
+
+There is no Save bar: a tick or untick shows at once and is sent to the core without further action.
+
+- `MainBrowserModel.apply` shows the new selection, registers an undo and calls `committer.change(to:saved:)`.
+  Undo and Redo (Edit menu, Cmd-Z in the list) call `apply` again, so they are sent like any tick. The undo names are
+  "Sync Notebook" and "Stop Syncing".
+- What is sent: a change that adds a notebook not in the saved selection goes through `POST /api/v2/sync/start` with
+  `notebook_uuids` (save and sync in one call); a change that only removes notebooks goes through
+  `PUT /api/v2/selection` (nothing uploads, pages already online stay). A folder tick that would upload more pages
+  than `quota.remaining` first asks with a sheet ("Sync Folder" / "Cancel").
+- Debounce: 0.5 s after the last change. Further changes while waiting restart the wait; one request is in flight at
+  a time, and a change made during a request is sent after it with a fresh debounce.
+- Queue on busy: if a sync is already running, `sync/start` answers 409 and the committer goes to `.queued`; the
+  subtitle says the change will sync when the current sync finishes. When the sync ends, `AppStore.syncFinished`
+  fires and `MainCommands` calls `committer.syncFinished()`, which sends one follow-up for the latest selection
+  (however many ticks were made meanwhile). If `syncFinished` arrives while the request that met the busy answer is
+  still in flight, a `syncFinishedWhileCommitting` flag makes the follow-up start as soon as that request answers.
+  A sync the app never saw running (too short to poll) would never fire `syncFinished`, so while `.queued` the
+  committer retries the commit every 10 s.
+- A failed request leaves the selection as the user set it (`.failed`); the next change tries again.
+- Quit: `applicationShouldTerminate` returns `.terminateLater` while the committer is not idle and calls
+  `flushForQuit()`, which sends whatever is unsent as a plain `PUT /api/v2/selection` (a sync cannot outlive the app;
+  the notebooks sync at the next launch). The flush is bounded to 3 s, then the app quits anyway.
+
+## Notices and status (`NoticeQueue`, `StatusLine`, `MenuBarState`)
+
+One source for what the app says about itself, shared by the main window, its subtitle and the status item.
+
+- `NoticeQueue` lists which notices apply, in priority order: sign-in problem, allowance used, uploads paused (only
+  when trying again can help), reMarkable app not running, notebooks already online. The window shows only
+  `current`, the first one, one at a time (a "1 of N" control steps through the rest). Dismissals are kept by
+  `dismissalKey`, in memory, and cleared on switching account or server (the core also remembers a dismissed
+  "already online" notice across restarts).
+- `StatusLine.subtitle` is the title-bar subtitle and the status item's first line; first match wins: queued change,
+  running sync with its progress, uploads paused, reMarkable app not running, "Synced <time>", "Not synced yet".
+  Outside the `ready` stage the status item shows the stage's own line.
+- Attention rule (`MenuBarState.needsAttention`): the dot on the menu bar icon shows when the notice queue holds a
+  sign-in problem, allowance used or paused uploads, or when the stage is `coreProblem`, `signIn` or `permission`
+  (no window opens by itself for those, so the dot is the only signal). Never for the reMarkable app not running,
+  notebooks already online or the first sync. "Resume Syncing" is offered in the status item while uploads are paused
+  for sign-in or the allowance.
+
+## Notifications (`NotificationPlanner`, `Notifier`)
+
+Only three kinds, all problems that need the user: sign-in expired, no reMarkable app for more than 3 days while
+notebooks are ticked, pages used up with pages waiting.
+
+- `NotificationPlanner.evaluate` is pure and returns only the kinds whose condition just began. A condition that lasts
+  is returned once and again only after it cleared (transition-only posting). The plan is not persisted, so an
+  ongoing problem is announced once more after a restart.
+- `canPost` is `NotifierPolicy.mayPost`: running inside an app bundle, the Settings switch (`notifyProblems`, default
+  on) is on, and macOS has authorised notifications. While it is false the planner returns nothing and remembers
+  nothing, so a problem that holds meanwhile is announced as soon as posting becomes possible.
+- Permission is requested once (`notifications.permissionAsked`), the first time the stage is `ready`: after the first
+  sync's result, or for someone who finished the first sync in an earlier version. Never at launch (the stage is
+  `starting` then).
+- Clicking a notification opens the sign-in step, the reMarkable app or the main window. There is no `willPresent`:
+  while rMirror is frontmost no banner shows, because the window already shows the problem.
+
+## Page endpoints and the first page
+
+The first-run result screen shows the newest page of the first synced notebook as a PDF beside its text. The path,
+end to end:
+
+1. Backend (`backend/app/api/sync.py`): `GET /sync/notebooks/{notebook_uuid}/pages?offset&limit&order` (limit 1..100,
+   `asc`/`desc`; 404 for an unknown or deleted notebook) and `GET /sync/pages/{page_id}/pdf`. They are read-only
+   twins of the dashboard routes and accept agent tokens; the dashboard routes keep rejecting them. A leaked agent
+   token can therefore read page text and PDFs.
+2. Core (`agent/app/web/routes_v2.py`, `app/sync/cloud_sync.py`): `GET /api/v2/notebooks/<uuid>/pages` and
+   `GET /api/v2/pages/<id>/pdf`, with the cloud's `items` renamed to `pages`, a 404 mapped to `not_found` and httpx
+   timeouts to `cloud_timeout`. Nothing is cached and page text and bytes are never logged. Contract: `local-api.md`.
+3. Swift client (`LocalAPIClient`): `notebookPages(uuid:offset:limit:order:)` and `pagePDF(id:)`.
+4. `FirstPageLoader` picks the first selected notebook with synced pages, then polls its newest page every 3 s until
+   the text is `completed` and fetches the PDF. It runs inside one wall-clock budget of 30 s that includes the API
+   calls themselves (each call is raced against what is left). It never throws: `pending_quota`, `failed`,
+   `skipped`, any error, the budget running out or cancellation all give `.fallback`, the plain result screen. The
+   screen waits for the sync to finish before it shows a result title or counts.
+5. `PageBesideText` draws the PDF (PDFKit) and the text (`PageMarkdown`: headings, bullets, inline emphasis, one line
+   at a time) side by side on paper. It knows nothing about first run and takes labels as parameters, so the future
+   reader app can use it as its page view.
 
 ## Supervisor rules
 

@@ -176,6 +176,8 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 
 **Mac app (2.0)**: two processes (design: `agent/docs/native-app-architecture.md`, contract: `agent/docs/local-api.md`). The Swift app starts the Python core as a plain child process from `Contents/Resources/core/`, so macOS attributes file access (Full Disk Access) to the app. It passes a per-launch app token in `RMIRROR_APP_TOKEN` and treats the core as ready only when the `RMIRROR_CORE_READY` line arrives on its stdout (a reply on the port is not proof). The core exits when stdin closes, so a crashed app leaves no orphan. In headless mode only `/health`, `/auth/bridge`, `/auth/callback`, `/auth/done` and `/api/v2/*` exist; sign-in starts from `POST /api/v2/auth/begin`. All user-facing wording lives in the Swift `Copy` files; the core returns codes and numbers.
 
+**Mac app UI (2.0)**: native AppKit/SwiftUI, no Save bar. Main window = `NSToolbar` + `NSOutlineView` notebook list + one notice strip + footer; ticks apply at once (`SelectionCommitter`: 0.5 s debounce, `POST /api/v2/sync/start` for adds, `PUT /api/v2/selection` for removals, queued behind a running sync, flushed on quit, undoable). `NoticeQueue`/`StatusLine` feed the window, its subtitle and the menu bar item; three notification kinds only, permission asked after the first sync. Settings are toolbar panes. After the first sync the result screen shows the newest page beside its text (`FirstPageLoader`, `PageBesideText`) via `/api/v2/notebooks/<uuid>/pages` and `/api/v2/pages/<id>/pdf`. Details: `agent/docs/native-app-architecture.md`, `agent/macos/README.md`; release checks: `agent/macos/docs/hand-test.md`.
+
 **Graceful Degradation**: When quota exhausted, uploads accepted, PDFs generated, OCR deferred. Pages show "OCR Pending" in dashboard. Retroactive processing when quota resets (newest pages first, `app/jobs/process_pending_pages.py`). The sync worker does this (`_process_pending_quota_pages`, a few users/pages per poll, one worker per user via a Postgres advisory lock); request code such as `reset_quota()` must never spawn background tasks.
 
 ## Database Schema
@@ -363,7 +365,7 @@ All UI components (emails, dashboard, agent) use this consistent design system.
 **In Progress**:
 - rMirror for Mac 2.0 (branch `claude/agent-native-app`, draft PRs, nothing released; version file says 2.0.0):
   - Python core: headless mode and local API v2 (gottino/rmirror-cloud#107)
-  - Swift app in `agent/macos/` (this PR): onboarding (sign-in, missing reMarkable app, Full Disk Access step, guided first sync), main window, settings with developer options, menu bar item, build script, two manual build workflows, Swift CI job
+  - Swift app in `agent/macos/` (this PR): onboarding (sign-in, missing reMarkable app, Full Disk Access step, guided first sync), native main window (toolbar, outline, instant ticking), toolbar-pane settings, menu bar item with notifications, first page after the first sync, build script, two manual build workflows, Swift CI job
   - Not done: no release or announcement (`agent_latest_version` unchanged); Sparkle has no key or feed, so the app uses the `version.json` check; the Intel build has never been run; legacy mode not yet removed; workflows and `build_app.sh` notarization not yet run in CI
 
 **Planned**:
