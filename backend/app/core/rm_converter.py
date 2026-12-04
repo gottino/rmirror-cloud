@@ -1,7 +1,11 @@
-"""Convert reMarkable .rm files to PDF using rmscene and rmc.
+"""Convert reMarkable .rm files to PDF.
 
-This module uses rmscene to parse .rm files, rmc to render as SVG,
-converts to PDF, and sends to Claude Vision for OCR.
+Version 6 files (firmware 3.0 and later) are parsed with rmscene and rendered
+with rmc. Version 3 and 5 files (pages last edited on older firmware) are read
+and rendered by ``rm_v5``. The SVG is converted to PDF with rsvg-convert.
+
+A file that cannot be read at all raises ``RMFormatError``; it is never
+reported as an empty page.
 
 Includes automatic color patching via rm_color_patch module.
 """
@@ -15,9 +19,17 @@ import rmc
 import rmscene
 
 # Import color patch module - this auto-patches on import
-from app.core import rm_color_patch
+from app.core import rm_color_patch, rm_v5
+from app.core.rm_v5 import RMFormatError
+
+__all__ = ["RMConverter", "RMFormatError"]
 
 logger = logging.getLogger(__name__)
+
+
+def _read_header(rm_path: Path) -> bytes:
+    with open(rm_path, "rb") as f:
+        return f.read(rm_v5.HEADER_SIZE)
 
 
 class RMConverter:
@@ -57,6 +69,13 @@ class RMConverter:
             raise FileNotFoundError(f"File not found: {rm_path}")
 
         logger.info(f"Converting {rm_path.name} to SVG")
+
+        if rm_v5.detect_version(_read_header(rm_path)) in rm_v5.SUPPORTED_VERSIONS:
+            page = rm_v5.parse(rm_path.read_bytes())
+            logger.debug(
+                f"{rm_path.name}: .lines version {page.version}, {page.stroke_count} strokes"
+            )
+            return rm_v5.to_svg(page)
 
         try:
             # Create temporary SVG file
@@ -176,24 +195,49 @@ class RMConverter:
             rm_path: Path to .rm file
 
         Returns:
-            True if file has strokes/content, False if empty or invalid
+            True if the file has content, False for a missing or zero-byte
+            file, a version 3/5 page without drawable strokes, or a version 6
+            file without scene blocks.
+
+        Raises:
+            RMFormatError: The file cannot be read (unknown header or version,
+                truncated or corrupt data). Such a file is not an empty page.
         """
         if not rm_path.exists():
             logger.warning(f"File does not exist: {rm_path}")
             return False
 
+        data = rm_path.read_bytes()
+        if not data:
+            logger.info(f"{rm_path.name} is a zero-byte file: no content")
+            return False
+
+        version = rm_v5.detect_version(data)
+        if version is None:
+            raise RMFormatError("not a reMarkable .lines file (unknown header)")
+
+        if version in rm_v5.SUPPORTED_VERSIONS:
+            page = rm_v5.parse(data)
+            has_strokes = page.has_drawable_strokes()
+            logger.debug(
+                f"{rm_path.name}: .lines version {version}, {page.stroke_count} strokes, "
+                f"{'content' if has_strokes else 'no drawable strokes'}"
+            )
+            return has_strokes
+
+        if version != 6:
+            raise RMFormatError(f"unsupported .lines version {version}")
+
         try:
             with open(rm_path, "rb") as f:
                 scene_blocks = list(rmscene.read_blocks(f))
-
-            # Check if any scene items exist
-            has_items = len(scene_blocks) > 0
-            logger.debug(
-                f"{rm_path.name} has {'content' if has_items else 'no content'} "
-                f"({len(scene_blocks)} blocks)"
-            )
-            return has_items
-
         except Exception as e:
-            logger.warning(f"Failed to check content in {rm_path.name}: {e}")
-            return False
+            raise RMFormatError(f"cannot read version 6 file: {e}") from e
+
+        # Check if any scene items exist
+        has_items = len(scene_blocks) > 0
+        logger.debug(
+            f"{rm_path.name} has {'content' if has_items else 'no content'} "
+            f"({len(scene_blocks)} blocks)"
+        )
+        return has_items
