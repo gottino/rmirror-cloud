@@ -266,13 +266,13 @@ enum ScreenRenderer {
             notebookName: "Meeting Notes", page: PageSummary(id: 1, pageNumber: 12, ocrStatus: "completed", ocrText: SamplePage.text),
             pageCount: 12, pdf: SamplePage.pdf())
         /// The first-sync result with a first page (or none, for the fallback). 880 wide when a page shows.
-        func firstPage(_ name: String, _ page: FirstPage) -> Screen {
+        func firstPage(_ name: String, _ page: FirstPage, state: AppState = Fixtures.syncDonePartialState) -> Screen {
             var wide = false
             if case .ready = page { wide = true }
             return Screen(name: name, size: CGSize(width: wide ? WindowCoordinator.MainWindowSize.firstPageWidth : pageSize.width,
                                                    height: pageSize.height), make: {
-                let api = MockLocalAPI(state: Fixtures.syncDonePartialState, notebooks: Fixtures.readyNotebooks)
-                let store = AppStore.preview(state: Fixtures.syncDonePartialState, api: api,
+                let api = MockLocalAPI(state: state, notebooks: Fixtures.readyNotebooks)
+                let store = AppStore.preview(state: state, api: api,
                                              notebooks: Fixtures.readyNotebooks.notebooks,
                                              settings: Fixtures.settings, guidedSyncActive: true)
                 return AnyView(FirstSyncResultView(previewPage: page).environmentObject(store).rmScreen())
@@ -297,7 +297,8 @@ enum ScreenRenderer {
             firstSyncChoose("first-sync-choose", ticked: ["nb-kickoff", "nb-roadmap"]),
             main("first-sync-progress", state: Fixtures.firstSyncRunningState, guided: true),
             main("first-sync-result", state: Fixtures.syncDonePartialState, guided: true),
-            firstPage("first-page-ready", sampleReady),
+            firstPage("first-page-ready", sampleReady, state: Fixtures.readyState),
+            firstPage("first-page-ready-partial", sampleReady),
             firstPage("first-page-fallback", .fallback),
             mainList("ready"),
             mainList("ready-syncing", state: syncing),

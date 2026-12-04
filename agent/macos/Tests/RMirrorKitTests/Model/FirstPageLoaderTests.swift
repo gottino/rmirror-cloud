@@ -25,8 +25,13 @@ final class FirstPageLoaderTests: XCTestCase {
         func now() -> ContinuousClock.Instant { lock.lock(); defer { lock.unlock() }; return origin.advanced(by: offset) }
         func sleep(_ d: Duration, poll: Duration) async throws {
             if d <= poll { advance(d); return }
-            if raceFires { advance(d); return }
-            try await Task.sleep(nanoseconds: UInt64.max / 2)
+            // A budget race waits here until the test says the budget runs out (or the race is cancelled).
+            // The wait only decides when the race may fire, never whether the operation got to run first.
+            while !raceFires {
+                try Task.checkCancellation()
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            advance(d)
         }
     }
 
@@ -137,7 +142,8 @@ final class FirstPageLoaderTests: XCTestCase {
         mock.notebookPagesResult = .success(listing("completed", text: "Hi"))
         mock.hangPagePDF = true
         let time = FakeTime()
-        time.raceFires = true
+        // The budget runs out only once the PDF request is under way, so the list call can never lose its race.
+        mock.onPagePDF = { time.raceFires = true }
         let result = await loader(mock, time: time).load(notebook: notebook)
         XCTAssertEqual(result, .fallback)
         XCTAssertTrue(mock.calls.contains(.pagePDF(id: 77)))

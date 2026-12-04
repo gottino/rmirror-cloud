@@ -33,7 +33,7 @@ struct FirstSyncResultView: View {
                 resultBody
             }
         }
-        .onChange(of: wantsWide) { store.setWantsWideWindow($0) }
+        .onChange(of: wantsWide) { wide in store.setWantsWideWindow(wide) }
         .onAppear { store.setWantsWideWindow(wantsWide) }
         .onDisappear { store.setWantsWideWindow(false) }
         // The list loaded before the sync started: `loadFirstPage` reloads it, so the saved selection is
@@ -49,6 +49,8 @@ struct FirstSyncResultView: View {
         return false
     }
 
+    private var isCleanSync: Bool { progress.outcome == .success }
+
     /// Notebooks other than the one shown, for the footer.
     private var otherNotebooks: Int { max(selectedNotebookUUIDs.count - 1, 0) }
 
@@ -62,14 +64,28 @@ struct FirstSyncResultView: View {
                     .font(.body)
                     .foregroundStyle(Theme.textSecondary)
             }
-            PageBesideText(pdf: pdf, text: page.ocrText ?? "")
-            if otherNotebooks > 0 {
+            PageBesideText(pdf: pdf, text: page.ocrText ?? "", pageLabel: OnboardingCopy.pageAccessibility,
+                           textLabel: OnboardingCopy.pageTextAccessibility)
+            if !isCleanSync {
+                // A partial, stopped or failed sync keeps its explanation next to the page.
+                VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                    Text(SharedCopy.resultTitle(progress)).font(.headline)
+                    ForEach(SharedCopy.resultDetails(progress, quota: store.state?.quota), id: \.self) { line in
+                        Text(line).font(.body).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            OnboardingProblemLine(problem: store.problem)
+            if otherNotebooks > 0, progress.state == .running {
                 Text(OnboardingCopy.moreSyncing(notebooks: otherNotebooks))
                     .font(.body)
                     .foregroundStyle(Theme.textSecondary)
             }
             Divider()
             HStack(spacing: Theme.Space.s) {
+                Button(OnboardingCopy.done) { store.finishGuidedSync() }
+                    .keyboardShortcut(.cancelAction)
+                if offersRetry { retryButton }
                 if let dashboardURL {
                     Button(OnboardingCopy.seeItOnWeb) { OnboardingSystem.openInBrowser(dashboardURL) }
                 }

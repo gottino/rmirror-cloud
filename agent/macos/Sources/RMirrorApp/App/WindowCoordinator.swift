@@ -116,6 +116,10 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         window.setContentSize(size)
         var frame = window.frame
         frame.origin.y = top - frame.height
+        // Stay on screen: shift left (never up or down from the top edge) if the right edge would leave it.
+        if let visible = window.screen?.visibleFrame, frame.maxX > visible.maxX {
+            frame.origin.x = max(visible.minX, visible.maxX - frame.width)
+        }
         window.setFrame(frame, display: true)
     }
 

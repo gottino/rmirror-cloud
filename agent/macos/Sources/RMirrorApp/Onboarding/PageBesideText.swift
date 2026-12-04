@@ -9,6 +9,9 @@ import SwiftUI
 struct PageBesideText: View {
     let pdf: Data
     let text: String
+    /// Read aloud for the page image and for the text beside it.
+    let pageLabel: String
+    let textLabel: String
 
     static let height: CGFloat = 400
     /// The page keeps the reMarkable's 3:4 shape, so its column is this wide.
@@ -18,9 +21,9 @@ struct PageBesideText: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.l) {
-            PDFPageView(data: pdf)
+            PDFPageView(data: pdf, label: pageLabel)
                 .frame(width: Self.pageWidth, height: Self.height)
-                .accessibilityLabel(OnboardingCopy.pageAccessibility)
+                .accessibilityLabel(pageLabel)
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
@@ -34,7 +37,7 @@ struct PageBesideText: View {
             }
             .frame(height: Self.height)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(OnboardingCopy.pageTextAccessibility)
+            .accessibilityLabel(textLabel)
         }
         .padding(Theme.Space.l)
         .frame(maxWidth: .infinity)
@@ -48,7 +51,7 @@ struct PageBesideText: View {
         switch line.kind {
         case .heading(let level):
             Text(line.text)
-                .font(.system(size: level == 1 ? 22 : 18, weight: .semibold))
+                .font((level == 1 ? Font.title2 : Font.title3).weight(.semibold))
                 .foregroundStyle(Theme.Paper.heading)
                 .padding(.top, 4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -68,8 +71,11 @@ struct PageBesideText: View {
 /// The document is made once from the data; an update with the same data does nothing.
 private struct PDFPageView: NSViewRepresentable {
     let data: Data
+    let label: String
 
-    final class Coordinator { var loaded: Data? }
+    /// A cheap stand-in for the loaded data (size and end bytes), so an update need not compare the whole PDF.
+    final class Coordinator { var token: Int? }
+    private var token: Int { data.count &* 31 &+ (data.first.map(Int.init) ?? 0) &+ (data.last.map(Int.init) ?? 0) &* 7 }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> PDFView {
@@ -79,15 +85,15 @@ private struct PDFPageView: NSViewRepresentable {
         view.displaysPageBreaks = true
         view.pageShadowsEnabled = true
         view.backgroundColor = NSColor.palette(Palette.paper)
-        view.setAccessibilityLabel(OnboardingCopy.pageAccessibility)
+        view.setAccessibilityLabel(label)
         view.document = PDFDocument(data: data)
-        context.coordinator.loaded = data
+        context.coordinator.token = token
         return view
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
-        guard context.coordinator.loaded != data else { return }
-        context.coordinator.loaded = data
+        guard context.coordinator.token != token else { return }
+        context.coordinator.token = token
         view.document = PDFDocument(data: data)
     }
 }
