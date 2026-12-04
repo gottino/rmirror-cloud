@@ -262,6 +262,7 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 - **Sync deduplication**: Query by `page_uuid`, not `content_hash`
 - **Event loop**: blocking SDK calls inside `async def` stall every request and the sync worker; wrap them with `run_off_loop` (`app/utils/concurrency.py`)
 - **Auth**: Clerk only. `/auth/login` and the other password endpoints were removed; the only token endpoint is `POST /auth/agent-token`
+- **.rm versions**: v6 files go through rmscene/rmc; v3/v5 files (pages last edited before firmware 3.0) through `app/core/rm_v5.py`. An unreadable file raises `RMFormatError` and the upload stores a `FAILED` page with a reason; never treat it as an empty page
 - **OCR**: Google Gemini (`ocr_model`, default `gemini-2.5-flash`, key `GOOGLE_AI_API_KEY`)
 - **Poetry required**: ALWAYS use `poetry run` for alembic, pytest, uvicorn
 
