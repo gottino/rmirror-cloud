@@ -57,6 +57,10 @@ final class GatedLocalAPI: LocalAPI, @unchecked Sendable {
     func setSelection(syncAll: Bool, selectedNotebooks: [String]) async throws {
         try await base.setSelection(syncAll: syncAll, selectedNotebooks: selectedNotebooks)
     }
+    func notebookPages(uuid: String, offset: Int, limit: Int, order: PageOrder) async throws -> NotebookPages {
+        try await base.notebookPages(uuid: uuid, offset: offset, limit: limit, order: order)
+    }
+    func pagePDF(id: Int) async throws -> Data { try await base.pagePDF(id: id) }
     func dismissCatchUp() async throws { try await base.dismissCatchUp() }
     func firstRunSuggestion(max: Int) async throws -> FirstRunSuggestion { try await base.firstRunSuggestion(max: max) }
     func syncProgress() async throws -> SyncProgress { try await base.syncProgress() }
