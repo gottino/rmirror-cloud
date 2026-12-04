@@ -117,4 +117,21 @@ final class NotebookOutlineSpaceKeyTests: XCTestCase {
         XCTAssertTrue(NotebookOutlineTable.shouldToggleOnSpace(lastCharacterKeyAt: start,
                                                                now: start.addingTimeInterval(5), window: 1))
     }
+
+    func testPrintableCharactersCountAsTypingWithOrWithoutOption() {
+        XCTAssertTrue(NotebookOutlineTable.typesText(modifiers: [], characters: "m"))
+        XCTAssertTrue(NotebookOutlineTable.typesText(modifiers: [.shift], characters: "M"))
+        // Swiss German and Italian layouts type these with Option.
+        XCTAssertTrue(NotebookOutlineTable.typesText(modifiers: [.option], characters: "@"))
+        XCTAssertTrue(NotebookOutlineTable.typesText(modifiers: [.option, .shift], characters: "\u{00E9}"))
+        XCTAssertTrue(NotebookOutlineTable.typesText(modifiers: [.option], characters: "["))
+    }
+
+    func testShortcutsAndControlKeysDoNotCountAsTyping() {
+        XCTAssertFalse(NotebookOutlineTable.typesText(modifiers: [.command], characters: "a"))
+        XCTAssertFalse(NotebookOutlineTable.typesText(modifiers: [.control], characters: "a"))
+        XCTAssertFalse(NotebookOutlineTable.typesText(modifiers: [.option], characters: "\u{F700}"), "an arrow key")
+        XCTAssertFalse(NotebookOutlineTable.typesText(modifiers: [], characters: "\t"))
+        XCTAssertFalse(NotebookOutlineTable.typesText(modifiers: [], characters: nil))
+    }
 }

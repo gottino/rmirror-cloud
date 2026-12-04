@@ -345,6 +345,15 @@ final class NotebookOutlineTable: NSOutlineView {
         return now.timeIntervalSince(last) >= window
     }
 
+    /// A key that types a character for type-select: a letter, digit, punctuation or symbol, with or
+    /// without Option (Swiss German and Italian layouts type "@", "#" and brackets with it). Command and
+    /// Control make it a shortcut. Arrow and function keys are private-use characters, not symbols.
+    static func typesText(modifiers: NSEvent.ModifierFlags, characters: String?) -> Bool {
+        guard modifiers.intersection([.command, .control]).isEmpty else { return false }
+        let printable = CharacterSet.alphanumerics.union(.punctuationCharacters).union(.symbols)
+        return (characters ?? "").unicodeScalars.contains { printable.contains($0) }
+    }
+
     override func keyDown(with event: NSEvent) {
         let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
         switch event.keyCode {
@@ -358,9 +367,7 @@ final class NotebookOutlineTable: NSOutlineView {
             }
         case 36, 76: break
         default:
-            let typesText = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
-                && (event.characters ?? "").unicodeScalars.contains { CharacterSet.alphanumerics.union(.punctuationCharacters).union(.symbols).contains($0) }
-            lastCharacterKeyAt = typesText ? now() : nil
+            lastCharacterKeyAt = Self.typesText(modifiers: event.modifierFlags, characters: event.characters) ? now() : nil
             super.keyDown(with: event)
         }
     }
