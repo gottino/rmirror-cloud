@@ -93,3 +93,12 @@ extension NSColor {
         )
     }
 }
+
+extension View {
+    /// Fills the window with the window background and the label colour, as every top-level screen does.
+    func windowScreen() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background)
+            .foregroundStyle(Theme.text)
+    }
+}
