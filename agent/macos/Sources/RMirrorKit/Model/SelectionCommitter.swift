@@ -70,7 +70,7 @@ public final class SelectionCommitter: ObservableObject {
         debounce: Duration = .milliseconds(500),
         queuedRetryInterval: Duration = .seconds(10),
         failedRetryInterval: Duration = .seconds(30),
-        sleep: @escaping (Duration) async throws -> Void = { try await taskSleep(for: $0) },
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         canRetry: @escaping @MainActor () -> Bool = { true },
         commit: @escaping (CommitKind) async -> CommitOutcome
     ) {

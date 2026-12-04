@@ -181,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             replyOnce()
         }
         Task { @MainActor in
-            try? await taskSleep(for: timeout)
+            try? await Task.sleep(for: timeout)
             replyOnce()
         }
     }

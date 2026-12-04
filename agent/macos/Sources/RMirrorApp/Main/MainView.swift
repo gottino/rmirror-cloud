@@ -83,7 +83,7 @@ struct MainView: View {
         }
         .task(id: changeMessageID) {
             guard changeMessage != nil else { return }
-            try? await taskSleep(for: Self.changeMessageDuration)
+            try? await Task.sleep(for: Self.changeMessageDuration)
             if !Task.isCancelled { changeMessage = nil }
         }
         .onReceive(commands?.committer.$unsavedProblem.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) {
