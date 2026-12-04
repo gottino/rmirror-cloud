@@ -197,3 +197,5 @@ jobs:
 
       - name: Unit tests
         run: cd agent/macos && swift test
+        env:
+          SWIFT_BACKTRACE: enable=yes,interactive=no,threads=all
