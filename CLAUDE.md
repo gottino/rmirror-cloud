@@ -261,6 +261,7 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 - **Duplicate `page_uuid`**: `pages.page_uuid` has no unique constraint; never assume one row per UUID
 - **Sync deduplication**: Query by `page_uuid`, not `content_hash`
 - **Event loop**: blocking SDK calls inside `async def` stall every request and the sync worker; wrap them with `run_off_loop` (`app/utils/concurrency.py`)
+- **Agent-readable page reads**: `GET /sync/notebooks/{notebook_uuid}/pages` and `GET /sync/pages/{page_id}/pdf` allow agent tokens (read-only twins of the dashboard routes, which keep rejecting them); classify new routes in `tests/unit/test_agent_token_scope.py`
 - **Auth**: Clerk only. `/auth/login` and the other password endpoints were removed; the only token endpoint is `POST /auth/agent-token`
 - **OCR**: Google Gemini (`ocr_model`, default `gemini-2.5-flash`, key `GOOGLE_AI_API_KEY`)
 - **Poetry required**: ALWAYS use `poetry run` for alembic, pytest, uvicorn

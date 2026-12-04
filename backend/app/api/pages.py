@@ -17,24 +17,16 @@ from app.storage import StorageService
 router = APIRouter()
 
 
-@router.get("/{page_id}/pdf")
-async def get_page_pdf(
+async def page_pdf_response(
+    db: Session,
+    storage: StorageService,
     page_id: int,
-    current_user: Annotated[User, Depends(get_clerk_session_user)],
-    db: Annotated[Session, Depends(get_db)],
-    storage: Annotated[StorageService, Depends(get_storage_service)],
-):
-    """
-    Get the PDF for a specific page.
+    user: User,
+) -> StreamingResponse:
+    """Stream a page's PDF after checking it exists, is live and is the user's.
 
-    Args:
-        page_id: Page ID
-        current_user: Current authenticated user
-        db: Database session
-        storage: Storage service
-
-    Returns:
-        PDF file as streaming response
+    Shared by the dashboard route and the agent-readable ``/sync`` route.
+    ``storage.download_file`` already keeps its blocking S3 read off the event loop.
     """
     # Get the page and verify ownership via notebook
     page = (
@@ -51,7 +43,7 @@ async def get_page_pdf(
         )
 
     # Verify user owns this page via notebook
-    if page.notebook.user_id != current_user.id:
+    if page.notebook.user_id != user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You don't have access to this page",
@@ -84,3 +76,25 @@ async def get_page_pdf(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error retrieving PDF: {str(e)}",
         )
+
+
+@router.get("/{page_id}/pdf")
+async def get_page_pdf(
+    page_id: int,
+    current_user: Annotated[User, Depends(get_clerk_session_user)],
+    db: Annotated[Session, Depends(get_db)],
+    storage: Annotated[StorageService, Depends(get_storage_service)],
+):
+    """
+    Get the PDF for a specific page.
+
+    Args:
+        page_id: Page ID
+        current_user: Current authenticated user
+        db: Database session
+        storage: Storage service
+
+    Returns:
+        PDF file as streaming response
+    """
+    return await page_pdf_response(db, storage, page_id, current_user)

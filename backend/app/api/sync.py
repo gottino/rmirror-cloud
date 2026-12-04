@@ -5,15 +5,18 @@ import logging
 from datetime import datetime
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import bindparam, delete, func, select, update
 from sqlalchemy.orm import Session
 
+from app.api.notebooks import list_notebook_pages
+from app.api.pages import page_pdf_response
 from app.auth.clerk import get_clerk_active_user, get_clerk_session_user
 from app.core.unified_sync_manager import UnifiedSyncManager
 from app.core.upserts import insert_ignoring_conflicts
 from app.database import get_db
+from app.dependencies import get_storage_service
 from app.integrations.registry import PAGE_TEXT, missing_config, supports
 from app.middleware.rate_limit import limiter
 from app.models.deleted_notebook import DeletedNotebook
@@ -22,8 +25,10 @@ from app.models.notebook_page import NotebookPage
 from app.models.page import OcrStatus, Page
 from app.models.sync_record import IntegrationConfig
 from app.models.user import User
+from app.schemas.notebook import NotebookPagesResponse
 from app.services.initial_sync import queue_pages_for_sync
 from app.services.page_removal import PageListOutcome, apply_page_lists, finish_page_lists
+from app.storage import StorageService
 from app.utils.files import parse_uuid
 
 logger = logging.getLogger(__name__)
@@ -800,3 +805,47 @@ async def acknowledge_deleted_notebook(
     )
 
     return {"status": "ok", "action": body.action}
+
+
+# ============================================================================
+# Page reads for the Mac agent (first step towards a reader app)
+# ============================================================================
+#
+# These are read-only twins of GET /notebooks/{id}/pages and GET /pages/{id}/pdf.
+# They allow agent tokens (get_clerk_active_user); the dashboard routes keep
+# rejecting them.
+
+
+@router.get("/notebooks/{notebook_uuid}/pages", response_model=NotebookPagesResponse)
+def get_synced_notebook_pages(
+    notebook_uuid: str,
+    current_user: User = Depends(get_clerk_active_user),
+    db: Session = Depends(get_db),
+    offset: int = Query(0, ge=0, description="Number of pages to skip"),
+    limit: int = Query(50, ge=1, le=100, description="Pages per window (1-100)"),
+    order: Literal["asc", "desc"] = Query("asc", description="Page-number order"),
+):
+    """One window of a notebook's pages (with OCR text), looked up by reMarkable UUID."""
+    notebook = (
+        db.query(Notebook)
+        .filter(
+            Notebook.user_id == current_user.id,
+            Notebook.notebook_uuid == notebook_uuid,
+            Notebook.deleted.is_(False),
+        )
+        .first()
+    )
+    if not notebook:
+        raise HTTPException(status_code=404, detail="Notebook not found")
+    return list_notebook_pages(db, notebook, offset, limit, order)
+
+
+@router.get("/pages/{page_id}/pdf")
+async def get_synced_page_pdf(
+    page_id: int,
+    current_user: User = Depends(get_clerk_active_user),
+    db: Session = Depends(get_db),
+    storage: StorageService = Depends(get_storage_service),
+):
+    """The PDF of one page, same rules as GET /pages/{id}/pdf."""
+    return await page_pdf_response(db, storage, page_id, current_user)
