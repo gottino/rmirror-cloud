@@ -8,6 +8,8 @@ final class GatedLocalAPI: LocalAPI, @unchecked Sendable {
     private let lock = NSLock()
     private var _gateState = false
     private var _gateStartSync = false
+    private var _gateNotebooks = false
+    private var pendingNotebooks: [CheckedContinuation<NotebooksResponse, Error>] = []
     private var pendingStates: [CheckedContinuation<AppState, Error>] = []
     private var pendingStarts: [CheckedContinuation<Void, Error>] = []
 
@@ -23,6 +25,18 @@ final class GatedLocalAPI: LocalAPI, @unchecked Sendable {
         get { locked { _gateStartSync } }
         set { locked { _gateStartSync = newValue } }
     }
+    var gateNotebooks: Bool {
+        get { locked { _gateNotebooks } }
+        set { locked { _gateNotebooks = newValue } }
+    }
+    var pendingNotebooksCount: Int { locked { pendingNotebooks.count } }
+
+    /// Answers the `index`-th waiting notebooks request with `response`.
+    func releaseNotebooks(_ index: Int, with response: NotebooksResponse) {
+        let continuation = locked { pendingNotebooks.remove(at: index) }
+        continuation.resume(returning: response)
+    }
+
     var pendingStateCount: Int { locked { pendingStates.count } }
     var pendingStartCount: Int { locked { pendingStarts.count } }
 
@@ -53,7 +67,12 @@ final class GatedLocalAPI: LocalAPI, @unchecked Sendable {
         try await base.startSync(notebookUUIDs: notebookUUIDs, pageLimit: pageLimit)
     }
 
-    func notebooks() async throws -> NotebooksResponse { try await base.notebooks() }
+    func notebooks() async throws -> NotebooksResponse {
+        guard gateNotebooks else { return try await base.notebooks() }
+        return try await withCheckedThrowingContinuation { continuation in
+            locked { pendingNotebooks.append(continuation) }
+        }
+    }
     func setSelection(syncAll: Bool, selectedNotebooks: [String]) async throws {
         try await base.setSelection(syncAll: syncAll, selectedNotebooks: selectedNotebooks)
     }
@@ -354,6 +373,28 @@ final class AppStoreFlowTests: XCTestCase {
         let saved = await store.commit(.save(["nb-meeting-notes"]))
         XCTAssertEqual(saved, .done)
         XCTAssertTrue(api.calls.contains(.setSelection(syncAll: false, selectedNotebooks: ["nb-meeting-notes"])))
+    }
+
+    func testNotebookListsArrivingOutOfOrderKeepTheNewest() async {
+        let gated = GatedLocalAPI(MockLocalAPI())
+        let store = makeStore(gated)
+        store.coreStatusChanged(.running(connection))
+        await waitUntil { store.stage == .ready && store.notebooksLoaded }
+        gated.gateNotebooks = true
+
+        var older = Fixtures.readyNotebooks
+        older.notebooks[0].selected = false
+        let newer = Fixtures.readyNotebooks
+        let slow = Task { await store.reloadNotebooks() }
+        await waitUntil { gated.pendingNotebooksCount == 1 }
+        let fast = Task { await store.reloadNotebooks() }
+        await waitUntil { gated.pendingNotebooksCount == 2 }
+
+        gated.releaseNotebooks(1, with: newer)
+        await fast.value
+        gated.releaseNotebooks(0, with: older)
+        await slow.value
+        XCTAssertTrue(store.notebooks == newer.notebooks, "a list asked for earlier must not overwrite a newer one")
     }
 
     // MARK: Ticks that add notebooks, cut short by quitting (synced at the next launch)

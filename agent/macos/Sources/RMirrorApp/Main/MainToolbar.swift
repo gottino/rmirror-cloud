@@ -102,7 +102,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate {
 
     func refreshSubtitle() {
         guard let window else { return }
-        let subtitle = StatusLine.subtitle(state: store.state, remarkableRunning: store.remarkableAppRunning,
+        let subtitle = StatusLine.subtitle(state: store.state, remarkableRunning: !store.showsRemarkableAppWarning,
                                            committerPhase: commands.committer.phase, now: now())
         if window.subtitle != subtitle { window.subtitle = subtitle }
     }

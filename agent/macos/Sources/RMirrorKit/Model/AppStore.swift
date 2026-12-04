@@ -368,9 +368,18 @@ public final class AppStore: ObservableObject {
         }
     }
 
+    /// Notebook list requests are numbered like state requests: an answer older than one already
+    /// applied is dropped (a slow reload sent before a commit must not bring back the old ticks).
+    private var lastRequestedNotebooks = 0
+    private var lastAppliedNotebooks = 0
+
     public func reloadNotebooks() async {
         guard let api else { return }
+        lastRequestedNotebooks += 1
+        let number = lastRequestedNotebooks
         if let response = try? await api.notebooks() {
+            guard number > lastAppliedNotebooks else { return }
+            lastAppliedNotebooks = number
             if response.folders != folders { folders = response.folders }
             notebooks = response.notebooks
             notebooksLoaded = true

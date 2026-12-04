@@ -57,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSignIn: { [weak self] in
                 guard let self else { return }
                 self.windows.show(.main)
+                // An old notification clicked after signing in again: just show the window.
+                guard case .signIn = self.store.stage else { return }
                 Task { await self.store.beginSignIn() }
             },
             openRemarkable: { [weak self] in self?.commands.openRemarkable(nil) },
