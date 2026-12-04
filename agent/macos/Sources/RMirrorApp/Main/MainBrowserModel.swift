@@ -12,10 +12,14 @@ struct MainListPreview {
     var selected: TreeItem?
 }
 
-/// The notebook list's local state: the view, the search, which folders are open, the outline shown and
-/// the selection being edited. The tree is built once per notebook reload; the outline is rebuilt only
-/// when the view, the search or the data change (and, with "Synced only", the ticks); opening and
-/// closing folders never rebuilds it. Folder tick counts are worked out once per selection change.
+/// The notebook list's local state: the view, the search, which folders are open, the outline shown, the
+/// ticked notebooks and the notices the user dismissed. The tree is built once per notebook reload; the
+/// outline is rebuilt only when the view, the search or the data change (and, with "Synced only", the
+/// ticks); opening and closing folders never rebuilds it. Folder tick counts are worked out once per
+/// selection change.
+///
+/// A tick takes effect at once: `toggle` changes `selection`, registers the change with the window's
+/// undo manager and hands it to the `SelectionCommitter`, which sends it to the core.
 @MainActor
 final class MainBrowserModel: ObservableObject {
     @Published var query = "" {
@@ -32,20 +36,28 @@ final class MainBrowserModel: ObservableObject {
     /// Folders a search opened: every folder above a match, until the user closes one.
     @Published private(set) var searchOpen: Set<String> = []
     @Published private(set) var outline = NotebookOutline()
-    /// The selection as the user is editing it. Sent to the core only on "Save" / "Save and sync".
-    @Published private(set) var draft: Set<String> = []
-    @Published private(set) var diff = SelectionDiff()
-    /// Ticked notebooks below each folder, for the folder checkboxes and "2 of 5 selected".
+    /// The ticked notebooks as the user sees them. Each change goes to the committer at once; while one
+    /// is unsent or failed, reloads keep it instead of the core's older selection.
+    @Published private(set) var selection: Set<String> = []
+    /// Ticked notebooks below each folder, for the folder checkboxes and "2 of 5 syncing".
     @Published private(set) var folderCounts: [String: Int] = [:]
     /// The outline's selected row.
     @Published var selectedRow: TreeItem?
-    /// The outline has the keyboard: Return then does not reach the footer's default button.
-    @Published var listHasKeyboard = false
-    @Published private(set) var allVisibleSelected = true
-    @Published private(set) var noVisibleSelected = true
+    /// A folder tick that would upload more pages than are left this month: the sheet asks first.
+    @Published var folderSyncRequest: FolderSyncRequest?
+    /// `MainNoticeKind.dismissalKey` of the notices the user dismissed. In memory only, and cleared when
+    /// the account or the server changes (`accountChanged(to:)`).
+    @Published private(set) var dismissedNotices: Set<String> = []
 
-    /// Set by the main view: moves the keyboard to the search field (Edit › Find).
+    /// Set by the toolbar: moves the keyboard to its search field (Edit › Find). Nil while the toolbar
+    /// has no search field.
     var focusSearch: (() -> Void)?
+    /// Sends tick changes to the core. Nil in screenshots: ticks then change only the list.
+    var committer: SelectionCommitter?
+    /// The window's undo manager (Edit › Undo).
+    weak var undoManager: UndoManager?
+    /// This month's allowance, for the folder sheet.
+    var quota: QuotaInfo?
 
     private(set) var tree = NotebookTree.empty
     private(set) var notebooks: [NotebookEntry] = []
@@ -57,7 +69,7 @@ final class MainBrowserModel: ObservableObject {
 
     private var folders: [FolderEntry] = []
     private var expandable: Set<String> = []
-    /// Notebooks "Select all" / "Select none" act on: the search results or the Recent list, else every notebook.
+    /// Notebooks on screen: the search results or the Recent list, else every notebook.
     private var visibleNotebookIDs: [String] = []
     /// The notebooks a search shows, nil when not searching the outline. Folder checkboxes and folder
     /// ticks then count only these.
@@ -68,6 +80,7 @@ final class MainBrowserModel: ObservableObject {
     private var openIsSet = false
     private let defaults: UserDefaults?
     private var pendingSelection: TreeItem?
+    private var accountKey: String?
 
     /// - Parameter defaults: where the view, filter and open folders are remembered; nil remembers nothing.
     init(defaults: UserDefaults? = .standard, preview: MainListPreview? = nil, now: @escaping () -> Date = Date.init) {
@@ -95,26 +108,27 @@ final class MainBrowserModel: ObservableObject {
     var expanded: Set<String> { showsTree ? open : searchOpen }
     /// The Recent view's flat list, whose rows also show the folder path.
     var isFlat: Bool { view == .recent }
-    /// The draft in list order, for sending to the core.
-    var selectionToSave: [String] { NotebookList.orderedSelection(notebooks, draft: draft) }
+    /// A change is waiting, in flight, queued behind a running sync, or failed: the list shows it, not
+    /// what the core has.
+    private var hasUnsentChange: Bool { committer.map { $0.phase != .idle } ?? false }
 
-    /// Call whenever the store's notebooks or folders change. Keeps an unsaved edit, dropping notebooks that disappeared.
+    /// Call whenever the store's notebooks or folders change. Keeps a change the core does not have yet,
+    /// dropping notebooks that disappeared.
     func update(_ newNotebooks: [NotebookEntry], folders newFolders: [FolderEntry]) {
         guard newNotebooks != notebooks || newFolders != folders else { return }
-        let hadEdits = !diff.isEmpty
+        let keepsChange = hasUnsentChange
         notebooks = newNotebooks
         folders = newFolders
         tree = NotebookTree(folders: newFolders, notebooks: newNotebooks)
         expandable = tree.expandableFolderIDs
         saved = NotebookList.savedSelection(newNotebooks)
-        draft = hadEdits ? NotebookList.reconciling(draft: draft, with: newNotebooks) : saved
+        selection = keepsChange ? NotebookList.reconciling(draft: selection, with: newNotebooks) : saved
         pageCounts = Dictionary(newNotebooks.map { ($0.uuid, $0.pageCount) }, uniquingKeysWith: { first, _ in first })
         kept = []
         settleOpenFolders()
         if isSearching { searchOpen = tree.searchExpanded(query) }
-        folderCounts = tree.selectedCounts(draft)
+        folderCounts = tree.selectedCounts(selection)
         rebuildOutline()
-        recomputeDiff()
         if let pendingSelection, !outline.isEmpty {
             selectedRow = pendingSelection
             self.pendingSelection = nil
@@ -123,12 +137,12 @@ final class MainBrowserModel: ObservableObject {
 
     // MARK: Ticks
 
-    func isSelected(_ uuid: String) -> Bool { draft.contains(uuid) }
+    func isSelected(_ uuid: String) -> Bool { selection.contains(uuid) }
     func isSaved(_ uuid: String) -> Bool { saved.contains(uuid) }
     /// A folder's checkbox; while searching it counts only the notebooks shown.
     func checkState(_ folderID: String) -> TriState {
         guard let searchVisible else { return tree.tickState(folderID, counts: folderCounts) }
-        return tree.checkState(for: folderID, selected: draft, visible: searchVisible)
+        return tree.checkState(for: folderID, selected: selection, visible: searchVisible)
     }
 
     /// Ticked and all notebooks below a folder ("3 of 5 syncing"); while searching only those shown.
@@ -137,43 +151,62 @@ final class MainBrowserModel: ObservableObject {
             return (folderCounts[folderID] ?? 0, tree.folders[folderID]?.totalNotebooks ?? 0)
         }
         let shown = tree.notebookIDs(under: folderID).filter(searchVisible.contains)
-        return (shown.filter(draft.contains).count, shown.count)
+        return (shown.filter(selection.contains).count, shown.count)
     }
 
+    /// A checkbox was clicked (or Space pressed on a row): the change takes effect at once. A folder
+    /// whose newly ticked notebooks would upload more pages than are left this month asks first.
     func toggle(_ item: TreeItem) {
         keepRowsOnScreen()
         switch item {
-        case .notebook(let id): setDraft(NotebookList.toggling(id, in: draft))
-        case .folder(let id): setDraft(tree.togglingFolder(id, in: draft, visible: searchVisible))
+        case .notebook(let id):
+            apply(NotebookList.toggling(id, in: selection))
+        case .folder(let id):
+            let next = tree.togglingFolder(id, in: selection, visible: searchVisible)
+            let pages = newPages(next)
+            if pages > 0, NotebookList.exceedsAllowance(pages: pages, quota: quota),
+               let remaining = NotebookList.remainingPages(quota) {
+                folderSyncRequest = FolderSyncRequest(folderID: id, folderName: tree.folders[id]?.name ?? "",
+                                                      pages: pages, remaining: remaining)
+                return
+            }
+            apply(next)
         }
     }
 
-    func selectAllVisible() {
+    /// "Sync Folder" in the sheet.
+    func confirmFolderSync() {
+        guard let request = folderSyncRequest else { return }
+        folderSyncRequest = nil
         keepRowsOnScreen()
-        setDraft(NotebookList.selectingAll(visibleNotebookIDs, in: draft))
+        apply(tree.togglingFolder(request.folderID, in: selection, visible: searchVisible))
     }
 
-    func selectNoneVisible() {
-        keepRowsOnScreen()
-        setDraft(NotebookList.selectingNone(visibleNotebookIDs, in: draft))
-    }
+    func cancelFolderSync() { folderSyncRequest = nil }
 
-    /// Ticks these notebooks in the draft, as if the user had ticked each one ("Tick them" in the notice
-    /// after a catch-up). Nothing is saved or uploaded until "Save and sync".
+    /// "Sync Them" in the notice after a catch-up: ticks these notebooks at once, as if ticked by hand.
     func tick(_ uuids: [String]) {
         guard !uuids.isEmpty else { return }
         keepRowsOnScreen()
-        setDraft(NotebookList.selectingAll(uuids, in: draft))
+        apply(NotebookList.selectingAll(uuids, in: selection))
     }
 
-    func cancel() { setDraft(saved) }
-    /// Screenshot renderer only: start with a pending change so the footer shows.
-    func replaceDraft(_ next: Set<String>) { setDraft(NotebookList.reconciling(draft: next, with: notebooks)) }
+    // MARK: Notices
 
-    /// After a successful save: treat the draft as saved until the reloaded notebooks confirm it.
-    func markSaved() {
-        saved = draft
-        recomputeDiff()
+    func dismissNotice(_ kind: MainNoticeKind) { dismissedNotices.insert(kind.dismissalKey) }
+
+    /// The signed-in account and the server, as one value (`accountKey(_:)`). When it changes, the
+    /// dismissed notices come back: "already online" means something new for another account.
+    func accountChanged(to key: String?) {
+        guard key != accountKey else { return }
+        accountKey = key
+        if !dismissedNotices.isEmpty { dismissedNotices = [] }
+    }
+
+    /// Who is signed in, and where: nil while the core has not answered.
+    static func accountKey(_ state: AppState?) -> String? {
+        guard let state else { return nil }
+        return state.environment.apiURL + "\n" + (state.auth.email ?? "")
     }
 
     // MARK: View, filter and folders
@@ -206,12 +239,39 @@ final class MainBrowserModel: ObservableObject {
 
     // MARK: Private
 
-    private func setDraft(_ next: Set<String>) {
-        guard next != draft else { return }
-        draft = next
+    /// Pages the newly ticked notebooks in `next` would upload.
+    private func newPages(_ next: Set<String>) -> Int {
+        next.subtracting(selection).reduce(0) { total, id in
+            total + (tree.notebooks[id].map(NotebookList.pagesToUpload) ?? 0)
+        }
+    }
+
+    /// Shows `next`, makes it undoable and sends it. Undo and Redo come back here, so they are sent too.
+    private func apply(_ next: Set<String>, actionName: String? = nil) {
+        let previous = selection
+        guard next != previous else { return }
+        let name = actionName ?? (next.isSubset(of: previous) ? MainCopy.untickActionName : MainCopy.tickActionName)
+        setSelection(next)
+        if let undoManager {
+            undoManager.registerUndo(withTarget: self) { model in
+                MainActor.assumeIsolated { model.restore(previous, actionName: name) }
+            }
+            undoManager.setActionName(name)
+        }
+        committer?.change(to: NotebookList.orderedSelection(notebooks, draft: next), saved: saved)
+    }
+
+    /// Undo or Redo: back to an earlier selection, keeping the original action's name for the other direction.
+    private func restore(_ earlier: Set<String>, actionName: String) {
+        keepRowsOnScreen()
+        apply(NotebookList.reconciling(draft: earlier, with: notebooks), actionName: actionName)
+    }
+
+    private func setSelection(_ next: Set<String>) {
+        guard next != selection else { return }
+        selection = next
         folderCounts = tree.selectedCounts(next)
-        if view == .recent && syncedOnly { rebuildOutline() } else { recomputeVisibleFlags() }
-        recomputeDiff()
+        if view == .recent && syncedOnly { rebuildOutline() }
     }
 
     /// "Synced only": nothing on screen disappears because of a tick made here.
@@ -263,24 +323,11 @@ final class MainBrowserModel: ObservableObject {
             visibleNotebookIDs = ids
             searchVisible = shown
         case (.recent, _):
-            let ids = RecentList.visible(tree, query: query, syncedOnly: syncedOnly, saved: saved, draft: draft, kept: kept)
+            let ids = RecentList.visible(tree, query: query, syncedOnly: syncedOnly, saved: saved, draft: selection, kept: kept)
             next = .flat(ids)
             visibleNotebookIDs = ids
             searchVisible = nil
         }
         if next != outline { outline = next }
-        recomputeVisibleFlags()
-    }
-
-    private func recomputeVisibleFlags() {
-        let all = visibleNotebookIDs.allSatisfy(draft.contains)
-        let none = !visibleNotebookIDs.contains(where: draft.contains)
-        if all != allVisibleSelected { allVisibleSelected = all }
-        if none != noVisibleSelected { noVisibleSelected = none }
-    }
-
-    private func recomputeDiff() {
-        let next = NotebookList.diff(notebooks, saved: saved, draft: draft)
-        if next != diff { diff = next }
     }
 }

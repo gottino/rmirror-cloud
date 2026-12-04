@@ -52,12 +52,32 @@ Before you start: quit any running rMirror 1.x from its menu bar icon (both use 
 
 ## 6. Main window
 
-- "Open rMirror" from the menu bar icon shows status, pages left, and the notebook list.
-- Tick one more notebook. Expected: a footer with "… pages to upload" and one "Save and sync" button; the page
-  number matches what is then uploaded.
-- Untick a notebook and save. Expected: "Save" only, nothing uploads, pages already on the website stay.
+- "Open rMirror" from the menu bar icon shows a window titled "rMirror" with the status as its subtitle ("Synced 2
+  minutes ago"), a toolbar (Folders | Recent, Sync Now, Open on the Web, search), the notebook list and a small
+  footer: "N notebooks syncing" on the left, "176 of 200 pages left this month · resets 1 January" and a small bar
+  on the right. The subtitle's relative time moves on by itself (it is refreshed every minute).
+- Tick one more notebook. Expected: no Save bar; the upload starts within about a second (the subtitle shows
+  "Syncing 3 of 12 pages…"), and the footer says for a few seconds what the change means ("1 notebook added · 12
+  pages to upload"); the page number matches what is then uploaded.
+- Untick a notebook. Expected: nothing uploads, no footer line, pages already on the website stay.
+- Tick a notebook while a sync runs. Expected: the subtitle says "Will sync your changes when the current sync
+  finishes", and exactly one more sync follows when the running one ends, however many ticks were made meanwhile.
+- Edit > Undo after a tick reads "Undo Sync Notebook" (after an untick "Undo Stop Syncing") and puts the checkbox
+  back, which is saved (or synced) like any tick. Cmd-Z does the same while the list has the keyboard. Edit > Redo
+  reads "Redo Sync Notebook".
+- Tick a folder whose new pages are more than the pages left. Expected: a sheet ""Work" has 31 pages, and you have
+  12 pages left this month" with "Cancel" and "Sync Folder"; Cancel changes nothing, Sync Folder ticks it.
+- Quit (Cmd-Q) with a change still queued behind a running sync, then start rMirror again. Expected: quitting takes
+  at most about 3 seconds, and the ticks are as you left them after the restart (then synced).
+- Toolbar: View > Hide Toolbar / Show Toolbar (Option-Cmd-T) and View > Customize Toolbar… work; "Icon and Text"
+  in the customisation sheet shows the labels; every item has a tooltip. Cmd-F puts the keyboard in the toolbar's
+  search field (showing the toolbar if hidden), Esc clears it. With the reMarkable app quit, an "Open reMarkable"
+  item appears after "Open on the Web" and goes away once the app runs.
+- Notices: at most one strip under the toolbar; with two (for example the reMarkable app quit and notebooks
+  already online), it reads "1 of 2" with arrows to the other. Dismissing one hides it until you switch account or
+  server.
 - Cmd-Q, Cmd-W, Cmd-M, Cmd-comma, and copy and paste in the search field all work.
-- The header is below the title bar, and nothing clips at the smallest window size.
+- Nothing clips at the smallest window size, and at least five rows show with one notice.
 - Write on the tablet, let the reMarkable app sync. Expected: the page uploads by itself within a minute or two.
 
 ### Notebook list: folders, Recent, keyboard
@@ -66,7 +86,7 @@ Needs a core that sends `folders` and `parent_uuid` (with an older core the fold
 
 - Folders view: the folders match the tablet, nested, folders first A to Z, folders with no notebooks in them (for example PDF-only folders) are not shown.
   Clicking a folder row opens or closes it; clicking its box ticks every notebook below it (a dash when only some
-  are ticked); the footer numbers are the same as ticking those notebooks one by one.
+  are ticked); the footer's change line counts the same pages as ticking those notebooks one by one.
 - Close and reopen the window, then quit and start rMirror again. Expected: the same folders are open, the same
   view (Folders or Recent) and the same "Synced only" setting.
 - Search: the outline shows only matching notebooks and the folders above them, all open, however deep. A folder's
@@ -75,10 +95,9 @@ Needs a core that sends `folders` and `parent_uuid` (with an older core the fold
 - Recent: newest change first, with "2 hours ago" style times. "Synced only" shows ticked or uploaded notebooks;
   unticking one there does not make it vanish until the filter is switched off and on again.
 - Keyboard (not covered by tests): click a row, then Up/Down move the selection, Right opens a folder, Left closes
-  it, typing a name jumps to it (type-select), Space flips the selected row's checkbox, Return does nothing (and
-  does not save while the list has the keyboard; click elsewhere or Tab to "Save and sync"). Down in the search
-  field moves into the list at its first row; Return and Esc in the search field still only belong to the field;
-  Cmd-F goes back to the search. View > Expand All and Collapse All open and close every folder in the outline.
+  it, typing a name jumps to it (type-select), Space flips the selected row's checkbox, Return does nothing.
+  Down in the toolbar's search field moves into the list at its first row; Return and Esc in the search field
+  still only belong to the field; Cmd-F goes back to the search. View > Expand All and Collapse All open and close every folder in the outline.
 - Accessibility Inspector on a running build: each row's checkbox is an `AXCheckBox` with value 0, 1 or 2 (2 is a
   folder with some notebooks syncing) and a label such as "Work, folder, 2 of 5 syncing" or "Meeting Notes,
   12 pages, syncing". VoiceOver says whether a folder row is expanded or collapsed.
@@ -100,14 +119,13 @@ Needs a core that sends `folders` and `parent_uuid` (with an older core the fold
   starting screen shows "Checking what's already online…" briefly (the menu bar status line says the same), then the
   main window or the first sync. Afterwards only new or changed pages of ticked notebooks upload by themselves.
 - Use an account that has more notebooks online than are ticked on this Mac. Expected: the main window shows "N
-  notebooks from this account are already online but not ticked on this Mac." with "Not now" and "Tick them"
-  ("1 notebook … is", "Tick it" for one). No line in the menu bar, no dot on the icon, the window does not come
-  forward. With the reMarkable app quit as well, both notices show, this one second.
-- "Tick them". Expected: those notebooks are ticked in the list, nothing uploads yet, the notice is gone, and the
-  footer shows the pages to upload and "Save and sync". After "Save and sync" the number of pages uploaded matches
-  that count; pages unchanged since the last sync are not uploaded again.
-- "Not now". Expected: the notice is gone, nothing is ticked, and it does not come back after quitting and reopening
-  rMirror.
+  notebooks from this account are already online but not syncing on this Mac." with "Sync Them" ("1 notebook …
+  is", "Sync It" for one) and a dismiss button. No line in the menu bar, no dot on the icon, the window does not
+  come forward. With the reMarkable app quit as well, the reMarkable notice shows first, "1 of 2", this one second.
+- "Sync Them". Expected: those notebooks are ticked in the list and one sync starts at once; the notice is gone.
+  Pages unchanged since the last sync are not uploaded again.
+- Dismiss. Expected: the notice is gone, nothing is ticked, and it does not come back after quitting and reopening
+  rMirror (the core remembers it); after switching account or server it can show again.
 
 ## 7. Settings
 

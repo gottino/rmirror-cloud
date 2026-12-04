@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .settings: return AnyView(SettingsView().environmentObject(store!).tint(Theme.accent))
                 }
             },
+            mainToolbar: MainToolbar(store: store, commands: commands),
             visibilityChanged: { [store] visible in
                 store!.setWindowVisible(visible)
                 Updater.shared.refreshDockBadge()
@@ -54,13 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettings: { [weak self] in self?.windows.show(.settings) },
             checkForUpdates: { [weak self] in self?.checkForUpdates() }
         )
-
-        // The main window's gear button asks for the settings window this way.
-        NotificationCenter.default.addObserver(
-            forName: Notification.Name("io.rmirror.openSettings"), object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.windows.show(.settings) }
-        }
 
         // Automatic updates (inactive until the app is built with a feed URL and public key).
         // A background check only shows a reminder in the menu bar item; it never opens a window.
@@ -134,6 +128,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// A tick change not sent yet (waiting, queued behind a running sync, or failed) is saved first, so it
+    /// is synced at the next launch. Bounded: quitting never waits more than `quitFlushTimeout`.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let committer = commands?.committer, committer.phase != .idle else { return .terminateNow }
+        Self.flushThenReply(timeout: Self.quitFlushTimeout, flush: { await committer.flushForQuit() },
+                            reply: { NSApp.reply(toApplicationShouldTerminate: true) })
+        return .terminateLater
+    }
+
+    static let quitFlushTimeout: Duration = .seconds(3)
+
+    /// Runs `flush` and calls `reply` once: when it finishes or when `timeout` passes, whichever is first.
+    static func flushThenReply(timeout: Duration, flush: @escaping @MainActor () async -> Void,
+                               reply: @escaping @MainActor () -> Void) {
+        var replied = false
+        let replyOnce: @MainActor () -> Void = {
+            guard !replied else { return }
+            replied = true
+            reply()
+        }
+        Task { @MainActor in
+            await flush()
+            replyOnce()
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: timeout)
+            replyOnce()
+        }
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         supervisor?.stopAndWait()

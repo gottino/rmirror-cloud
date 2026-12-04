@@ -50,6 +50,11 @@ enum Theme {
 
     static let cornerRadius: CGFloat = 10
 
+    /// Screenshot renderer only: draw the brand and status colours as with Increase Contrast on. An
+    /// offscreen window cannot be given the system's high-contrast appearance (`NSAppearance(named:)`
+    /// gives the plain one back), so the renderer sets this instead. System colours stay as they are.
+    nonisolated(unsafe) static var rendersIncreasedContrast = false
+
     /// Everything else uses system text styles (`.body`, `.headline`, `.title2`, `.callout`, `.caption`).
     enum Font {
         /// The page text on the first-page screen.
@@ -68,7 +73,10 @@ extension NSColor {
     /// A brand colour that follows the appearance, including Increase Contrast (for AppKit views).
     static func palette(_ palette: PaletteColor) -> NSColor {
         NSColor(name: nil) { appearance in
-            let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            var match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            if Theme.rendersIncreasedContrast {
+                match = match == .darkAqua ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua
+            }
             switch match {
             case .darkAqua: return NSColor(hex: palette.dark)
             case .accessibilityHighContrastAqua: return NSColor(hex: palette.lightHighContrast)
@@ -173,42 +181,5 @@ extension View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background)
             .foregroundStyle(Theme.text)
-    }
-}
-
-/// A small state label: a coloured dot plus words, so state never relies on colour alone.
-struct StatusPill: View {
-    enum Tone { case good, attention, problem, neutral }
-
-    let text: String
-    let tone: Tone
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(foreground).frame(width: 7, height: 7)
-            Text(text).font(.callout.weight(.medium)).foregroundStyle(foreground)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(Capsule().fill(background))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var foreground: Color {
-        switch tone {
-        case .good: return Theme.success
-        case .attention: return Theme.warning
-        case .problem: return Theme.danger
-        case .neutral: return Theme.textSecondary
-        }
-    }
-
-    private var background: Color {
-        switch tone {
-        case .good: return Theme.successTint
-        case .attention: return Theme.warningTint
-        case .problem: return Theme.accentTint
-        case .neutral: return Theme.surfaceSunken
-        }
     }
 }

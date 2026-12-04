@@ -1,7 +1,8 @@
 import RMirrorKit
 import SwiftUI
 
-/// Notebooks the user deleted on the website. Each one needs a decision: upload it again, or leave it out.
+/// Notebooks the user deleted on the website, as a section at the end of the list. Each one needs a
+/// decision: upload it again, or leave it out.
 struct MainDeletedSection: View {
     let notebooks: [DeletedNotebook]
     /// Page counts of notebooks the core still lists, by identifier. A notebook removed on the web is
@@ -41,14 +42,16 @@ struct MainDeletedSection: View {
                     .accessibilityElement(children: .combine)
                     Spacer(minLength: Theme.Space.m)
                     Button(MainCopy.keepRemoved) { onResolve(notebook.uuid, .dismiss) }
-                        .buttonStyle(.rmSecondary)
+                        .buttonStyle(.bordered)
                     Button(MainCopy.syncAgain) { onResolve(notebook.uuid, .resync) }
-                        .buttonStyle(.rmSecondary)
+                        .buttonStyle(.bordered)
                 }
                 .disabled(resolving.contains(notebook.uuid))
                 .padding(.top, 4)
             }
         }
-        .rmCard(padding: Theme.Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.Space.m)
+        .padding(.vertical, Theme.Space.s)
     }
 }

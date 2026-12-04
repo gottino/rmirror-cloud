@@ -14,12 +14,15 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
     private var windows: [WindowKind: NSWindow] = [:]
     private let content: (WindowKind) -> AnyView
     private let visibilityChanged: (Bool) -> Void
+    /// The main window's toolbar and subtitle, present only on the list screen (`.ready`).
+    private let mainToolbar: MainToolbar?
     private var closeObserver: NSObjectProtocol?
     private var stage: Stage = .starting
     private static let mainFrameName = "io.rmirror.agent.main"
 
     /// Sizes of the main window: the list screen is a resizable window; every other screen is a
-    /// fixed-width page that is as tall as its content.
+    /// fixed-width page that is as tall as its content. Sizes are the content's, below the title bar and
+    /// toolbar: the window's frame adds them, so the toolbar never takes room from the list.
     enum MainWindowSize {
         static let minimum = NSSize(width: 560, height: 420)
         static let standard = NSSize(width: 760, height: 560)
@@ -28,8 +31,10 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         static let pageMaxHeight: CGFloat = 760
     }
 
-    init(content: @escaping (WindowKind) -> AnyView, visibilityChanged: @escaping (Bool) -> Void = { _ in }) {
+    init(content: @escaping (WindowKind) -> AnyView, mainToolbar: MainToolbar? = nil,
+         visibilityChanged: @escaping (Bool) -> Void = { _ in }) {
         self.content = content
+        self.mainToolbar = mainToolbar
         self.visibilityChanged = visibilityChanged
         super.init()
         // Any window of the app closing (Sparkle's too) may mean none is left.
@@ -43,8 +48,9 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Sizes the main window for the screen it now shows. `.ready`: a resizable window, 760 by 560 unless
-    /// the user's own size was saved. Any other screen: fixed width 520, height from the content.
+    /// Sizes the main window for the screen it now shows. `.ready`: a resizable window with the toolbar,
+    /// content 760 by 560 unless the user's own size was saved, at least 560 by 420. Any other screen: no
+    /// toolbar, fixed width 520, height from the content.
     func fit(to stage: Stage) {
         self.stage = stage
         guard let window = windows[.main] else { return }
@@ -61,6 +67,8 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     private func apply(_ stage: Stage, to window: NSWindow) {
         if stage == .ready {
+            // The toolbar first: adding it grows the frame, and the sizes below are the content's.
+            mainToolbar?.install(in: window)
             let wasPage = !window.styleMask.contains(.resizable)
             window.styleMask.insert(.resizable)
             window.contentMinSize = MainWindowSize.minimum
@@ -75,6 +83,7 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         }
         // Pages must not overwrite the saved size of the list window.
         window.setFrameAutosaveName("")
+        mainToolbar?.remove(from: window)
         window.styleMask.remove(.resizable)
         window.contentView?.layoutSubtreeIfNeeded()
         let fitting = window.contentView?.fittingSize ?? .zero

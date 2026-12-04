@@ -10,7 +10,7 @@ struct FirstSyncResultView: View {
     private var isSuccess: Bool { progress.outcome == .success }
 
     /// The website's notebook list, if the core knows where the website is (and `SafeURL` allows it).
-    private var dashboardURL: URL? { MainStatus.dashboardURL(store.state) }
+    private var dashboardURL: URL? { MainCommands.dashboardURL(store.state) }
 
     /// The notebooks the first sync used (the saved selection), for "Try again".
     private var selectedNotebookUUIDs: [String] {
