@@ -179,7 +179,8 @@ public final class LocalAPIClient: LocalAPI, @unchecked Sendable {
         components.scheme = "http"
         components.host = "127.0.0.1"
         components.port = port
-        components.path = path
+        // Callers pass paths already percent-escaped where needed (uuids).
+        components.percentEncodedPath = path
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method

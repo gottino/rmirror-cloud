@@ -10,36 +10,40 @@ public enum FirstPage: Equatable, Sendable {
 
 /// Fetches the newest page of a freshly synced notebook, waits (politely) for its text and then its PDF.
 /// Never throws and never hangs: every failure, the timeout and a cancelled task all end in `.fallback`.
+/// `timeout` bounds the real waiting, API calls included: each call is raced against what is left of it.
 public struct FirstPageLoader: Sendable {
     private let api: LocalAPI
     private let timeout: Duration
     private let poll: Duration
     private let sleep: @Sendable (Duration) async throws -> Void
+    private let now: @Sendable () -> ContinuousClock.Instant
 
-    /// `sleep` is injectable so tests run instantly. Time spent waiting is the sum of the pauses the loader asked for.
+    /// `sleep` and `now` are injectable so tests run instantly.
     public init(api: LocalAPI, timeout: Duration = .seconds(30), poll: Duration = .seconds(3),
-                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+                now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock().now }) {
         self.api = api
         self.timeout = timeout
         self.poll = poll
         self.sleep = sleep
+        self.now = now
     }
 
     public func load(notebook: NotebookEntry) async -> FirstPage {
-        var waited: Duration = .zero
+        let start = now()
+        let uuid = notebook.uuid
+        let api = self.api
         while true {
-            if Task.isCancelled { return .fallback }
-            let listing: NotebookPages
-            do {
-                listing = try await api.notebookPages(uuid: notebook.uuid, offset: 0, limit: 1, order: .desc)
-            } catch {
-                return .fallback
-            }
+            if Task.isCancelled || now() - start >= timeout { return .fallback }
+            guard let listing = await bounded(since: start, { try await api.notebookPages(uuid: uuid, offset: 0, limit: 1, order: .desc) })
+            else { return .fallback }
             if let page = listing.pages.first {
                 switch page.ocrStatus {
                 case "completed":
                     if let text = page.ocrText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        guard let pdf = try? await api.pagePDF(id: page.id), !Task.isCancelled else { return .fallback }
+                        let id = page.id
+                        guard let pdf = await bounded(since: start, { try await api.pagePDF(id: id) }), !Task.isCancelled
+                        else { return .fallback }
                         return .ready(notebookName: notebook.name, page: page, pageCount: listing.total, pdf: pdf)
                     }
                 case "pending_quota", "failed", "skipped":
@@ -48,9 +52,30 @@ public struct FirstPageLoader: Sendable {
                     break // not yet: still being read
                 }
             }
-            if waited >= timeout { return .fallback }
-            do { try await sleep(poll) } catch { return .fallback }
-            waited += poll
+            let left = timeout - (now() - start)
+            if left <= .zero { return .fallback }
+            do { try await sleep(min(poll, left)) } catch { return .fallback }
+        }
+    }
+
+    /// Runs `operation` against what is left of the budget; nil if it fails, is cancelled or runs out of time.
+    private func bounded<T: Sendable>(since start: ContinuousClock.Instant,
+                                      _ operation: @escaping @Sendable () async throws -> T) async -> T? {
+        let deadline = start.advanced(by: timeout)
+        let sleep = self.sleep, now = self.now
+        return await withTaskGroup(of: T?.self) { group in
+            group.addTask { try? await operation() }
+            group.addTask {
+                while !Task.isCancelled {
+                    guard (try? await sleep(max(deadline - now(), .zero))) != nil else { return nil }
+                    if now() >= deadline { return nil }
+                    await Task.yield()
+                }
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
         }
     }
 }

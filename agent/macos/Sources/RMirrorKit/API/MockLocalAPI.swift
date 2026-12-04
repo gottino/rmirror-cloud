@@ -29,6 +29,8 @@ public final class MockLocalAPI: LocalAPI, @unchecked Sendable {
     private var _dismissCatchUpResult: Result<Void, LocalAPIError> = .success(())
     private var _notebookPagesResult: Result<NotebookPages, LocalAPIError> = .success(NotebookPages(pages: [], total: 0, hasMore: false))
     private var _pagePDFResult: Result<Data, LocalAPIError> = .success(Data("%PDF-1.4 mock".utf8))
+    private var _hangPagePDF = false
+    private var _onNotebookPages: (@Sendable () -> Void)?
     private var _calls: [Call] = []
 
     public init(state: AppState = Fixtures.readyState,
@@ -93,6 +95,16 @@ public final class MockLocalAPI: LocalAPI, @unchecked Sendable {
         get { locked { _pagePDFResult } }
         set { locked { _pagePDFResult = newValue } }
     }
+    /// When true, `pagePDF` never answers: it waits until its task is cancelled (for timeout tests).
+    public var hangPagePDF: Bool {
+        get { locked { _hangPagePDF } }
+        set { locked { _hangPagePDF = newValue } }
+    }
+    /// Runs on every `notebookPages` call (for tests that move a fake clock).
+    public var onNotebookPages: (@Sendable () -> Void)? {
+        get { locked { _onNotebookPages } }
+        set { locked { _onNotebookPages = newValue } }
+    }
     public var actionResult: Result<Void, LocalAPIError> {
         get { locked { _actionResult } }
         set { locked { _actionResult = newValue } }
@@ -149,9 +161,13 @@ public final class MockLocalAPI: LocalAPI, @unchecked Sendable {
     }
     public func updateCheck() async throws -> UpdateCheck { record(.updateCheck); return try updateCheckResult.get() }
     public func notebookPages(uuid: String, offset: Int, limit: Int, order: PageOrder) async throws -> NotebookPages {
-        record(.notebookPages(uuid: uuid, offset: offset, limit: limit, order: order)); return try notebookPagesResult.get()
+        record(.notebookPages(uuid: uuid, offset: offset, limit: limit, order: order)); onNotebookPages?(); return try notebookPagesResult.get()
     }
-    public func pagePDF(id: Int) async throws -> Data { record(.pagePDF(id: id)); return try pagePDFResult.get() }
+    public func pagePDF(id: Int) async throws -> Data {
+        record(.pagePDF(id: id))
+        if hangPagePDF { try await Task.sleep(nanoseconds: UInt64.max / 2) }
+        return try pagePDFResult.get()
+    }
     public func health() async throws -> Bool { record(.health); return try healthResult.get() }
 }
 

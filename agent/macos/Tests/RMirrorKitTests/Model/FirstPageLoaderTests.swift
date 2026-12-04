@@ -9,18 +9,40 @@ final class FirstPageLoaderTests: XCTestCase {
                       total: total, hasMore: total > 1)
     }
 
-    private func loader(_ api: LocalAPI, timeout: Duration = .seconds(30)) -> FirstPageLoader {
-        FirstPageLoader(api: api, timeout: timeout, poll: .seconds(3), sleep: { _ in })
+    /// A clock the tests move by hand. `sleep` is the loader's poll sleep: it moves the clock by the pause.
+    /// The loader's budget race also sleeps; that only fires (moving the clock to the deadline) once `raceFires` is set,
+    /// otherwise it waits until the operation wins and cancels it.
+    private final class FakeTime: @unchecked Sendable {
+        private let lock = NSLock()
+        private var offset: Duration = .zero
+        private var _raceFires = false
+        let origin = ContinuousClock().now
+        var raceFires: Bool {
+            get { lock.lock(); defer { lock.unlock() }; return _raceFires }
+            set { lock.lock(); defer { lock.unlock() }; _raceFires = newValue }
+        }
+        func advance(_ d: Duration) { lock.lock(); offset += d; lock.unlock() }
+        func now() -> ContinuousClock.Instant { lock.lock(); defer { lock.unlock() }; return origin.advanced(by: offset) }
+        func sleep(_ d: Duration, poll: Duration) async throws {
+            if d <= poll { advance(d); return }
+            if raceFires { advance(d); return }
+            try await Task.sleep(nanoseconds: UInt64.max / 2)
+        }
+    }
+
+    private func loader(_ api: LocalAPI, timeout: Duration = .seconds(30), time: FakeTime = FakeTime()) -> FirstPageLoader {
+        FirstPageLoader(api: api, timeout: timeout, poll: .seconds(3),
+                        sleep: { try await time.sleep($0, poll: .seconds(3)) }, now: { time.now() })
     }
 
     func testReadyWhenTextArrivesOnSecondPoll() async {
         let mock = MockLocalAPI()
         mock.notebookPagesResult = .success(listing("pending", text: nil))
-        // The text turns up while the loader waits after its first look.
-        let loader = FirstPageLoader(api: mock, sleep: { _ in
-            mock.notebookPagesResult = .success(self.listing("completed", text: "Hello"))
-        })
-        let result = await loader.load(notebook: notebook)
+        // The text turns up with the second look.
+        mock.onNotebookPages = {
+            if mock.calls.count >= 2 { mock.notebookPagesResult = .success(self.listing("completed", text: "Hello")) }
+        }
+        let result = await loader(mock).load(notebook: notebook)
         XCTAssertEqual(result, .ready(notebookName: notebook.name,
                                       page: PageSummary(id: 77, pageNumber: 12, ocrStatus: "completed", ocrText: "Hello"),
                                       pageCount: 12, pdf: Data("%PDF-1.4 mock".utf8)))
@@ -39,8 +61,8 @@ final class FirstPageLoaderTests: XCTestCase {
         mock.notebookPagesResult = .success(listing("processing", text: nil))
         let result = await loader(mock, timeout: .seconds(9)).load(notebook: notebook)
         XCTAssertEqual(result, .fallback)
-        // 0s, 3s, 6s, 9s: four looks, then it gives up.
-        XCTAssertEqual(mock.calls.count, 4)
+        // Looks at 0s, 3s and 6s; at 9s the budget is spent.
+        XCTAssertEqual(mock.calls.count, 3)
     }
 
     func testCompletedWithBlankTextCountsAsNotYetThenFallback() async {
@@ -49,7 +71,7 @@ final class FirstPageLoaderTests: XCTestCase {
         let result = await loader(mock, timeout: .seconds(6)).load(notebook: notebook)
         XCTAssertEqual(result, .fallback)
         XCTAssertFalse(mock.calls.contains(.pagePDF(id: 77)))
-        XCTAssertEqual(mock.calls.count, 3)
+        XCTAssertEqual(mock.calls.count, 2)
     }
 
     func testFallbackOnTerminalStatusesWithoutWaiting() async {
@@ -84,7 +106,7 @@ final class FirstPageLoaderTests: XCTestCase {
         mock.notebookPagesResult = .success(NotebookPages(pages: [], total: 0, hasMore: false))
         let result = await loader(mock, timeout: .seconds(3)).load(notebook: notebook)
         XCTAssertEqual(result, .fallback)
-        XCTAssertEqual(mock.calls.count, 2)
+        XCTAssertEqual(mock.calls.count, 1)
     }
 
     func testCancellationReturnsFallbackInsteadOfHanging() async {
@@ -98,5 +120,26 @@ final class FirstPageLoaderTests: XCTestCase {
         task.cancel()
         let result = await task.value
         XCTAssertEqual(result, .fallback)
+    }
+
+    func testSlowListCallsEatTheBudget() async {
+        let mock = MockLocalAPI()
+        mock.notebookPagesResult = .success(listing("pending", text: nil))
+        let time = FakeTime()
+        mock.onNotebookPages = { time.advance(.seconds(20)) }
+        let result = await loader(mock, timeout: .seconds(30), time: time).load(notebook: notebook)
+        XCTAssertEqual(result, .fallback)
+        XCTAssertLessThanOrEqual(mock.calls.count, 2)
+    }
+
+    func testPDFThatNeverAnswersFallsBackWhenTheBudgetRunsOut() async {
+        let mock = MockLocalAPI()
+        mock.notebookPagesResult = .success(listing("completed", text: "Hi"))
+        mock.hangPagePDF = true
+        let time = FakeTime()
+        time.raceFires = true
+        let result = await loader(mock, time: time).load(notebook: notebook)
+        XCTAssertEqual(result, .fallback)
+        XCTAssertTrue(mock.calls.contains(.pagePDF(id: 77)))
     }
 }

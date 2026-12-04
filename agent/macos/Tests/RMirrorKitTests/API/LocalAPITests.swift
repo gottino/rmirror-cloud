@@ -510,4 +510,12 @@ final class LocalAPITests: XCTestCase {
         XCTAssertEqual(LocalAPIErrorCode(rawValue: "not_found"), .notFound)
         XCTAssertEqual(LocalAPIErrorCode.notFound.rawValue, "not_found")
     }
+
+    func testNotebookPagesEscapesTheUUIDInThePath() async throws {
+        stub(#"{"pages":[],"total":0,"has_more":false}"#)
+        _ = try await client().notebookPages(uuid: "a b/c", offset: 0, limit: 1, order: .asc)
+        let request = try XCTUnwrap(StubURLProtocol.requests.last)
+        XCTAssertTrue(request.url?.absoluteString.contains("/api/v2/notebooks/a%20b%2Fc/pages") == true,
+                      request.url?.absoluteString ?? "")
+    }
 }
