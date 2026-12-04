@@ -591,6 +591,13 @@ class TestPageReads:
         assert await sync.get_page_pdf(12) is None
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [204, 304])
+    async def test_pdf_any_status_but_200_is_an_error(self, test_config_with_token, status):
+        sync = self._sync(test_config_with_token, lambda r: httpx.Response(status))
+        with pytest.raises(CloudSyncError):
+            await sync.get_page_pdf(12)
+
+    @pytest.mark.asyncio
     async def test_pdf_server_error_raises(self, test_config_with_token):
         sync = self._sync(test_config_with_token, lambda r: httpx.Response(503, json={}))
         with pytest.raises(CloudSyncError):

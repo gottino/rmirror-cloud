@@ -921,13 +921,14 @@ class CloudSync:
 
         Raises:
             AuthenticationRequiredError: the sign-in was rejected.
-            CloudSyncError: any other HTTP error status.
+            CloudSyncError: any other status than 200 (an error, but also a 204 or a redirect,
+                whose body is not a PDF).
         """
         response = await self._get_with_reauth(f"/sync/pages/{int(page_id)}/pdf")
         status = response.status_code
         if status in (403, 404):
             return None
-        if status >= 400:
+        if status != 200:
             raise CloudSyncError(f"Page PDF request failed (status={status})", status_code=status)
         return response.content
 
