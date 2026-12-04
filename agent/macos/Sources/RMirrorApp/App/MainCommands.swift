@@ -80,6 +80,11 @@ final class MainCommands: NSObject, NSMenuItemValidation, NSToolbarItemValidatio
 
     @objc func openRemarkable(_ sender: Any?) { store.openRemarkableApp() }
 
+    /// The menu bar's "Resume Syncing": try again after uploads were paused for sign-in or the allowance.
+    @objc func resumeSync(_ sender: Any?) {
+        Task { await store.resumeSync() }
+    }
+
     // MARK: View
 
     @objc func showFolders(_ sender: Any?) { browser?.setView(.folders) }
@@ -114,6 +119,8 @@ final class MainCommands: NSObject, NSMenuItemValidation, NSToolbarItemValidatio
             return Self.dashboardURL(store.state) != nil
         case #selector(openRemarkable(_:)):
             return offersOpenRemarkable
+        case #selector(resumeSync(_:)):
+            return MenuBarState.offersResume(pausedReason: store.state?.queue.pausedReason)
         case #selector(showFolders(_:)), #selector(showRecent(_:)), #selector(toggleSyncedOnly(_:)),
              #selector(chooseView(_:)):
             return browser != nil

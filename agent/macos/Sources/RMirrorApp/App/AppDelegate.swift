@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem = StatusItemController(
             store: store,
+            commands: commands,
             openMain: { [weak self] in self?.windows.show(.main) },
             openSettings: { [weak self] in self?.windows.showSettings() },
             checkForUpdates: { [weak self] in self?.checkForUpdates() }

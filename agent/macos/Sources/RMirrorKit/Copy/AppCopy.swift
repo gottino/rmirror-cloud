@@ -18,6 +18,10 @@ public enum AppCopy {
     /// The menu bar item.
     public enum StatusMenu {
         public static let open = "Open rMirror"
+        public static let syncNow = MainCopy.syncNow
+        public static let openOnWeb = MainCopy.openOnWeb
+        public static let resumeSyncing = "Resume Syncing"
+        public static let help = "Help"
         public static let settings = AppCopy.settingsMenu
         public static let checkForUpdates = AppCopy.checkForUpdates
         /// Shown after a background check found an update; opens the update window.
@@ -81,7 +85,8 @@ public enum AppCopy {
         [
             mainWindowTitle, settingsWindowTitle, minimize, zoom, checkForUpdates, settingsMenu, help,
             StatusMenu.open, StatusMenu.settings, StatusMenu.checkForUpdates, StatusMenu.updateAvailable,
-            StatusMenu.quit, StatusMenu.openRemarkable,
+            StatusMenu.quit, StatusMenu.openRemarkable, StatusMenu.syncNow, StatusMenu.openOnWeb,
+            StatusMenu.resumeSyncing, StatusMenu.help,
             MainMenu.about, MainMenu.settings, MainMenu.hide, MainMenu.hideOthers, MainMenu.showAll, MainMenu.quit,
             MainMenu.file, MainMenu.edit, MainMenu.find, MainMenu.view, MainMenu.showToolbar, MainMenu.hideToolbar,
             MainMenu.customizeToolbar, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
@@ -98,7 +103,8 @@ public enum AppCopy {
             appName, mainWindowTitle, settingsWindowTitle,
             StatusMenu.open, StatusMenu.settings, StatusMenu.checkForUpdates, StatusMenu.updateAvailable,
             StatusMenu.quit, StatusMenu.tooltip("Up to date"),
-            StatusMenu.remarkableNotRunning, StatusMenu.openRemarkable,
+            StatusMenu.remarkableNotRunning, StatusMenu.openRemarkable, StatusMenu.syncNow, StatusMenu.openOnWeb,
+            StatusMenu.resumeSyncing, StatusMenu.help,
             MainMenu.about, MainMenu.settings, MainMenu.hide, MainMenu.hideOthers, MainMenu.showAll, MainMenu.quit,
             MainMenu.file, MainMenu.edit, MainMenu.find, MainMenu.view, MainMenu.showToolbar, MainMenu.hideToolbar,
             MainMenu.customizeToolbar, MainMenu.undo, MainMenu.redo, MainMenu.cut, MainMenu.copy, MainMenu.paste,
