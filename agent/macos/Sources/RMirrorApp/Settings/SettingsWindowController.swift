@@ -4,18 +4,21 @@ import SwiftUI
 
 /// The Settings window: a toolbar-pane window (General, Account, Sync, and Developer when asked for), one
 /// `Form` per pane. One instance; opening it again brings it to the front. The window's title is the
-/// selected pane's, which `NSTabViewController` keeps in step.
+/// selected pane's (`PaneTabViewController` keeps it in step).
 @MainActor
 final class SettingsWindowController: NSWindowController {
     private let store: AppStore
-    private let tabs = NSTabViewController()
+    let tabs = PaneTabViewController()
     private var developerItem: NSTabViewItem?
     private var hasBeenPresented = false
     /// Watches each pane's preferred size, so the window follows a pane that grows or shrinks.
     private var sizeObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
 
-    init(store: AppStore) {
+    private let openMain: () -> Void
+
+    init(store: AppStore, openMain: @escaping () -> Void = {}) {
         self.store = store
+        self.openMain = openMain
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: SettingsLayout.paneWidth, height: 300),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -23,6 +26,7 @@ final class SettingsWindowController: NSWindowController {
         super.init(window: window)
 
         tabs.tabStyle = .toolbar
+        tabs.onSelect = { [weak window] label in window?.title = label }
         for pane in SettingsPane.everyday { tabs.addTabViewItem(makeItem(for: pane)) }
         window.contentViewController = tabs
         window.title = tabs.tabViewItems.first?.label ?? SettingsCopy.windowTitle
@@ -85,7 +89,7 @@ final class SettingsWindowController: NSWindowController {
             root = AnyView(GeneralPane())
         case .account:
             (title, symbol) = (SettingsCopy.accountHeading, "person.crop.circle")
-            root = AnyView(AccountPane())
+            root = AnyView(AccountPane(openMain: openMain))
         case .sync:
             (title, symbol) = (SettingsCopy.syncingHeading, "arrow.triangle.2.circlepath")
             root = AnyView(SyncPane())
@@ -114,4 +118,16 @@ final class SettingsWindowController: NSWindowController {
 
 private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// An `NSTabViewController` that reports the label of the pane that was just selected. It does not
+/// set the window's title by itself once the window has been given one.
+@MainActor
+final class PaneTabViewController: NSTabViewController {
+    var onSelect: ((String) -> Void)?
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        if let label = tabViewItem?.label { onSelect?(label) }
+    }
 }

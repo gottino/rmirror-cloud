@@ -51,3 +51,21 @@ final class SettingsPanesTests: XCTestCase {
         XCTAssertNil(SettingsCopy.allowanceLine(quota: nil))
     }
 }
+
+final class AccountStatusTests: XCTestCase {
+    func testSignedIn() {
+        XCTAssertEqual(AccountStatus(Fixtures.readyState.auth), .signedIn(email: Fixtures.email))
+    }
+
+    func testOfflineKeepsTheStoredSignInAndItsEmail() {
+        XCTAssertEqual(AccountStatus(Fixtures.offlineState.auth), .offline(email: Fixtures.email))
+        let noEmail = AuthInfo(signedIn: false, email: nil, state: .offline)
+        XCTAssertEqual(AccountStatus(noEmail), .offline(email: nil))
+    }
+
+    func testSignedOutAndRejectedSignInOfferSignIn() {
+        XCTAssertEqual(AccountStatus(Fixtures.signedOutState.auth), .signedOut)
+        XCTAssertEqual(AccountStatus(Fixtures.signInRequiredState.auth), .signedOut)
+        XCTAssertEqual(AccountStatus(nil), .signedOut)
+    }
+}

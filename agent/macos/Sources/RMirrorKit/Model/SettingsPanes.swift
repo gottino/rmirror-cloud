@@ -34,3 +34,24 @@ public enum SettingsKeys {
         defaults.object(forKey: notifyProblems) as? Bool ?? true
     }
 }
+
+/// What Settings › Account shows, from the core's auth state.
+public enum AccountStatus: Equatable, Sendable {
+    /// Signed in: the email, the allowance and the account actions.
+    case signedIn(email: String)
+    /// A stored sign-in exists but the server cannot be reached: the email when known, and Sign Out.
+    case offline(email: String?)
+    /// No usable sign-in (never signed in, signed out, or the stored one was rejected): offer Sign In.
+    case signedOut
+
+    public init(_ auth: AuthInfo?) {
+        guard let auth else { self = .signedOut; return }
+        if auth.state == .offline {
+            self = .offline(email: auth.email)
+        } else if auth.signedIn, let email = auth.email {
+            self = .signedIn(email: email)
+        } else {
+            self = .signedOut
+        }
+    }
+}

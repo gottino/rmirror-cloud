@@ -20,6 +20,8 @@ public enum SettingsCopy {
     public static let accountHeading = "Account"
     public static let notSignedIn = "Not signed in"
     public static let signedInAs = "Signed in as"
+    public static let serverUnreachable = "Can't reach the rMirror server right now."
+    public static let signIn = "Sign In…"
     public static let pagesThisMonth = "Pages"
     public static let openAccountOnWeb = "Open Account on the Web"
     public static let signOut = "Sign Out…"
@@ -59,7 +61,7 @@ public enum SettingsCopy {
     public static var controlStrings: [String] {
         [
             windowTitle, generalHeading, accountHeading, syncingHeading, Developer.heading, openLoginItems, signOut,
-            signOutConfirmAction, cancel, save, chooseFolder, chooseFolderPrompt, Developer.apply,
+            signOutConfirmAction, cancel, save, signIn, chooseFolder, chooseFolderPrompt, Developer.apply,
             openAccountOnWeb, pagesThisMonth,
         ]
     }
@@ -88,7 +90,7 @@ public enum SettingsCopy {
         [
             windowTitle, loading, generalHeading, openAtLogin, loginItemOff, openLoginItems,
             openRemarkableAtStart, openRemarkableAtStartExplanation,
-            accountHeading, notSignedIn, signedInAs, signOut, signOutConfirmTitle, signOutConfirmBody,
+            accountHeading, notSignedIn, signedInAs, serverUnreachable, signIn, signOut, signOutConfirmTitle, signOutConfirmBody,
             signOutConfirmAction, cancel, syncingHeading, limitPages, limitPagesExplanation,
             pageLimitField, pageLimitInvalid, save, folderLabel, folderExplanation, folderNotSet, chooseFolder,
             chooseFolderPrompt, chooseFolderMessage, versionLine("2.0"), notifyProblems, notifyProblemsExplanation,

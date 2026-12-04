@@ -35,7 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         .tint(Theme.accent))
                 }
             },
-            settings: { [store] in SettingsWindowController(store: store!) },
+            settings: { [store, weak self] in
+                SettingsWindowController(store: store!, openMain: { self?.windows.show(.main) })
+            },
             mainToolbar: MainToolbar(store: store, commands: commands),
             visibilityChanged: { [store] visible in
                 store!.setWindowVisible(visible)

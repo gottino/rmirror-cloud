@@ -7,10 +7,14 @@ struct AccountPane: View {
     @EnvironmentObject private var store: AppStore
     @State private var confirmingSignOut = false
 
+    /// Brings the main window forward (where the sign-in page and its waiting state live).
+    var openMain: () -> Void = {}
+
     var body: some View {
         Form {
             SettingsProblemRow()
-            if let email = store.state?.auth.email, store.state?.auth.signedIn == true {
+            switch AccountStatus(store.state?.auth) {
+            case .signedIn(let email):
                 Section {
                     LabeledContent(SettingsCopy.signedInAs) {
                         Text(email).textSelection(.enabled)
@@ -21,13 +25,25 @@ struct AccountPane: View {
                         }
                     }
                 }
+                accountActions
+            case .offline(let email):
                 Section {
-                    Button(SettingsCopy.openAccountOnWeb) { openAccountOnWeb() }
-                        .disabled(dashboardURL == nil)
-                    Button(SettingsCopy.signOut) { confirmingSignOut = true }
+                    if let email {
+                        LabeledContent(SettingsCopy.signedInAs) {
+                            Text(email).textSelection(.enabled)
+                        }
+                    }
+                    Text(SettingsCopy.serverUnreachable).foregroundStyle(.secondary)
                 }
-            } else {
-                Section { Text(SettingsCopy.notSignedIn).foregroundStyle(.secondary) }
+                accountActions
+            case .signedOut:
+                Section {
+                    Text(SettingsCopy.notSignedIn).foregroundStyle(.secondary)
+                    Button(SettingsCopy.signIn) {
+                        openMain()
+                        Task { await store.beginSignIn() }
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -39,6 +55,15 @@ struct AccountPane: View {
             Button(SettingsCopy.cancel, role: .cancel) {}
         } message: {
             Text(SettingsCopy.signOutConfirmBody)
+        }
+    }
+
+    @ViewBuilder
+    private var accountActions: some View {
+        Section {
+            Button(SettingsCopy.openAccountOnWeb) { openAccountOnWeb() }
+                .disabled(dashboardURL == nil)
+            Button(SettingsCopy.signOut) { confirmingSignOut = true }
         }
     }
 
