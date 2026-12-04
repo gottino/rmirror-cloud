@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: WindowCoordinator!
     private var commands: MainCommands!
     private var statusItem: StatusItemController!
+    private var notifier: Notifier?
     private var cancellables: Set<AnyCancellable> = []
     private var hasShownWindowForFirstRun = false
 
@@ -49,6 +50,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettings: { [weak self] in self?.windows.showSettings() },
             checkForUpdates: { [weak self] in self?.checkForUpdates() }
         )
+
+        // Notifications: the delegate is set now so a click that launched the app is handled.
+        notifier = Notifier(
+            store: store,
+            openSignIn: { [weak self] in
+                guard let self else { return }
+                self.windows.show(.main)
+                Task { await self.store.beginSignIn() }
+            },
+            openRemarkable: { [weak self] in self?.commands.openRemarkable(nil) },
+            openMain: { [weak self] in self?.windows.show(.main) }
+        )
+        notifier?.start()
 
         // The standard menu bar: Cmd-Q, Cmd-W, Cmd-comma, the editing commands and the list commands.
         MainMenu.install(

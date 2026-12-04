@@ -61,6 +61,35 @@ public enum AppCopy {
         public static let bringAllToFront = "Bring All to Front"
     }
 
+    /// The three notifications. Titles are short and in title case; bodies are sentence case.
+    public enum Notification {
+        public static let signInExpiredTitle = "Sign In Again to Keep Syncing"
+        public static let signInExpiredBody = "Your sign-in has expired. New pages wait on this Mac until you sign in."
+        public static let noRemarkableTitle = "No New Pages for 3 Days"
+        public static let noRemarkableBody = "The reMarkable app has not been running. Open it so new pages can reach this Mac."
+        public static let pagesUsedUpTitle = "This Month's Pages Are Used Up"
+        public static let pagesUsedUpBody = "New pages wait on this Mac until next month."
+
+        public static func title(_ kind: ProblemNotification) -> String {
+            switch kind {
+            case .signInExpired: return signInExpiredTitle
+            case .noRemarkableForDays: return noRemarkableTitle
+            case .pagesUsedUp: return pagesUsedUpTitle
+            }
+        }
+
+        public static func body(_ kind: ProblemNotification) -> String {
+            switch kind {
+            case .signInExpired: return signInExpiredBody
+            case .noRemarkableForDays: return noRemarkableBody
+            case .pagesUsedUp: return pagesUsedUpBody
+            }
+        }
+
+        public static var titles: [String] { ProblemNotification.allCases.map(title) }
+        public static var bodies: [String] { ProblemNotification.allCases.map(body) }
+    }
+
     /// The update alerts used when automatic updates are not set up in this build.
     public enum Update {
         public static func availableTitle(_ version: String) -> String { "rMirror \(version) is available" }
@@ -91,7 +120,7 @@ public enum AppCopy {
             MainMenu.selectAll, MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close,
             MainMenu.bringAllToFront, MainMenu.help, MainMenu.helpMenu,
             Update.download, Update.later, Update.ok,
-        ]
+        ] + Notification.titles
     }
 
     /// Every string above, with representative arguments, for wording checks. Edit › Select All is left
@@ -109,6 +138,6 @@ public enum AppCopy {
             MainMenu.window, MainMenu.minimize, MainMenu.zoom, MainMenu.close, MainMenu.bringAllToFront, MainMenu.help, MainMenu.helpMenu,
             Update.availableTitle("2.1.0"), Update.availableBody(current: "2.0.0"), Update.download, Update.later,
             Update.upToDate, Update.ok, Update.checkFailedTitle, Update.checkFailedOffline, Update.checkFailedNotRunning,
-        ]
+        ] + Notification.titles + Notification.bodies
     }
 }

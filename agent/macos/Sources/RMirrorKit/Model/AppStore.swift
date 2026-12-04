@@ -68,6 +68,11 @@ public final class AppStore: ObservableObject {
     @Published public private(set) var remarkableAppInstalled = true
     /// "Open the reMarkable app when rMirror starts". Off by default.
     @Published public private(set) var opensRemarkableAppAtStart = false
+    /// The last time the reMarkable app was seen running (now, while it runs). Remembered between launches
+    /// for the "no new pages for 3 days" notification. nil: never seen.
+    public private(set) var lastSeenRemarkableRunning: Date?
+    private var lastPersistedRemarkableSeen: Date?
+    static let lastSeenRemarkableKey = "remarkableApp.lastSeenRunning"
     /// The user answered the "already online but not ticked" notice in this window. It stays hidden
     /// until the core reports no such notebooks (the dismissal reached it), or until the next poll after
     /// the dismissal failed (then it may come back).
@@ -133,12 +138,28 @@ public final class AppStore: ObservableObject {
         self.dependencies = dependencies
         if let preferences = dependencies.preferences {
             opensRemarkableAppAtStart = RemarkableAppPreferences.load(from: preferences).opensAtStart
+            lastSeenRemarkableRunning = preferences.object(forKey: Self.lastSeenRemarkableKey) as? Date
+            lastPersistedRemarkableSeen = lastSeenRemarkableRunning
         }
         if let source = dependencies.remarkableApp {
             remarkableAppRunning = source.isRunning
             remarkableAppInstalled = source.isInstalled
             source.startObserving { [weak self] running in self?.remarkableAppRunningChanged(running) }
+            if source.isRunning { noteRemarkableAppSeen() }
         }
+    }
+
+    /// Whether any notebook is ticked in the saved selection.
+    public var hasTickedNotebooks: Bool { !NotebookList.savedSelection(notebooks).isEmpty }
+
+    /// Remembers that the reMarkable app runs now. Written to the preferences at most every 5 minutes.
+    private func noteRemarkableAppSeen() {
+        let now = dependencies.now()
+        lastSeenRemarkableRunning = now
+        guard let preferences = dependencies.preferences else { return }
+        if let persisted = lastPersistedRemarkableSeen, now.timeIntervalSince(persisted) < 300 { return }
+        preferences.set(now, forKey: Self.lastSeenRemarkableKey)
+        lastPersistedRemarkableSeen = now
     }
 
     /// A store with fixed content and no core, for screenshots and tests.
@@ -246,6 +267,7 @@ public final class AppStore: ObservableObject {
                 syncFinishedSubject.send()
             }
             if newState.auth.signedIn { isWaitingForSignIn = false }
+            if remarkableAppRunning { noteRemarkableAppSeen() }
             if selectionNoticeHidden, newState.catchUp.unselectedOnServer == 0 || reshowSelectionNotice {
                 selectionNoticeHidden = false
             }
@@ -497,6 +519,8 @@ public final class AppStore: ObservableObject {
 
     private func remarkableAppRunningChanged(_ running: Bool) {
         if running != remarkableAppRunning { remarkableAppRunning = running }
+        // Running now, or it was a moment ago (it just quit).
+        noteRemarkableAppSeen()
         // It may have been installed or removed since rMirror started.
         if let installed = dependencies.remarkableApp?.isInstalled, installed != remarkableAppInstalled {
             remarkableAppInstalled = installed
