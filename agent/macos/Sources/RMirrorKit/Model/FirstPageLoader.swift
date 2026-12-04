@@ -20,7 +20,7 @@ public struct FirstPageLoader: Sendable {
 
     /// `sleep` and `now` are injectable so tests run instantly.
     public init(api: LocalAPI, timeout: Duration = .seconds(30), poll: Duration = .seconds(3),
-                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await taskSleep(for: $0) },
                 now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock().now }) {
         self.api = api
         self.timeout = timeout
