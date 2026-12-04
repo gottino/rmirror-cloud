@@ -107,7 +107,12 @@ There is no Save bar: a tick or untick shows at once and is sent to the core wit
 - A failed request leaves the selection as the user set it (`.failed`) and is tried again every 30 s
   (`failedRetryInterval`), or at once with the next change. While failed, the subtitle and the status item say
   "Changes not saved"; the footer shows the reason (`committer.unsavedProblem`) until a request succeeds, whatever
-  else the user does meanwhile (Sync Now does not clear it).
+  else the user does meanwhile (Sync Now does not clear it). The retry only sends while the app is on the main
+  stage (`canRetry`), so it never writes a problem onto the sign-in page. A change reverted to what the core has
+  clears the failed state and the retry.
+- A sync running at quit leaves the pages it has not reached recorded as present, so `flushForQuit` also stores
+  `sync.owedAtQuit`; at the next `.ready`, after the unsynced-adds replay, one Sync Now runs (none if the replay
+  started a sync or one is already running).
 - Quit: `applicationShouldTerminate` returns `.terminateLater` while the committer is not idle and calls
   `MainCommands.flushForQuit()`. Unticks are saved with `PUT /api/v2/selection`. Ticks that add notebooks are never
   saved that way: the core's rescan has already recorded the pages of unticked notebooks as baseline, so a saved

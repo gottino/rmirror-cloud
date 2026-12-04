@@ -112,10 +112,15 @@ Ticks apply at once; there is no Save bar.
   rMirror again. Quitting takes at most about 3 seconds. After the restart the unticked notebook stays unticked;
   the ticked one shows unticked for a moment, then ticked, and a sync starts by itself that uploads its pages (check
   the website). It does not stay at "Not synced yet".
-- [ ] A change that cannot be sent: turn Wi-Fi off, tick a notebook. The subtitle and the menu bar status say
-  "Changes not saved" and the footer says why. Press Sync Now (it may fail too; turn Wi-Fi on first to make it
-  succeed): the footer line stays. With Wi-Fi back on, within about 30 seconds the change goes through by itself,
-  the footer line goes and the subtitle shows the sync.
+- [ ] A change that cannot be sent: make the core refuse it, either with an expired sign-in (in Settings >
+  Account, or revoke the session in the dashboard, and tick before the next poll notices) or by quitting
+  `rmirror-core` from Activity Monitor just before ticking a notebook. (Wi-Fi off does not work: starting a sync is
+  local and answers even offline; the sync fails afterwards.) The subtitle and the menu bar status say
+  "Changes not saved" and the footer says why. Press Sync Now (it may fail too): the footer line stays. Once the
+  cause is gone (signed in again, core restarted), within about 30 seconds the change goes through by itself, the
+  footer line goes and the subtitle shows the sync. While the sign-in page is showing, the retry stays quiet (no
+  "Please sign in first." reappearing). Untick the notebook again while it still says "Changes not saved": the
+  message goes and nothing is sent.
 - [ ] A change survives a trip away from the main window: tick a notebook while a sync runs (the subtitle says "Will
   sync your changes…"), then Settings > Account > Sign Out… and sign in again (or quit `rmirror-core` from Activity
   Monitor so the core restarts). Back in the main window every notebook that was ticked still is, including the new
