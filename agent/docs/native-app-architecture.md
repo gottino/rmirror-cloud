@@ -84,7 +84,13 @@ There is no Save bar: a tick or untick shows at once and is sent to the core wit
 
 - `MainBrowserModel.apply` shows the new selection, registers an undo and calls `committer.change(to:saved:)`.
   Undo and Redo (Edit menu, Cmd-Z in the list) call `apply` again, so they are sent like any tick. The undo names are
-  "Sync Notebook" and "Stop Syncing".
+  "Sync Notebook" and "Stop Syncing". Undo or Redo of a folder tick that would now upload more pages than are left
+  asks with the same sheet first. Undo restores the whole earlier selection (a snapshot), so it also reverts a
+  selection change that reached the core from elsewhere in between; rare, and accepted.
+- The committer belongs to `MainCommands` and lives as long as the app; `MainBrowserModel` is rebuilt each time the
+  stage comes back to `.ready` (sign-in expired, sign-out and sign-in, a core restart). While the committer is not
+  `.idle` a new model shows `committer.latest`, not the core's selection, so a queued or failed change survives the
+  round trip and the next tick sends the whole selection.
 - What is sent: a change that adds a notebook not in the saved selection goes through `POST /api/v2/sync/start` with
   `notebook_uuids` (save and sync in one call); a change that only removes notebooks goes through
   `PUT /api/v2/selection` (nothing uploads, pages already online stay). A folder tick that would upload more pages
@@ -98,10 +104,18 @@ There is no Save bar: a tick or untick shows at once and is sent to the core wit
   still in flight, a `syncFinishedWhileCommitting` flag makes the follow-up start as soon as that request answers.
   A sync the app never saw running (too short to poll) would never fire `syncFinished`, so while `.queued` the
   committer retries the commit every 10 s.
-- A failed request leaves the selection as the user set it (`.failed`); the next change tries again.
+- A failed request leaves the selection as the user set it (`.failed`) and is tried again every 30 s
+  (`failedRetryInterval`), or at once with the next change. While failed, the subtitle and the status item say
+  "Changes not saved"; the footer shows the reason (`committer.unsavedProblem`) until a request succeeds, whatever
+  else the user does meanwhile (Sync Now does not clear it).
 - Quit: `applicationShouldTerminate` returns `.terminateLater` while the committer is not idle and calls
-  `flushForQuit()`, which sends whatever is unsent as a plain `PUT /api/v2/selection` (a sync cannot outlive the app;
-  the notebooks sync at the next launch). The flush is bounded to 3 s, then the app quits anyway.
+  `MainCommands.flushForQuit()`. Unticks are saved with `PUT /api/v2/selection`. Ticks that add notebooks are never
+  saved that way: the core's rescan has already recorded the pages of unticked notebooks as baseline, so a saved
+  tick alone would never upload them, and a sync cannot outlive the app (an interrupted `sync/start` leaves the pages
+  it did not reach baselined too). The adds are kept in UserDefaults (`selection.unsyncedAdds`); on the next launch,
+  once the stage is `.ready` with the notebooks loaded, `AppStore.replayUnsyncedAdds` hands them to the committer,
+  which sends them with the saved selection through `sync/start`. Until then those notebooks show unticked. The
+  flush is bounded to 3 s, then the app quits anyway; once quitting, no retry or follow-up starts a request.
 
 ## Notices and status (`NoticeQueue`, `StatusLine`, `MenuBarState`)
 
@@ -110,10 +124,12 @@ One source for what the app says about itself, shared by the main window, its su
 - `NoticeQueue` lists which notices apply, in priority order: sign-in problem, allowance used, uploads paused (only
   when trying again can help), reMarkable app not running, notebooks already online. The window shows only
   `current`, the first one, one at a time (a "1 of N" control steps through the rest). Dismissals are kept by
-  `dismissalKey`, in memory, and cleared on switching account or server (the core also remembers a dismissed
+  `dismissalKey`, in memory for the app's life (`MainCommands.noticeDismissals`, so they survive the list being
+  rebuilt and a core restart), and cleared on switching account or server (the core also remembers a dismissed
   "already online" notice across restarts).
-- `StatusLine.subtitle` is the title-bar subtitle and the status item's first line; first match wins: queued change,
-  running sync with its progress, uploads paused, reMarkable app not running, "Synced <time>", "Not synced yet".
+- `StatusLine.subtitle` is the title-bar subtitle and the status item's first line; first match wins: a change the
+  core does not have (queued: "Will sync your changes…", or failed: "Changes not saved"; the user's own change
+  outranks a running sync, which does not carry it), running sync with its progress, uploads paused, reMarkable app not running, "Synced <time>", "Not synced yet".
   Outside the `ready` stage the status item shows the stage's own line.
 - Attention rule (`MenuBarState.needsAttention`): the dot on the menu bar icon shows when the notice queue holds a
   sign-in problem, allowance used or paused uploads, or when the stage is `coreProblem`, `signIn` or `permission`
@@ -140,7 +156,7 @@ notebooks are ticked, pages used up with pages waiting.
 
 ## Page endpoints and the first page
 
-The first-run result screen shows the newest page of the first synced notebook as a PDF beside its text. The path,
+The first-run result screen shows the newest page with text of the first synced notebook as a PDF beside its text. The path,
 end to end:
 
 1. Backend (`backend/app/api/sync.py`): `GET /sync/notebooks/{notebook_uuid}/pages?offset&limit&order` (limit 1..100,
@@ -151,10 +167,13 @@ end to end:
    `GET /api/v2/pages/<id>/pdf`, with the cloud's `items` renamed to `pages`, a 404 mapped to `not_found` and httpx
    timeouts to `cloud_timeout`. Nothing is cached and page text and bytes are never logged. Contract: `local-api.md`.
 3. Swift client (`LocalAPIClient`): `notebookPages(uuid:offset:limit:order:)` and `pagePDF(id:)`.
-4. `FirstPageLoader` picks the first selected notebook with synced pages, then polls its newest page every 3 s until
-   the text is `completed` and fetches the PDF. It runs inside one wall-clock budget of 30 s that includes the API
-   calls themselves (each call is raced against what is left). It never throws: `pending_quota`, `failed`,
-   `skipped`, any error, the budget running out or cancellation all give `.fallback`, the plain result screen. The
+4. `FirstPageLoader` picks the first selected notebook with synced pages, then looks at its newest 10 pages (`desc`)
+   every 3 s and shows the newest one that is `completed` with non-blank text, then fetches its PDF. A trailing blank
+   page (a `not_synced` stub, the page has no `.rm` file) or a page with no text is skipped. It keeps looking while
+   none qualifies, inside one wall-clock budget of 30 s that includes the API calls themselves (each call is raced
+   against what is left); a listing that fails is tried again at the next look. It never throws: a window whose only
+   real pages are `pending_quota`, `failed` or `skipped`, the budget running out or cancellation give `.fallback`,
+   the plain result screen. The
    screen waits for the sync to finish before it shows a result title or counts.
 5. `PageBesideText` draws the PDF (PDFKit) and the text (`PageMarkdown`: headings, bullets, inline emphasis, one line
    at a time) side by side on paper. It knows nothing about first run and takes labels as parameters, so the future

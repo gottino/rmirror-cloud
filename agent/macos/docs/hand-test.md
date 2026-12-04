@@ -1,8 +1,8 @@
 # Hand-test for rMirror for Mac 2.0
 
 What could not be checked without a person at the Mac. Use staging (`https://staging.rmirror.io`) and a test
-account. Budget about 90 minutes including the audit items in section 11. Note the macOS version and whether the Mac
-is Apple Silicon or Intel.
+account. Budget about 90 minutes including the audit items in section 11, plus about an hour for the macOS 13 pass
+(section 12). Note the macOS version and whether the Mac is Apple Silicon or Intel.
 
 ## Release gate (2.0)
 
@@ -45,7 +45,7 @@ live core uploads real pages and spends the account's allowance: use the test ac
 
 - [ ] Open Settings (rMirror › Settings…) with ⌥ held, go to the Developer pane, choose Staging, Apply. The window
   says "Sign in again to use this server."
-- [ ] Click "Sign in". The browser opens the rMirror sign-in page; after signing in, a page says you are signed in
+- [ ] Click "Sign In…". The browser opens the rMirror sign-in page; after signing in, a page says you are signed in
   and can close the tab, the address bar shows `/auth/done` with no token in it, and the rMirror window moves on by
   itself.
 - [ ] Same in Safari and in Chrome if both are installed.
@@ -78,6 +78,8 @@ notebook's text has been read.
 - [ ] Core or backend without the page routes, or offline: the plain result screen appears after at most about 30
   seconds, never a hang. Done and Esc leave the screen.
 - [ ] The wide window stays on screen on a small display or near the right edge of the screen.
+- [ ] A first notebook whose last page is blank (add an empty page at the end on the tablet before the first sync):
+  the screen shows the newest page that has text, not a spinner for 30 seconds and the plain screen.
 
 ## 6. Main window
 
@@ -104,9 +106,20 @@ Ticks apply at once; there is no Save bar.
   back, which is sent like any tick. Cmd-Z does the same while the list has the keyboard. Edit > Redo reads "Redo Sync
   Notebook".
 - [ ] Tick a folder whose new pages are more than the pages left. A sheet says ""Work" has 31 pages, and you have 12
-  pages left this month" with "Cancel" and "Sync Folder"; Cancel changes nothing, Sync Folder ticks it.
-- [ ] Quit (Cmd-Q) with a change still queued behind a running sync, then start rMirror again. Quitting takes at most
-  about 3 seconds, and the ticks are as you left them after the restart (then synced).
+  pages left this month" with "Cancel" and "Sync Folder"; Cancel changes nothing, Sync Folder ticks it. Untick it,
+  then Edit > Undo: the same sheet asks first (and Redo of a confirmed folder tick asks again).
+- [ ] Quit (Cmd-Q) with a change still queued behind a running sync (tick one notebook, untick another), then start
+  rMirror again. Quitting takes at most about 3 seconds. After the restart the unticked notebook stays unticked;
+  the ticked one shows unticked for a moment, then ticked, and a sync starts by itself that uploads its pages (check
+  the website). It does not stay at "Not synced yet".
+- [ ] A change that cannot be sent: turn Wi-Fi off, tick a notebook. The subtitle and the menu bar status say
+  "Changes not saved" and the footer says why. Press Sync Now (it may fail too; turn Wi-Fi on first to make it
+  succeed): the footer line stays. With Wi-Fi back on, within about 30 seconds the change goes through by itself,
+  the footer line goes and the subtitle shows the sync.
+- [ ] A change survives a trip away from the main window: tick a notebook while a sync runs (the subtitle says "Will
+  sync your changes…"), then Settings > Account > Sign Out… and sign in again (or quit `rmirror-core` from Activity
+  Monitor so the core restarts). Back in the main window every notebook that was ticked still is, including the new
+  one; ticking one more then syncs all of them (none of the others stops syncing on the website or in Settings).
 
 ### Toolbar and notices
 
@@ -116,7 +129,8 @@ Ticks apply at once; there is no Save bar.
 - [ ] With the reMarkable app quit, an "Open reMarkable" item appears after "Open on the Web" and goes away once the
   app runs.
 - [ ] At most one notice strip under the toolbar; with two (for example the reMarkable app quit and notebooks already
-  online), it reads "1 of 2" with arrows to the other. Dismissing one hides it until you switch account or server.
+  online), it reads "1 of 2" with arrows to the other. Dismissing one hides it until you switch account or server,
+  also across signing out and in with the same account and a core restart.
 
 ### Notebook list: folders, Recent, keyboard
 
@@ -197,9 +211,13 @@ Built `.app` only. Three kinds, each posted once per occurrence.
   expiring again, one more.
 - [ ] Pages used up: use an account with no pages left and pages waiting. One notification; clicking it opens the main
   window.
-- [ ] No reMarkable app for 3 days with notebooks ticked: with the reMarkable app not running, set the clock forward
-  by more than 3 days (System Settings > General > Date & Time, automatic off; set it back afterwards). One
-  notification; clicking it opens the reMarkable app. Nothing when no notebook is ticked.
+- [ ] No reMarkable app for 3 days with notebooks ticked. Do not change the Mac's clock. Instead:
+  1. Quit rMirror and the reMarkable app; in Settings > General, "Open the reMarkable app when rMirror starts" must
+     be off.
+  2. In Terminal: `defaults write io.rmirror.agent remarkableApp.lastSeenRunning -date "2026-11-28T00:00:00Z"` (any
+     time more than 3 days ago); check it with `defaults read io.rmirror.agent remarkableApp.lastSeenRunning`.
+  3. Start rMirror without opening its window (no banner shows while it is frontmost). One notification within a
+     poll or two; clicking it opens the reMarkable app. Repeat with no notebook ticked: no notification.
 - [ ] Settings > General > "Notify me about problems" off: no notification for a new problem. Switching it on again
   posts a notification for a problem that still holds.
 - [ ] Notifications denied for rMirror in System Settings: nothing is posted and the app shows no error.
@@ -217,6 +235,9 @@ Built `.app` only. Three kinds, each posted once per occurrence.
   opens (the allowance loading on Account, "Limit pages per notebook" turned on in Sync) grows the window too.
 - [ ] Account: the email and "N of M pages left this month · resets D Month" match the main window's footer. Open
   Account on the Web opens the browser. Sign Out… asks first; Cancel keeps you signed in. Sign out and in again.
+- [ ] Window size across sign-out and sign-in: make the main window clearly larger than its minimum, sign out. The
+  window shrinks to the compact 520 pt sign-in page; after signing in it goes back to the main list at the size you
+  left it, not stuck at the compact size or at the old page's height.
 - [ ] Sync > Limit pages per notebook: set, remove. Choose Folder… changes the reMarkable folder.
 - [ ] General > "Notify me about problems" is on by default and keeps its setting after a restart.
 - [ ] "Open the reMarkable app when rMirror starts" (off by default): turn it on, quit both apps, start rMirror while
@@ -251,7 +272,17 @@ On the built `.app`.
   `RMIRROR_CONFIG_PATH` and source folder) opens, scrolls and filters without lag; Expand All, Collapse All and
   ticking a big folder stay responsive.
 
-## 12. Dashboard (#105, on staging once deployed)
+## 12. macOS 13 pass
+
+The app's floor is macOS 13 (Ventura). The compiler only proves the symbols exist; `Form(.grouped)`, page sizing
+(`fittingSize`), `NSHostingController.sizingOptions` and the outline can behave differently there. On a macOS 13 Mac
+or VM (UTM or Parallels with a Ventura image works), with the same built `.app`:
+
+- [ ] Sections 5 to 9 once, in light mode, plus the main window in dark mode. Note anything that differs from the
+  newer macOS run, especially window sizes, the Settings panes' heights and the outline's checkboxes and indentation.
+- [ ] If no macOS 13 machine is available before release, the release notes say that macOS 13 is untested.
+
+## 13. Dashboard (#105, on staging once deployed)
 
 - [ ] New account: the setup wizard waits on the Sync step until a notebook really arrives, then offers to open it.
 - [ ] Refresh the page in the middle of the first sync. Still in the wizard.
@@ -261,4 +292,3 @@ On the built `.app`.
 
 - Automatic updates: needs a Sparkle key and a published feed.
 - Intel: needs the Intel build from the `build-mac-app-intel.yml` workflow, on an Intel Mac.
-- macOS 13 to 26.
