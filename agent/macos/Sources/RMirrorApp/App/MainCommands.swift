@@ -52,6 +52,19 @@ final class MainCommands: NSObject, NSMenuItemValidation, NSToolbarItemValidatio
         store.syncFinished
             .sink { [weak self] in self?.committer.syncFinished() }
             .store(in: &cancellables)
+        // Ticks left unsynced at the last quit go out once the core is ready with its notebooks.
+        store.$notebooks
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.store.replayUnsyncedAdds(through: self.committer)
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Quitting: removals are saved now; ticks that add notebooks are kept and synced at the next launch.
+    func flushForQuit() async {
+        store.rememberUnsyncedAdds(await committer.flushForQuit())
     }
 
     /// The footer line for a change, worked out from the notebooks as the core has them before it is sent.

@@ -200,15 +200,19 @@ final class SelectionCommitterTests: XCTestCase {
         XCTAssertEqual(commits.count, 2)
     }
 
-    func testFlushForQuitFromFailedSavesTheDraft() async {
+    // MARK: Quitting (a tick that adds notebooks is never saved by PUT: the core has baselined their pages,
+    // so only `sync/start` uploads them. The adds are handed back to be synced at the next launch.)
+
+    func testFlushForQuitFromFailedKeepsTheAddsForTheNextLaunch() async {
         let committer = makeCommitter()
         outcomes = [.failed(.coreUnreachable)]
         await tick(committer, ["a", "b"])
-        await committer.flushForQuit()
-        XCTAssertEqual(commits, [.sync(["a", "b"]), .save(["a", "b"])])
+        let adds = await committer.flushForQuit()
+        XCTAssertEqual(adds, ["a", "b"])
+        XCTAssertEqual(commits, [.sync(["a", "b"])], "nothing saved: there is nothing to remove")
     }
 
-    func testFlushForQuitWhileCommittingWaitsThenSavesLaterChange() async {
+    func testFlushForQuitWhileCommittingWaitsThenKeepsOnlyTheLaterAdd() async {
         let release = AsyncGate(), recorder = Recorder()
         let committer = slowCommitter(first: .done, release: release, recorder: recorder)
         committer.change(to: ["a"], saved: [])
@@ -218,35 +222,57 @@ final class SelectionCommitterTests: XCTestCase {
         committer.change(to: ["a", "b"], saved: [])
         let flush = Task { await committer.flushForQuit() }
         release.open()
-        await flush.value
-        XCTAssertEqual(recorder.kinds, [.sync(["a"]), .save(["a", "b"])])
+        let adds = await flush.value
+        XCTAssertEqual(adds, ["b"], "\"a\" was synced by the request in flight")
+        XCTAssertEqual(recorder.kinds, [.sync(["a"])])
     }
 
-    func testFlushForQuitSavesQueuedChange() async {
+    func testFlushForQuitKeepsAQueuedAdd() async {
         let committer = makeCommitter()
         outcomes = [.busy]
         await tick(committer, ["a"])
         committer.change(to: ["a", "b"], saved: [])
-        await committer.flushForQuit()
-        XCTAssertEqual(commits, [.sync(["a"]), .save(["a", "b"])])
+        let adds = await committer.flushForQuit()
+        XCTAssertEqual(adds, ["a", "b"])
+        XCTAssertEqual(commits, [.sync(["a"])])
     }
 
-    func testFlushForQuitSavesChangeStillWaitingForTheDebounce() async {
+    func testFlushForQuitSavesRemovalsAndKeepsAddsApart() async {
+        let committer = makeCommitter()
+        outcomes = [.busy]
+        await tick(committer, ["a", "c"], saved: ["a", "b"])
+        let adds = await committer.flushForQuit()
+        XCTAssertEqual(adds, ["c"])
+        XCTAssertEqual(commits, [.sync(["a", "c"]), .save(["a"])], "only the removal of \"b\" is saved")
+    }
+
+    func testFlushForQuitSavesAnUntickOnly() async {
+        let committer = makeCommitter()
+        committer.change(to: ["a"], saved: ["a", "b"])
+        let adds = await committer.flushForQuit()
+        XCTAssertEqual(adds, [])
+        XCTAssertEqual(commits, [.save(["a"])])
+    }
+
+    func testFlushForQuitKeepsAnAddStillWaitingForTheDebounce() async {
         let committer = makeCommitter()
         committer.change(to: ["a"], saved: [])
-        await committer.flushForQuit()
-        XCTAssertEqual(commits, [.save(["a"])])
+        let adds = await committer.flushForQuit()
+        XCTAssertEqual(adds, ["a"])
+        XCTAssertTrue(commits.isEmpty)
         gate.releaseAll()
         try? await Task.sleep(nanoseconds: 30_000_000)
-        XCTAssertEqual(commits.count, 1, "the stale debounce must not commit again")
+        XCTAssertTrue(commits.isEmpty, "the stale debounce must not commit")
     }
 
     func testFlushForQuitWhenIdleCommitsNothing() async {
         let committer = makeCommitter()
-        await committer.flushForQuit()
+        let none = await committer.flushForQuit()
+        XCTAssertEqual(none, [])
         XCTAssertTrue(commits.isEmpty)
         await tick(committer, ["a"])
-        await committer.flushForQuit()
+        let after = await committer.flushForQuit()
+        XCTAssertEqual(after, [])
         XCTAssertEqual(commits.count, 1)
     }
 }

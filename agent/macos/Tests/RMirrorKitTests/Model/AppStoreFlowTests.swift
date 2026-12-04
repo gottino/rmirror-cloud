@@ -356,6 +356,62 @@ final class AppStoreFlowTests: XCTestCase {
         XCTAssertTrue(api.calls.contains(.setSelection(syncAll: false, selectedNotebooks: ["nb-meeting-notes"])))
     }
 
+    // MARK: Ticks that add notebooks, cut short by quitting (synced at the next launch)
+
+    private func makeStore(_ api: LocalAPI, preferences: UserDefaults) -> AppStore {
+        AppStore(dependencies: .init(makeAPI: { _ in api }, openURL: { _ in }, restartCore: {},
+                                     now: { [unowned self] in self.clock }, preferences: preferences))
+    }
+
+    private func freshDefaults() -> UserDefaults {
+        let name = "rmirror-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    func testAddsLeftAtQuitAreSyncedThroughSyncStartAtTheNextReady() async {
+        let defaults = freshDefaults()
+        // Quitting: the committer handed back two notebooks the core never synced.
+        let quitting = makeStore(MockLocalAPI(notebooks: Fixtures.libraryNotebooks), preferences: defaults)
+        quitting.rememberUnsyncedAdds(["nb-ideas", "nb-gone"])
+
+        // The next launch.
+        let api = MockLocalAPI(notebooks: Fixtures.libraryNotebooks)
+        let store = makeStore(api, preferences: defaults)
+        let idle = SelectionCommitter(debounce: .zero, sleep: { _ in }) { [weak store] kind in
+            await store?.commit(kind) ?? .failed(.coreUnreachable)
+        }
+        store.replayUnsyncedAdds(through: idle)
+        XCTAssertEqual(idle.phase, .idle, "not before the core is ready with its notebooks")
+        XCTAssertEqual(store.unsyncedAdds, ["nb-ideas", "nb-gone"])
+
+        store.coreStatusChanged(.running(connection))
+        await waitUntil { store.stage == .ready && store.notebooksLoaded }
+        store.replayUnsyncedAdds(through: idle)
+        XCTAssertTrue(store.unsyncedAdds.isEmpty, "handed over once")
+        await waitUntil { idle.phase == .idle && api.calls.contains { if case .startSync = $0 { return true } else { return false } } }
+
+        let saved = NotebookList.savedSelection(Fixtures.libraryNotebooks.notebooks)
+        let started = api.calls.compactMap { call -> [String]? in
+            if case .startSync(let uuids?, _) = call { return uuids } else { return nil }
+        }
+        XCTAssertEqual(started.count, 1)
+        XCTAssertEqual(Set(started.first ?? []), saved.union(["nb-ideas"]),
+                       "the saved selection plus the add, through sync/start; a notebook no longer there is dropped")
+        XCTAssertFalse(api.calls.contains { if case .setSelection = $0 { return true } else { return false } })
+    }
+
+    func testRememberedAddsAccumulateUntilReplayed() {
+        let defaults = freshDefaults()
+        let store = makeStore(MockLocalAPI(), preferences: defaults)
+        store.rememberUnsyncedAdds([])
+        XCTAssertTrue(store.unsyncedAdds.isEmpty)
+        store.rememberUnsyncedAdds(["a"])
+        store.rememberUnsyncedAdds(["b", "a"])
+        XCTAssertEqual(store.unsyncedAdds, ["a", "b"], "a quit before the replay keeps the earlier adds")
+    }
+
     func testSyncFinishedFiresWhenRunningBecomesDone() async {
         let api = MockLocalAPI(state: Fixtures.firstSyncRunningState)
         let store = makeStore(api)

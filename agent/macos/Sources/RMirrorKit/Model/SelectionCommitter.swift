@@ -48,6 +48,8 @@ public final class SelectionCommitter: ObservableObject {
     /// Bumped by every change and every flush; a debounce that wakes up with an older number is stale.
     private var generation = 0
     private var inFlight: Task<Void, Never>?
+    /// What the request in flight sends; once it is done, that is the core's selection.
+    private var sending: CommitKind?
     /// A change arrived while a request was in flight.
     private var changedWhileCommitting = false
     /// The running sync finished while the request that found it running was still in flight.
@@ -67,7 +69,8 @@ public final class SelectionCommitter: ObservableObject {
         self.commit = commit
     }
 
-    /// The user changed the ticks. `saved` is the selection the core has now.
+    /// The user changed the ticks. `saved` is the selection the core has now (kept up to date by every
+    /// request that succeeds).
     public func change(to selection: [String], saved: Set<String>) {
         latest = selection
         self.saved = saved
@@ -92,16 +95,26 @@ public final class SelectionCommitter: ObservableObject {
         }
     }
 
-    /// Quitting: sends whatever is still unsent as a plain save (a sync cannot outlive the app).
-    public func flushForQuit() async {
+    /// Quitting with a change unsent: saves its removals with a plain save and returns its adds, which
+    /// are never saved that way. The core has already recorded the pages of unticked notebooks as present
+    /// (baseline), so a saved tick alone would never upload them, and a sync cannot outlive the app. The
+    /// caller keeps the adds and syncs them at the next launch (`AppStore.replayUnsyncedAdds`).
+    /// - Returns: the notebooks the user ticked that the core has not synced, in selection order.
+    @discardableResult
+    public func flushForQuit() async -> [String] {
         generation += 1
         while phase == .committing, let running = inFlight { await running.value }
         switch phase {
         case .waiting, .queued, .failed:
-            start(kind: .save(latest))
-            await inFlight?.value
+            let adds = latest.filter { !saved.contains($0) }
+            let kept = latest.filter { saved.contains($0) }
+            if Set(kept) != saved {
+                start(kind: .save(kept))
+                await inFlight?.value
+            }
+            return adds
         case .idle, .committing:
-            break
+            return []
         }
     }
 
@@ -140,6 +153,7 @@ public final class SelectionCommitter: ObservableObject {
         changedWhileCommitting = false
         syncFinishedWhileCommitting = false
         queueToken += 1
+        sending = kind
         let commit = self.commit
         inFlight = Task { [weak self] in
             let outcome = await commit(kind)
@@ -155,7 +169,12 @@ public final class SelectionCommitter: ObservableObject {
             return
         }
         switch outcome {
-        case .done: phase = .idle
+        case .done:
+            switch sending {
+            case .sync(let uuids)?, .save(let uuids)?: saved = Set(uuids)
+            case nil: break
+            }
+            phase = .idle
         case .busy:
             phase = .queued
             armQueuedRetry()

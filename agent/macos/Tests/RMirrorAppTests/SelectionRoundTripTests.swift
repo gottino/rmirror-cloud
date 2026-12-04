@@ -25,9 +25,10 @@ final class SelectionRoundTripTests: XCTestCase {
 
     /// A store on a library with six notebooks saved, a committer that sends at once and never retries
     /// by itself during the test, and the first list model.
-    private func makeApp() async -> (MockLocalAPI, AppStore, MainCommands) {
+    private func makeApp(preferences: UserDefaults? = nil) async -> (MockLocalAPI, AppStore, MainCommands) {
         let api = MockLocalAPI(notebooks: Fixtures.libraryNotebooks)
-        let store = AppStore(dependencies: .init(makeAPI: { _ in api }, openURL: { _ in }, restartCore: {}))
+        let store = AppStore(dependencies: .init(makeAPI: { _ in api }, openURL: { _ in }, restartCore: {},
+                                                 preferences: preferences))
         store.coreStatusChanged(.running(connection))
         await waitUntil { store.stage == .ready && store.notebooksLoaded }
         let committer = SelectionCommitter(debounce: .zero, queuedRetryInterval: .seconds(3600)) { [weak store] kind in
@@ -125,5 +126,32 @@ final class SelectionRoundTripTests: XCTestCase {
         XCTAssertEqual(second.dismissedNotices, [MainNoticeKind.remarkableNotRunning.dismissalKey])
         second.accountChanged(to: account)
         XCTAssertEqual(second.dismissedNotices, [MainNoticeKind.remarkableNotRunning.dismissalKey])
+    }
+
+    /// Quitting while a change waits behind a running sync: the untick is saved, the tick is not (a saved
+    /// tick would never upload its pages); the next launch sends it through sync/start.
+    func testQuitSavesTheUntickAndTheNextLaunchSyncsTheTick() async {
+        let name = "rmirror-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let (api, store, commands) = await makeApp(preferences: defaults)
+        let model = makeModel(store, commands)
+        api.actionResult = .failure(.api(code: .syncAlreadyRunning, status: 409, detail: nil))
+        model.toggle(.notebook("nb-ideas"))
+        await waitUntil { commands.committer.phase == .queued }
+        model.toggle(.notebook("nb-budget"))
+        api.actionResult = .success(())
+
+        await commands.flushForQuit()
+        let saves = api.calls.compactMap { if case .setSelection(_, let uuids) = $0 { return uuids } else { return nil } }
+        XCTAssertEqual(saves.map(Set.init), [savedSix.subtracting(["nb-budget"])], "only the untick is saved")
+        XCTAssertEqual(store.unsyncedAdds, ["nb-ideas"])
+
+        // The next launch: once ready with its notebooks, the tick goes out through sync/start.
+        let (nextAPI, nextStore, nextCommands) = await makeApp(preferences: defaults)
+        await waitUntil { nextCommands.committer.phase == .idle && !self.startSyncs(nextAPI).isEmpty }
+        XCTAssertTrue(Set(startSyncs(nextAPI).last.flatMap { $0 } ?? []).contains("nb-ideas"))
+        XCTAssertTrue(nextStore.unsyncedAdds.isEmpty)
     }
 }

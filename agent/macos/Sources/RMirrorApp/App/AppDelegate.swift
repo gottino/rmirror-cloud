@@ -151,11 +151,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// A tick change not sent yet (waiting, queued behind a running sync, or failed) is saved first, so it
-    /// is synced at the next launch. Bounded: quitting never waits more than `quitFlushTimeout`.
+    /// A tick change not sent yet (waiting, queued behind a running sync, or failed): its unticks are
+    /// saved now, its ticks are kept and synced at the next launch (`MainCommands.flushForQuit`).
+    /// Bounded: quitting never waits more than `quitFlushTimeout`.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let committer = commands?.committer, committer.phase != .idle else { return .terminateNow }
-        Self.flushThenReply(timeout: Self.quitFlushTimeout, flush: { await committer.flushForQuit() },
+        guard let commands, commands.committer.phase != .idle else { return .terminateNow }
+        Self.flushThenReply(timeout: Self.quitFlushTimeout, flush: { await commands.flushForQuit() },
                             reply: { NSApp.reply(toApplicationShouldTerminate: true) })
         return .terminateLater
     }

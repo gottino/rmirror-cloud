@@ -600,6 +600,39 @@ public final class AppStore: ObservableObject {
         }
     }
 
+    // MARK: Ticks left unsynced at quit
+
+    static let unsyncedAddsKey = "selection.unsyncedAdds"
+
+    /// Notebooks ticked but never synced when rMirror last quit (`SelectionCommitter.flushForQuit`).
+    public var unsyncedAdds: [String] {
+        dependencies.preferences?.stringArray(forKey: Self.unsyncedAddsKey) ?? []
+    }
+
+    /// Quitting: keeps ticks that add notebooks for the next launch. Adds to any not replayed yet.
+    public func rememberUnsyncedAdds(_ uuids: [String]) {
+        guard let preferences = dependencies.preferences, !uuids.isEmpty else { return }
+        var all = unsyncedAdds
+        for uuid in uuids where !all.contains(uuid) { all.append(uuid) }
+        preferences.set(all, forKey: Self.unsyncedAddsKey)
+    }
+
+    /// Once the core is ready and the notebooks are loaded: hands the ticks left at the last quit to
+    /// `committer` as a change, so they go out through `POST /api/v2/sync/start` (a plain save would not
+    /// upload them) with the rest of the selection. Notebooks no longer in the folder are dropped. Once.
+    public func replayUnsyncedAdds(through committer: SelectionCommitter) {
+        guard stage == .ready, notebooksLoaded, let preferences = dependencies.preferences else { return }
+        let adds = unsyncedAdds
+        guard !adds.isEmpty else { return }
+        preferences.removeObject(forKey: Self.unsyncedAddsKey)
+        let known = Set(notebooks.map(\.uuid))
+        let saved = NotebookList.savedSelection(notebooks)
+        let base = committer.phase == .idle ? saved : Set(committer.latest)
+        let draft = base.union(adds.filter(known.contains))
+        guard draft != base else { return }
+        committer.change(to: NotebookList.orderedSelection(notebooks, draft: draft), saved: saved)
+    }
+
     /// Which window an action came from, so its problem shows only there.
     private enum ProblemOrigin { case main, settings }
 
