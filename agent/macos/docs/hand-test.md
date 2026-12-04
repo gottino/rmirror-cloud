@@ -17,7 +17,11 @@ Before you start: quit any running rMirror 1.x from its menu bar icon (both use 
 - Expected: if 1.x was signed in on this Mac, 2.0 is signed in too, possibly after one keychain prompt
   ("rMirror wants to use your confidential information"). Note whether the prompt appears.
 - Expected: no first-sync screen if you had chosen notebooks in 1.x, and nothing is uploaded again.
-  Check `~/.config/rmirror/agent.log` for unexpected uploads.
+  Check `~/Library/Logs/rMirror/agent.log` for unexpected uploads.
+- Expected: `~/.config/rmirror` no longer holds `config.yaml`, `upload_manifest.sqlite3` or `agent.log*` (the folder
+  is gone if nothing else was in it). They are in `~/Library/Application Support/rMirror/` and
+  `~/Library/Logs/rMirror/`, and `agent.log` has one "Moved … to …" line per file. Sign-in and the ticked notebooks
+  are kept and nothing is uploaded again. Files you put in `~/.config/rmirror` yourself are still there.
 
 ## 3. Permission step (#48)
 

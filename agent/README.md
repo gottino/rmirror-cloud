@@ -35,7 +35,8 @@ rMirror.app (Swift)                       agent/macos/
 
 The app starts the core with a per-launch token, polls the core's local API (`/api/v2`), and treats the core as ready
 only when it prints its ready line. If the app quits or crashes, the core exits when its stdin closes. The sign-in
-token is stored in the macOS Keychain; settings and logs stay in `~/.config/rmirror/`.
+token is stored in the macOS Keychain; settings and upload records are in `~/Library/Application Support/rMirror/`, logs in
+`~/Library/Logs/rMirror/`.
 
 Details: [`docs/native-app-architecture.md`](docs/native-app-architecture.md) (decisions),
 [`docs/local-api.md`](docs/local-api.md) (contract between the two processes),
@@ -66,12 +67,15 @@ Package (signed, notarized DMG; run outside iCloud): `macos/scripts/build_app.sh
 
 ## Configuration
 
-The core reads `~/.config/rmirror/config.yaml` (also `~/.rmirror/config.yaml`, `./config.yaml`; override with
-`--config` or `RMIRROR_CONFIG_PATH`). Most people never edit it: the app changes the folder, page limit and server.
+The core reads `~/Library/Application Support/rMirror/config.yaml` (also `~/.rmirror/config.yaml`, `./config.yaml`;
+override with `--config` or `RMIRROR_CONFIG_PATH`; on other platforms `~/.config/rmirror/config.yaml`). Builds before
+2.0 kept config, upload records and logs in `~/.config/rmirror/`: the core moves them to the Library folders once, at
+its first start, and removes that folder if nothing else is left in it. Going back to an older build afterwards is not
+supported. Most people never edit it: the app changes the folder, page limit and server.
 `config.example.yaml` lists the keys. There are no credentials in the file; the sign-in is kept in the Keychain. Password
 sign-in no longer exists.
 
-Logs: `~/.config/rmirror/agent.log`.
+Logs: `~/Library/Logs/rMirror/agent.log` (the app's own `core-failures.log` is next to it).
 
 ## Legacy 1.x mode (frozen)
 

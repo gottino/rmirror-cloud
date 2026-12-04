@@ -1,7 +1,7 @@
 """
 Persistent upload manifest.
 
-A small SQLite file next to the agent's config file that remembers, per API
+A small SQLite file in the agent's data folder (``app.storage.manifest_path``) that remembers, per API
 host and absolute file path, the size, mtime and sha256 of the last version
 of each file the agent knows about, and when it was uploaded.
 
@@ -37,10 +37,13 @@ from pathlib import Path
 from typing import Union
 
 from app.config import Config
+from app.storage import (  # noqa: F401 (MANIFEST_FILENAME re-exported)
+    MANIFEST_FILENAME,
+    manifest_path,
+)
 
 logger = logging.getLogger(__name__)
 
-MANIFEST_FILENAME = "upload_manifest.sqlite3"
 _INITIALISED_KEY = "baseline_initialised_at"
 ACCOUNT_KEY = "account"
 CATCH_UP_KEY = "catch_up"
@@ -131,9 +134,8 @@ class UploadManifest:
 
     @classmethod
     def for_config(cls, config: Config) -> "UploadManifest":
-        """Manifest in the config directory, namespaced like the keychain entry."""
-        db_path = Config.get_default_config_path().parent / MANIFEST_FILENAME
-        return cls(db_path, lambda: config.api._keychain_user_id)
+        """The default manifest file (not beside a --config file), namespaced like the keychain entry."""
+        return cls(manifest_path(), lambda: config.api._keychain_user_id)
 
     @property
     def api_host(self) -> str:

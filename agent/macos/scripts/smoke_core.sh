@@ -14,7 +14,7 @@
 #   3. GET /api/v2/state without the token -> 401, with the token -> 200
 #   4. closing stdin makes the core exit 0 within 10 s
 # Exits 0 when all pass. On failure prints the core's stdout/stderr tail and exits 1.
-# Never touches ~/.config/rmirror.
+# Never touches ~/.config/rmirror or ~/Library/{Application Support,Logs}/rMirror.
 
 set -euo pipefail
 
@@ -63,7 +63,7 @@ fail() {
     echo "--- core stderr (tail) ---" >&2
     tail -n 30 "$WORK/stderr" >&2 2>/dev/null || true
     echo "--- agent.log (tail) ---" >&2
-    tail -n 30 "$WORK/home/.config/rmirror/agent.log" >&2 2>/dev/null || true
+    tail -n 30 "$WORK/home/Library/Logs/rMirror/agent.log" >&2 2>/dev/null || true
     exit 1
 }
 

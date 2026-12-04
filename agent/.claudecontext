@@ -130,7 +130,7 @@ poetry run python -m app.main --foreground --debug
 poetry run python -m app.main
 ```
 - Runs as macOS menu bar app (rumps); asyncio runs in a background thread
-- Logs to `~/.config/rmirror/agent.log` (also printed to the terminal in foreground mode)
+- Logs to `~/Library/Logs/rMirror/agent.log` (`~/.config/rmirror/agent.log` off macOS; also printed to the terminal in foreground mode)
 - Menu bar icon with status, open web UI, check for updates, settings, quit
 
 **Headless Mode** (rMirror for Mac 2.0 core, child process of the Swift app):
@@ -147,7 +147,7 @@ poetry run python -m app.main
 - First contact with an API host (both modes, `app/sync/catch_up.py`, run by `FileWatcher.rescan` via `CatchUp.ensure_ready`): only while signed in, asks `GET /sync/stored-pages`, records pages the server has in the same version as uploaded (`via_catch_up`, not counted by `last_upload_at`); only with an explicit selection (`sync_all_notebooks` false) leaves the selection's pages (within the page limit, or beyond it when the server holds another version) and `.metadata`/`.content` (if the server has the notebook or a page uploads) for the queue; baselines the rest. Errors: FastAPI 404/405, other 4xx, malformed answer, or 10 min of retryable errors → `unavailable`, asked again once per watcher start. Manifest meta per host: `account` (records reset when another account signs in), `catch_up`, `selection_notice`; table `server_notebooks`. Watcher events are gated until then. Never call `scan_for_changes` on an uninitialised host from app code (it still has the old blind-baseline rule for direct callers)
 - Keeps a quota cache (`app/sync/quota_cache.py`) refreshed on the agent loop (sign-in, after upload batches, every 5 min) so `GET /api/v2/state` never calls the cloud
 - Built by `rmirror-core.spec` (onedir console executable `rmirror-core`, no rumps, no `app/tray`); `rmirror.spec` still builds the legacy menu-bar app
-- Manual runs: use a temp `RMIRROR_CONFIG_PATH`, a non-default port, `HOME=<temp dir>` (logs go to `~/.config/rmirror`) and `PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring` so the real keychain sign-in is not used
+- Manual runs: use a temp `RMIRROR_CONFIG_PATH`, a non-default port, `HOME=<temp dir>` (logs go to `$HOME/Library/Logs/rMirror`) and `PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring` so the real keychain sign-in is not used
 
 ### 2. File Watcher (`app/watcher/`)
 
@@ -202,7 +202,7 @@ macOS menu bar integration using `rumps`:
 
 ## Configuration
 
-Configuration is read from the first existing of `~/.config/rmirror/config.yaml`, `~/.rmirror/config.yaml`, `./config.yaml` (override with `--config` or `RMIRROR_CONFIG_PATH`; `Config.save()` writes `~/.config/rmirror/config.yaml`, mode 0600). Settings can also come from `RMIRROR_*` environment variables. Models: `app/config.py`.
+Configuration is read (macOS) from the first existing of `~/Library/Application Support/rMirror/config.yaml`, `~/.config/rmirror/config.yaml` (only while it could not be moved), `~/.rmirror/config.yaml`, `./config.yaml`; off macOS the Library entry is skipped. Override with `--config` or `RMIRROR_CONFIG_PATH`; `Config.save()` writes back to the file it loaded (a fresh install: the Library file), mode 0600. Locations and the one-time move from `~/.config/rmirror`: `app/storage.py`. Settings can also come from `RMIRROR_*` environment variables. Models: `app/config.py`.
 
 ```yaml
 # Backend API
@@ -358,8 +358,10 @@ def on_my_item(self, sender: rumps.MenuItem) -> None:
    - Request in System Preferences > Security & Privacy
 
 4. **Config File Location**:
-   - Preferred `~/.config/rmirror/config.yaml`; `~/.rmirror/config.yaml` and `./config.yaml` are fallbacks
-   - `Config.save()` writes back to the file `Config.load()` read (so `--config` / `RMIRROR_CONFIG_PATH` are respected); the upload manifest stays next to the default config path
+   - macOS: `~/Library/Application Support/rMirror/config.yaml` (+ `upload_manifest.sqlite3`), logs in `~/Library/Logs/rMirror/`; `app/storage.py` resolves every path
+   - `storage.prepare_storage()` runs first in `run_agent` / `run_headless` (before `setup_logging` and `Config.load`): moves config, manifest (with `-journal`/`-wal`/`-shm`, linked first, main file last) and `agent.log*` out of `~/.config/rmirror` once, never replacing a file, removes the old folder only when empty; skipped with an explicit config, off macOS, or while another core holds the data-folder lock. A file that could not be moved is used from the old place (never a fresh empty manifest). Downgrade after the move is unsupported
+   - `~/.rmirror/config.yaml` and `./config.yaml` are still read (not moved); off macOS everything stays in `~/.config/rmirror`
+   - `Config.save()` writes back to the file `Config.load()` read (so `--config` / `RMIRROR_CONFIG_PATH` are respected); the upload manifest and log never follow `--config` (they stay at the default places, as before)
    - Missing file = defaults + `RMIRROR_*` env vars; `rmirror-agent init` writes one (config.example.yaml is a template)
 
 5. **Token Expiration**:

@@ -1,5 +1,6 @@
 # rMirror Agent Configuration Example
-# Copy this file to ~/.config/rmirror/config.yaml and edit as needed
+# Copy this file to ~/Library/Application Support/rMirror/config.yaml (macOS) or
+# ~/.config/rmirror/config.yaml (other platforms) and edit as needed
 
 # rMirror Cloud API Configuration
 api:

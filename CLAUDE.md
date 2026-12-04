@@ -109,7 +109,7 @@ poetry run python -m app.main --foreground --debug   # web UI at localhost:5555
 ./build_macos.sh                                     # legacy .app bundle (PyInstaller)
 ```
 
-The core from source uses your real `~/.config/rmirror` and login keychain. Full detail: `agent/macos/README.md`.
+The core from source uses your real `~/Library/Application Support/rMirror`, `~/Library/Logs/rMirror` and login keychain (and moves an old `~/.config/rmirror` there on its first start). Full detail: `agent/macos/README.md`.
 
 ### Dashboard (Next.js)
 
@@ -271,7 +271,7 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 - **macOS permissions**: Needs Full Disk Access to read reMarkable folder
 - **Token storage**: Uses system keychain (keyring library)
 - **First contact with a server or account**: the core asks `GET /sync/stored-pages` what the server holds and records matching files as uploaded (`app/sync/catch_up.py`); only an explicit selection's remaining pages upload. Upload records (`upload_manifest.sqlite3`) are per server and bound to the signed-in account; never baseline or upload while signed out
-- **Config location**: `~/.config/rmirror/config.yaml` (also read: `~/.rmirror/config.yaml`, `./config.yaml`; override with `--config` or `RMIRROR_CONFIG_PATH`). Logs go to `~/.config/rmirror/agent.log`
+- **Config location** (macOS, `app/storage.py`): `~/Library/Application Support/rMirror/config.yaml` and `upload_manifest.sqlite3`; logs `~/Library/Logs/rMirror/agent.log` (+ `.1`–`.5`), next to the app's `core-failures.log`. Builds before this kept all of them in `~/.config/rmirror/`; the core moves them once at start-up (not with `--config` / `RMIRROR_CONFIG_PATH`), uses a file from the old place while it could not be moved, and still reads `~/.rmirror/config.yaml` and `./config.yaml`. Downgrading after the move is not supported. Other platforms: unchanged `~/.config/rmirror/`. Tests and manual runs: temp `HOME`
 - **reMarkable files**: `.rm` files are binary and uploaded as-is (the backend converts them, `backend/app/core/rm_converter.py`); the agent only reads the `.metadata` and `.content` JSON files (`app/remarkable/metadata_scanner.py`)
 - **Auth**: sign-in redirects to the dashboard `/agent` bridge page (production Clerk keys) or renders `app/web/templates/auth_bridge.html` (dev keys), which exchanges the Clerk session for a 30-day agent JWT. Password sign-in is gone (issue #47). The 2.0 app starts sign-in with `POST /api/v2/auth/begin`
 - **Folder state**: the core reports the reMarkable folder as `missing` (no such folder: reMarkable app not installed or never synced) or `unreadable` (exists, macOS denies access: Full Disk Access). Do not conflate them; the app shows a different screen for each

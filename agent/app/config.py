@@ -13,6 +13,7 @@ import yaml
 from pydantic import Field, PrivateAttr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app import storage
 from app.auth.keychain import get_keychain_manager
 
 logger = logging.getLogger(__name__)
@@ -235,20 +236,13 @@ class Config(BaseSettings):
 
     @classmethod
     def get_default_config_path(cls) -> Path:
-        """Get default configuration file path."""
-        # Try these locations in order:
-        config_locations = [
-            Path.home() / ".config/rmirror/config.yaml",
-            Path.home() / ".rmirror/config.yaml",
-            Path.cwd() / "config.yaml",
-        ]
+        """Config file used when none is given explicitly (see ``app.storage.default_config_path``).
 
-        for path in config_locations:
-            if path.exists():
-                return path
-
-        # Return default location (even if it doesn't exist)
-        return Path.home() / ".config/rmirror/config.yaml"
+        macOS: ``~/Library/Application Support/rMirror/config.yaml``, or an old location
+        (``~/.config/rmirror``, ``~/.rmirror``, ``./config.yaml``) while a config there has
+        not been moved. Elsewhere: the first existing of those old locations.
+        """
+        return storage.default_config_path()
 
     @classmethod
     def load(cls, config_path: Optional[Path] = None) -> "Config":

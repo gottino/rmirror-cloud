@@ -13,23 +13,33 @@ from app.config import APIConfig, Config, ReMarkableConfig, SyncConfig, TrayConf
 # The developer's real config locations, recorded before any test changes HOME,
 # so the guard test can check that tests never write there.
 REAL_HOME = Path(os.path.expanduser("~"))
-REAL_CONFIG_DIRS = (REAL_HOME / ".config" / "rmirror", REAL_HOME / ".rmirror")
+REAL_CONFIG_DIRS = (
+    REAL_HOME / ".config" / "rmirror",
+    REAL_HOME / ".rmirror",
+    REAL_HOME / "Library" / "Application Support" / "rMirror",
+    REAL_HOME / "Library" / "Logs" / "rMirror",
+)
 
 
 @pytest.fixture(autouse=True)
-def isolated_home(tmp_path_factory, monkeypatch) -> Path:
+def isolated_home(tmp_path_factory, monkeypatch):
     """Run every test with HOME (and the working directory) in a temp directory.
 
-    App code calls ``config.save()`` without a path and keeps the upload manifest
-    next to the config, both under ``Config.get_default_config_path()``. That
-    resolves from the home directory (or ``./config.yaml``), so without this
+    App code calls ``config.save()`` without a path and opens the upload manifest
+    and the log at their default places (``app.storage``: the Library folders on
+    macOS, ``~/.config/rmirror`` elsewhere). Those resolve from the home directory
+    (or ``./config.yaml``), so without this
     fixture the suite overwrote the developer's real config with test values.
     """
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("RMIRROR_CONFIG_PATH", raising=False)
     monkeypatch.chdir(home)
-    return home
+    yield home
+    # prepare_storage() keeps a lock on the data folder for the life of the process
+    from app import storage
+
+    storage._release_run_lock()
 
 
 @pytest.fixture
@@ -140,3 +150,9 @@ sync:
 """
     config_file.write_text(config_content)
     return config_file
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers", "real_port_check: storage tests that run the real port-in-use check (test_storage.py)"
+    )
