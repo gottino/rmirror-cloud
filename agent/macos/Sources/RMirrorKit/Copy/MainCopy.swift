@@ -41,6 +41,10 @@ public enum MainCopy {
     public static let pausedTitle = "Uploads are paused"
     public static let pausedBody = "New pages are waiting to upload. Try again to continue."
 
+    public static let signInProblemTitle = "Sign in again to keep syncing"
+    public static let signInProblemBody = "Your sign-in has expired. New pages wait on this Mac until you sign in."
+    public static let signIn = "Sign In…"
+
     // MARK: reMarkable app not running
 
     public static let remarkableNotRunningTitle = "The reMarkable app isn't running"
@@ -169,6 +173,20 @@ public enum MainCopy {
     /// Subtitle while a change waits for the running sync to finish.
     public static let queuedChange = "Will sync your changes when the current sync finishes"
 
+    // MARK: Subtitle (title bar)
+
+    /// "Syncing 3 of 12 pages…", "Syncing 3 pages…" while the total is unknown, "Syncing…" before the first page.
+    public static func syncingSubtitle(uploaded: Int, total: Int?) -> String {
+        if let total, total > 0 { return "Syncing \(min(uploaded, total)) of \(SharedCopy.pages(total))…" }
+        if uploaded > 0 { return "Syncing \(SharedCopy.pages(uploaded))…" }
+        return "Syncing…"
+    }
+    public static let uploadsPausedSubtitle = "Uploads are paused"
+    public static let waitingForRemarkableSubtitle = "Waiting for the reMarkable app"
+    /// "Synced 2 minutes ago"
+    public static func syncedAgoSubtitle(_ relative: String) -> String { "Synced \(relative)" }
+    public static let notSyncedYetSubtitle = "Not synced yet"
+
     // MARK: Syncing a folder that would use more than the pages left
 
     /// Title of the sheet asking first: "“Work” has 31 pages, and you have 12 pages left this month".
@@ -213,7 +231,7 @@ public enum MainCopy {
             openOnWeb, syncNow, settings, dismiss, tryAgain, openRemarkable, syncThem(count: 1), syncThem(count: 12),
             notNow, clearSearch, syncAll, syncNone, syncAllShown, syncNoneShown, viewFolders, viewRecent,
             expandAll, collapseAll, showSyncedOnly, showAllNotebooks, syncFolder, cancel, undoTick, undoUntick,
-            syncAgain, keepRemoved,
+            syncAgain, keepRemoved, signIn,
         ]
     }
 
@@ -249,6 +267,9 @@ public enum MainCopy {
             overAllowance(remaining: 12), overAllowance(remaining: 1), overAllowance(remaining: 0),
             queuedChange, folderSheetTitle(name: "Work", pages: 31, remaining: 12),
             folderSheetTitle(name: "Home", pages: 1, remaining: 1), syncFolder, cancel, undoTick, undoUntick,
+            signInProblemTitle, signInProblemBody, signIn,
+            syncingSubtitle(uploaded: 3, total: 12), syncingSubtitle(uploaded: 3, total: nil), syncingSubtitle(uploaded: 0, total: nil),
+            uploadsPausedSubtitle, waitingForRemarkableSubtitle, syncedAgoSubtitle("2 minutes ago"), notSyncedYetSubtitle,
             deletedTitle, deletedBody, syncAgain, keepRemoved, deletedWhen("yesterday"),
             syncAgainUploads(pages: 12), syncAgainUploads(pages: 1), syncAgainUploads(pages: nil),
         ] + allowanceExhaustedLines(uploadsPaused: true, resetDay: "1 December")
