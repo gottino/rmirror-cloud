@@ -84,7 +84,7 @@ final class SelectionCommitterTests: XCTestCase {
         committer.change(to: ["a", "b"], saved: [])
         committer.change(to: ["a", "b", "c"], saved: [])
         try? await Task.sleep(nanoseconds: 30_000_000)
-        XCTAssertEqual(gate.sleepers, 0, "nothing is armed while queued")
+        XCTAssertEqual(gate.sleepers, 1, "only the retry timer is armed while queued")
         XCTAssertEqual(commits.count, 1)
         XCTAssertEqual(committer.phase, .queued)
 
@@ -131,6 +131,95 @@ final class SelectionCommitterTests: XCTestCase {
         gate.releaseAll()
         await waitUntil { slow.phase == .idle }
         XCTAssertEqual(recorder.kinds, [.sync(["a"]), .sync(["a", "b"])])
+    }
+
+    /// A committer whose first commit waits for `release` and answers `first`; later ones answer `.done`.
+    private func slowCommitter(first: CommitOutcome, release: AsyncGate, recorder: Recorder) -> SelectionCommitter {
+        gate = SleepGate()
+        return SelectionCommitter(sleep: { [gate] in try await gate.sleep($0) }, commit: { kind in
+            recorder.kinds.append(kind)
+            if recorder.kinds.count == 1 {
+                await release.wait()
+                return first
+            }
+            return .done
+        })
+    }
+
+    func testSyncFinishedWhileCommittingRunsFollowUpAfterBusy() async {
+        let release = AsyncGate(), recorder = Recorder()
+        let committer = slowCommitter(first: .busy, release: release, recorder: recorder)
+        committer.change(to: ["a"], saved: [])
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { committer.phase == .committing }
+        committer.syncFinished()
+        release.open()
+        await waitUntil { committer.phase == .idle }
+        XCTAssertEqual(recorder.kinds, [.sync(["a"]), .sync(["a"])])
+    }
+
+    func testSyncFinishedWhileWaitingOrIdleDoesNothing() async {
+        let committer = makeCommitter()
+        committer.syncFinished()
+        XCTAssertEqual(committer.phase, .idle)
+        committer.change(to: ["a"], saved: [])
+        committer.syncFinished()
+        XCTAssertEqual(committer.phase, .waiting)
+        XCTAssertTrue(commits.isEmpty)
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { committer.phase == .idle }
+        XCTAssertEqual(commits, [.sync(["a"])], "an early syncFinished must not be remembered")
+    }
+
+    func testQueuedChangeRetriesAfterTheInterval() async {
+        let committer = makeCommitter()
+        outcomes = [.busy, .busy]
+        await tick(committer, ["a"])
+        XCTAssertEqual(committer.phase, .queued)
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { self.commits.count == 2 && committer.phase == .queued }
+        XCTAssertEqual(commits, [.sync(["a"]), .sync(["a"])])
+        // Busy again: the timer is armed again, and this time the retry goes through.
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { committer.phase == .idle }
+        XCTAssertEqual(commits.count, 3)
+    }
+
+    func testSyncFinishedStartsFollowUpOnceAndStalesTheRetryTimer() async {
+        let committer = makeCommitter()
+        outcomes = [.busy]
+        await tick(committer, ["a"])
+        committer.syncFinished()
+        await waitUntil { committer.phase == .idle }
+        gate.releaseAll()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(commits.count, 2)
+    }
+
+    func testFlushForQuitFromFailedSavesTheDraft() async {
+        let committer = makeCommitter()
+        outcomes = [.failed(.coreUnreachable)]
+        await tick(committer, ["a", "b"])
+        await committer.flushForQuit()
+        XCTAssertEqual(commits, [.sync(["a", "b"]), .save(["a", "b"])])
+    }
+
+    func testFlushForQuitWhileCommittingWaitsThenSavesLaterChange() async {
+        let release = AsyncGate(), recorder = Recorder()
+        let committer = slowCommitter(first: .done, release: release, recorder: recorder)
+        committer.change(to: ["a"], saved: [])
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { committer.phase == .committing }
+        committer.change(to: ["a", "b"], saved: [])
+        let flush = Task { await committer.flushForQuit() }
+        release.open()
+        await flush.value
+        XCTAssertEqual(recorder.kinds, [.sync(["a"]), .save(["a", "b"])])
     }
 
     func testFlushForQuitSavesQueuedChange() async {
