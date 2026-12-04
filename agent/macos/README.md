@@ -31,7 +31,9 @@ RMIRROR_CORE_CWD="$(cd .. && pwd)" \
 - The core does not inherit the app's environment. It gets `HOME`, `PATH`, `TMPDIR`, `USER`, `LOGNAME`, `LANG`,
   `LC_ALL`, `LC_CTYPE`, `SHELL`, `__CF_USER_TEXT_ENCODING` (when set), the token and `PYTHONUNBUFFERED=1`; debug
   builds also pass `RMIRROR_CONFIG_PATH` and `PYTHON_KEYRING_BACKEND` through, so a throwaway config works there.
-- The core from source uses your real `~/.config/rmirror` and login keychain, like the installed app.
+- The core from source uses your real `~/Library/Application Support/rMirror`, `~/Library/Logs/rMirror` and login
+  keychain, like the installed app (and on its first start moves an old `~/.config/rmirror` there, see
+  `app/storage.py`). A throwaway `HOME` keeps it away from all of them.
 - Outside a bundle Sparkle is never started and "Reopen rMirror" is not offered.
 
 Screens without a core: `.build/debug/RMirrorApp --render-screens <dir>` writes a PNG of every screen, light and

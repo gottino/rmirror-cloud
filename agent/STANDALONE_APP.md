@@ -35,7 +35,7 @@ The agent will:
 
 ## Configuration
 
-You can customize the standalone app behavior in your `~/.config/rmirror/config.yaml`:
+You can customize the standalone app behavior in your `~/Library/Application Support/rMirror/config.yaml` (`~/.config/rmirror/config.yaml` on other platforms and in builds before 2.0):
 
 ```yaml
 web:

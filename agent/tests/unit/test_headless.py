@@ -269,6 +269,13 @@ def headless_env(tmp_path):
     return {"env": env, "port": port, "home": home, "config": config_file}
 
 
+def _log_file(home: Path) -> Path:
+    """agent.log of a core run with HOME=home (Library on macOS, ~/.config/rmirror elsewhere)."""
+    if sys.platform == "darwin":
+        return home / "Library/Logs/rMirror/agent.log"
+    return home / ".config/rmirror/agent.log"
+
+
 def _spawn(headless_env, token_line: bytes | None = (TOKEN + "\n").encode(), **env_overrides):
     """Start the core like the app does: the launch token as the first line on stdin."""
     env = {**headless_env["env"], **env_overrides}
@@ -336,11 +343,12 @@ class TestHeadlessProcess:
             if proc.poll() is None:
                 proc.kill()
         # Only the temp HOME was written (log file), never a config next to it
-        log_file = headless_env["home"] / ".config/rmirror/agent.log"
+        log_file = _log_file(headless_env["home"])
         assert log_file.exists()
         # The launch token is never logged
         assert TOKEN not in log_file.read_text()
         assert not (headless_env["home"] / ".config/rmirror/config.yaml").exists()
+        assert not (headless_env["home"] / "Library/Application Support/rMirror/config.yaml").exists()
 
     def test_sigterm_exits_0(self, headless_env):
         proc = _spawn(headless_env)
@@ -385,7 +393,7 @@ class TestHeadlessProcess:
         finally:
             if proc.poll() is None:
                 proc.kill()
-        log = (headless_env["home"] / ".config/rmirror/agent.log").read_text()
+        log = _log_file(headless_env["home"]).read_text()
         assert log.count("RMIRROR_APP_TOKEN is set but ignored") == 1
         assert "e" * 64 not in log
 

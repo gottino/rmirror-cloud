@@ -8,7 +8,8 @@ import logging
 import re
 import sys
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
+
+from app.storage import ensure_private_dir, log_file_path
 
 
 def setup_logging(log_level: str = "INFO") -> logging.Logger:
@@ -21,10 +22,10 @@ def setup_logging(log_level: str = "INFO") -> logging.Logger:
     Returns:
         Root logger instance
     """
-    # Create logs directory
-    log_dir = Path.home() / ".config/rmirror"
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log_file = log_dir / "agent.log"
+    # macOS: ~/Library/Logs/rMirror/agent.log; elsewhere ~/.config/rmirror/agent.log.
+    # Call app.storage.prepare_storage() first, so an old log has been moved there.
+    log_file = log_file_path()
+    ensure_private_dir(log_file.parent)
 
     # Create root logger
     logger = logging.getLogger()

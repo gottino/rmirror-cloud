@@ -50,12 +50,15 @@ python3 -m pip install --user -e .
 
 echo "✓ Package installed"
 
-# Create config directory
-CONFIG_DIR="$HOME/.config/rmirror"
-mkdir -p "$CONFIG_DIR"
+# Settings and logs live in the Library folders (app/storage.py). An older install's
+# ~/.config/rmirror is moved there by the agent itself on its first start.
+CONFIG_DIR="$HOME/Library/Application Support/rMirror"
+LOG_DIR="$HOME/Library/Logs/rMirror"
+mkdir -p "$CONFIG_DIR" "$LOG_DIR"
+chmod 700 "$CONFIG_DIR" "$LOG_DIR"
 
-# Initialize config if it doesn't exist
-if [ ! -f "$CONFIG_DIR/config.yaml" ]; then
+# Initialize config if it doesn't exist (here or in the old place)
+if [ ! -f "$CONFIG_DIR/config.yaml" ] && [ ! -f "$HOME/.config/rmirror/config.yaml" ]; then
     echo ""
     echo "📝 Creating default configuration..."
     rmirror-agent init
@@ -90,8 +93,6 @@ cat > "$PLIST_FILE" << EOF
     <key>ProgramArguments</key>
     <array>
         <string>$AGENT_PATH</string>
-        <string>--config</string>
-        <string>$CONFIG_DIR/config.yaml</string>
     </array>
 
     <key>RunAtLoad</key>
@@ -101,10 +102,10 @@ cat > "$PLIST_FILE" << EOF
     <true/>
 
     <key>StandardOutPath</key>
-    <string>$CONFIG_DIR/stdout.log</string>
+    <string>$LOG_DIR/stdout.log</string>
 
     <key>StandardErrorPath</key>
-    <string>$CONFIG_DIR/stderr.log</string>
+    <string>$LOG_DIR/stderr.log</string>
 
     <key>EnvironmentVariables</key>
     <dict>
@@ -133,5 +134,5 @@ echo "  rmirror-agent status          - Check agent status"
 echo "  rmirror-agent --foreground    - Run in foreground mode (for debugging)"
 echo "  rmirror-agent --help          - Show all commands"
 echo ""
-echo "Logs are written to: $CONFIG_DIR/agent.log"
+echo "Logs are written to: $LOG_DIR/agent.log"
 echo ""

@@ -26,6 +26,7 @@ from app.browser_utils import launch_browser_app_mode
 from app.config import Config
 from app.logging_config import setup_logging
 from app.remarkable.library import FOLDER_MISSING, FOLDER_OK, FOLDER_UNREADABLE, folder_state
+from app.storage import log_report, prepare_storage
 from app.sync.quota_cache import QuotaCache
 
 logger = logging.getLogger(__name__)
@@ -847,9 +848,11 @@ def init() -> None:
 
 def run_agent(config_path: Optional[Path], foreground: bool, debug: bool) -> None:
     """Run the agent."""
-    # Set up logging first
+    # Move files of older builds to the Library folders (macOS), then set up logging
+    migration = prepare_storage(config_path)
     log_level = "DEBUG" if debug else "INFO"
     setup_logging(log_level)
+    log_report(migration)
     logger.info("=" * 60)
     logger.info("rMirror Agent starting up")
     logger.info(f"Log level: {log_level}")
@@ -923,8 +926,11 @@ def run_headless(config_path: Optional[Path], debug: bool, stdin=None) -> int:
         return EXIT_BAD_APP_TOKEN
 
     try:
+        # Move files of older builds to the Library folders (macOS) before anything opens them
+        migration = prepare_storage(config_path)
         setup_logging("DEBUG" if debug else "INFO")
         logger.info("rMirror core starting up (headless)")
+        log_report(migration)
         if os.environ.get(APP_TOKEN_ENV):
             logger.warning(
                 f"{APP_TOKEN_ENV} is set but ignored: the launch token must come as the first line on stdin"

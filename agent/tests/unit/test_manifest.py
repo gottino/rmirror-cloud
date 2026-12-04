@@ -7,7 +7,6 @@ import threading
 from pathlib import Path
 from unittest.mock import patch
 
-from app.config import Config
 from app.sync import manifest as manifest_module
 from app.sync.manifest import UploadManifest, fingerprint_file
 
@@ -75,7 +74,7 @@ class TestUploadManifest:
         assert prod.is_initialised() and not staging.is_initialised()
 
     def test_host_callable_follows_config(self, tmp_path, test_config):
-        with patch.object(Config, "get_default_config_path", return_value=tmp_path / "cfg" / "config.yaml"):
+        with patch("app.sync.manifest.manifest_path", return_value=tmp_path / "cfg" / manifest_module.MANIFEST_FILENAME):
             manifest = UploadManifest.for_config(test_config)
         assert manifest.db_path == tmp_path / "cfg" / manifest_module.MANIFEST_FILENAME
         # plain http to a remote host: namespaced with the port (never the https key)

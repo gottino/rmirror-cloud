@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from app import storage
 from app.config import (
     APIConfig,
     Config,
@@ -48,6 +49,7 @@ class TestAPIConfig:
         config.save()
         assert "max_pages_per_notebook: 7" in path.read_text()
         assert not (isolated_home / ".config/rmirror/config.yaml").exists()
+        assert not (storage.data_dir() / "config.yaml").exists()
 
     def test_token_property_returns_keychain_token(self, mock_keychain):
         """Test token property retrieves from keychain namespaced by API domain."""
@@ -249,8 +251,11 @@ class TestConfigDefaultPath:
         with patch.object(Path, "home", return_value=tmp_path):
             path = Config.get_default_config_path()
 
-        # Should return the default path (even if it doesn't exist)
-        assert ".config/rmirror/config.yaml" in str(path) or ".rmirror/config.yaml" in str(path)
+        # Should return the default path (even if it doesn't exist): Library on macOS
+        assert path in (
+            tmp_path / "Library/Application Support/rMirror/config.yaml",
+            tmp_path / ".config/rmirror/config.yaml",
+        )
 
 
 class TestConfigValidation:
