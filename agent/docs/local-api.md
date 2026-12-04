@@ -47,7 +47,7 @@ The app starts the core as a plain child process:
 ```
 
 Error codes: `bad_app_token` (401) · `not_signed_in` (401) · `invalid_request` (400) · `sync_already_running` (409)
-· `core_not_ready` (503) · `cloud_timeout` (504) · `cloud_error` (502) · `internal` (500).
+· `not_found` (404) · `core_not_ready` (503) · `cloud_timeout` (504) · `cloud_error` (502) · `internal` (500).
 
 The core never returns user-facing sentences in v2. It returns codes and numbers; the app owns all wording.
 
@@ -292,6 +292,22 @@ and also when the cloud answers with an error: the list is a hint, so a cloud er
 `resync` takes the notebook off the excluded list, selects it (unless everything is synced), forgets its upload
 records for the current host and asks the watcher to rescan now, which uploads all its pages again (the page limit
 does not apply, as for any watcher upload); `synced_pages` reads 0 until then. `dismiss` changes nothing locally.
+
+### `GET /api/v2/notebooks/<uuid>/pages?offset=0&limit=50&order=asc`
+
+One window of a notebook's pages as the cloud has them, with the recognised text (read from the cloud, so it
+needs a sign-in; nothing is cached locally). `offset` is `>= 0` (default 0), `limit` is 1..100 (default 50),
+`order` is `asc` or `desc` by page number; anything else is `400 invalid_request`.
+`{"pages": [{"id": 12, "page_number": 1, "ocr_status": "completed", "ocr_text": "…"}], "total": 84, "has_more": true}`.
+`ocr_text` is `null` until the page has been read; `ocr_status` is the cloud's value (`completed`, `pending`,
+`pending_quota`, `failed`, …). `404 not_found` when the cloud has no such notebook; `401 not_signed_in` when signed
+out; `502 cloud_error` / `504 cloud_timeout` as elsewhere. (The cloud's own list is called `items`; the core renames it.)
+
+### `GET /api/v2/pages/<id>/pdf`
+
+The PDF of one page (`id` is the page `id` from the list above): an `application/pdf` body. `404 not_found` when the
+page does not exist, was removed, or is not the signed-in user's (the core does not say which). `401 not_signed_in`,
+`502 cloud_error`, `504 cloud_timeout` as above. Page text and PDF bytes are never written to the log.
 
 ### `GET /api/v2/update-check`
 

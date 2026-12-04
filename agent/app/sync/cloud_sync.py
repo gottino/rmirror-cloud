@@ -7,6 +7,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -848,6 +849,87 @@ class CloudSync:
         )
         response.raise_for_status()
         return response.json()
+
+    async def _get_with_reauth(self, path: str, params: Optional[dict] = None) -> httpx.Response:
+        """GET ``path`` under the API URL; a 401 re-authenticates once and retries.
+
+        Raises:
+            AuthenticationRequiredError: the sign-in was rejected again after re-checking it.
+            httpx.HTTPError: network failure or timeout (mapped by the local API's ``_on_loop``).
+        """
+        await self.ensure_authenticated()
+        response = await self.client.get(
+            f"{self.config.api.url}{path}", params=params, headers=self._get_headers()
+        )
+        if response.status_code == 401:
+            self.authenticated = False
+            await self.authenticate()  # raises AuthenticationRequiredError if the token is gone
+            response = await self.client.get(
+                f"{self.config.api.url}{path}", params=params, headers=self._get_headers()
+            )
+            if response.status_code == 401:
+                self._sign_out("request rejected with 401 after re-authentication")
+                raise AuthenticationRequiredError("Request rejected", status_code=401)
+        return response
+
+    async def get_notebook_pages(
+        self, notebook_uuid: str, offset: int = 0, limit: int = 50, order: str = "asc"
+    ) -> Optional[dict]:
+        """One window of a notebook's pages (``GET /sync/notebooks/{uuid}/pages``).
+
+        Returns ``{"pages": [{"id", "page_number", "ocr_status", "ocr_text"}], "total", "has_more"}``
+        (the backend's ``items`` list is renamed ``pages`` and trimmed to those fields), or None
+        when the server has no such notebook (404). Page text is never logged.
+
+        Raises:
+            AuthenticationRequiredError: the sign-in was rejected.
+            CloudSyncError: any other HTTP error status or an unreadable body.
+        """
+        response = await self._get_with_reauth(
+            f"/sync/notebooks/{quote(notebook_uuid, safe='')}/pages",
+            params={"offset": offset, "limit": limit, "order": order},
+        )
+        status = response.status_code
+        if status == 404:
+            return None
+        if status >= 400:
+            raise CloudSyncError(f"Notebook pages request failed (status={status})", status_code=status)
+        try:
+            data = response.json()
+            items = data["items"]
+            return {
+                "pages": [
+                    {
+                        "id": item["id"],
+                        "page_number": item["page_number"],
+                        "ocr_status": item["ocr_status"],
+                        "ocr_text": item.get("ocr_text"),
+                    }
+                    for item in items
+                ],
+                "total": data["total"],
+                "has_more": data["has_more"],
+            }
+        except (ValueError, KeyError, TypeError):
+            raise CloudSyncError("Notebook pages response is malformed", status_code=status) from None
+
+    async def get_page_pdf(self, page_id: int) -> Optional[bytes]:
+        """The PDF of one page (``GET /sync/pages/{id}/pdf``).
+
+        Returns the PDF bytes, or None for a missing or removed page (404) or one that belongs
+        to another account (403, reported as missing so its existence is not revealed).
+
+        Raises:
+            AuthenticationRequiredError: the sign-in was rejected.
+            CloudSyncError: any other HTTP error status.
+        """
+        response = await self._get_with_reauth(f"/sync/pages/{int(page_id)}/pdf")
+        status = response.status_code
+        if status in (403, 404):
+            return None
+        if status >= 400:
+            raise CloudSyncError(f"Page PDF request failed (status={status})", status_code=status)
+        return response.content
 
     async def close(self) -> None:
         """Close the HTTP client."""

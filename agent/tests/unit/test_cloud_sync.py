@@ -527,3 +527,71 @@ class TestNoNoteContentInLogs:
         assert result["extracted_text"] == secret_text
         assert "Private handwritten" not in caplog.text
         assert f"{len(secret_text)} chars" in caplog.text
+
+
+class TestPageReads:
+    """get_notebook_pages / get_page_pdf against a mock transport."""
+
+    @staticmethod
+    def _sync(test_config_with_token, handler):
+        sync = CloudSync(test_config_with_token)
+        sync.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        sync.authenticated = True
+        return sync
+
+    @pytest.mark.asyncio
+    async def test_notebook_pages_maps_backend_names(self, test_config_with_token):
+        seen = {}
+
+        def handler(request):
+            seen["path"] = request.url.path
+            seen["query"] = dict(request.url.params)
+            return httpx.Response(200, json={
+                "items": [{"id": 12, "notebook_id": 3, "page_number": 1, "ocr_status": "completed",
+                           "ocr_text": "Hi", "page_uuid": "u", "pdf_s3_key": "k"}],
+                "total": 84, "offset": 10, "limit": 20, "has_more": True,
+            })
+
+        sync = self._sync(test_config_with_token, handler)
+        data = await sync.get_notebook_pages("nb-1", 10, 20, "desc")
+        assert data == {
+            "pages": [{"id": 12, "page_number": 1, "ocr_status": "completed", "ocr_text": "Hi"}],
+            "total": 84, "has_more": True,
+        }
+        assert seen["path"].endswith("/sync/notebooks/nb-1/pages")
+        assert seen["query"] == {"offset": "10", "limit": "20", "order": "desc"}
+
+    @pytest.mark.asyncio
+    async def test_notebook_pages_404_is_none(self, test_config_with_token):
+        sync = self._sync(test_config_with_token, lambda r: httpx.Response(404, json={}))
+        assert await sync.get_notebook_pages("nope") is None
+
+    @pytest.mark.asyncio
+    async def test_notebook_pages_server_error_raises(self, test_config_with_token):
+        sync = self._sync(test_config_with_token, lambda r: httpx.Response(500, json={}))
+        with pytest.raises(CloudSyncError):
+            await sync.get_notebook_pages("nb-1")
+
+    @pytest.mark.asyncio
+    async def test_notebook_pages_malformed_raises(self, test_config_with_token):
+        sync = self._sync(test_config_with_token, lambda r: httpx.Response(200, json={"nope": 1}))
+        with pytest.raises(CloudSyncError):
+            await sync.get_notebook_pages("nb-1")
+
+    @pytest.mark.asyncio
+    async def test_pdf_bytes(self, test_config_with_token):
+        sync = self._sync(test_config_with_token, lambda r: httpx.Response(
+            200, content=b"%PDF-1.4", headers={"content-type": "application/pdf"}))
+        assert await sync.get_page_pdf(12) == b"%PDF-1.4"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [403, 404])
+    async def test_pdf_403_and_404_are_none(self, test_config_with_token, status):
+        sync = self._sync(test_config_with_token, lambda r: httpx.Response(status, json={}))
+        assert await sync.get_page_pdf(12) is None
+
+    @pytest.mark.asyncio
+    async def test_pdf_server_error_raises(self, test_config_with_token):
+        sync = self._sync(test_config_with_token, lambda r: httpx.Response(503, json={}))
+        with pytest.raises(CloudSyncError):
+            await sync.get_page_pdf(12)

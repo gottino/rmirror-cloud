@@ -17,7 +17,7 @@ import pytest
 
 from app.agent_loop import AgentLoop
 from app.config import Config
-from app.sync.cloud_sync import CloudSync
+from app.sync.cloud_sync import CloudSync, CloudSyncError
 from app.sync.manifest import UploadManifest, fingerprint_file
 from app.sync.queue import PAUSED_QUOTA, PAUSED_SIGN_IN, WAITING_OFFLINE, WAITING_RATE_LIMITED
 from app.sync.quota_cache import QuotaCache
@@ -1318,3 +1318,96 @@ class TestResyncForgetsUploads:
         resp = legacy.post("/api/deleted-notebooks/diary/action", json={"action": "resync"}, base_url=BASE_URL)
         assert resp.status_code == 200
         assert all(manifest.get(f) is None for f in files)
+
+
+# ----------------------------------------------------------------------
+# Page list and page PDF
+# ----------------------------------------------------------------------
+
+PAGES = {
+    "pages": [{"id": 12, "page_number": 1, "ocr_status": "completed", "ocr_text": "Hello"}],
+    "total": 84,
+    "has_more": True,
+}
+
+
+class TestPages:
+    def test_shape_and_pass_through(self, client, cloud_sync):
+        cloud_sync.get_notebook_pages = AsyncMock(return_value=PAGES)
+        resp = get(client, "/api/v2/notebooks/nb-1/pages?offset=10&limit=20&order=desc")
+        assert resp.status_code == 200 and resp.get_json() == PAGES
+        cloud_sync.get_notebook_pages.assert_awaited_once_with("nb-1", 10, 20, "desc")
+
+    def test_defaults(self, client, cloud_sync):
+        cloud_sync.get_notebook_pages = AsyncMock(return_value=PAGES)
+        get(client, "/api/v2/notebooks/nb-1/pages")
+        cloud_sync.get_notebook_pages.assert_awaited_once_with("nb-1", 0, 50, "asc")
+
+    @pytest.mark.parametrize("query", ["limit=0", "limit=101", "limit=x", "offset=-1", "order=sideways"])
+    def test_bad_query(self, client, cloud_sync, query):
+        cloud_sync.get_notebook_pages = AsyncMock(return_value=PAGES)
+        resp = get(client, f"/api/v2/notebooks/nb-1/pages?{query}")
+        assert resp.status_code == 400 and error_code(resp) == "invalid_request"
+        cloud_sync.get_notebook_pages.assert_not_called()
+
+    def test_signed_out(self, client, cloud_sync):
+        cloud_sync.authenticated = False
+        resp = get(client, "/api/v2/notebooks/nb-1/pages")
+        assert resp.status_code == 401 and error_code(resp) == "not_signed_in"
+
+    def test_unknown_notebook(self, client, cloud_sync):
+        cloud_sync.get_notebook_pages = AsyncMock(return_value=None)
+        resp = get(client, "/api/v2/notebooks/nope/pages")
+        assert resp.status_code == 404 and error_code(resp) == "not_found"
+
+    def test_http_timeout(self, client, cloud_sync):
+        cloud_sync.get_notebook_pages = AsyncMock(side_effect=httpx.ReadTimeout("slow"))
+        resp = get(client, "/api/v2/notebooks/nb-1/pages")
+        assert resp.status_code == 504 and error_code(resp) == "cloud_timeout"
+
+    def test_network_error(self, client, cloud_sync):
+        cloud_sync.get_notebook_pages = AsyncMock(side_effect=httpx.ConnectError("down"))
+        resp = get(client, "/api/v2/notebooks/nb-1/pages")
+        assert resp.status_code == 502 and error_code(resp) == "cloud_error"
+
+    def test_loop_timeout(self, client, cloud_sync):
+        async def never(*args):
+            await asyncio.sleep(60)
+
+        cloud_sync.get_notebook_pages = AsyncMock(side_effect=never)
+        with patch("app.web.routes_v2.QUICK_TIMEOUT_SECONDS", 0.2):
+            resp = get(client, "/api/v2/notebooks/nb-1/pages")
+        assert resp.status_code == 504 and error_code(resp) == "cloud_timeout"
+
+    def test_needs_app_token(self, client):
+        resp = get(client, "/api/v2/notebooks/nb-1/pages", headers={})
+        assert resp.status_code == 401 and error_code(resp) == "bad_app_token"
+
+
+class TestPagePdf:
+    def test_bytes_and_content_type(self, client, cloud_sync):
+        cloud_sync.get_page_pdf = AsyncMock(return_value=b"%PDF-1.4 fake")
+        resp = get(client, "/api/v2/pages/12/pdf")
+        assert resp.status_code == 200
+        assert resp.mimetype == "application/pdf"
+        assert resp.data == b"%PDF-1.4 fake"
+        cloud_sync.get_page_pdf.assert_awaited_once_with(12)
+
+    def test_not_found(self, client, cloud_sync):
+        cloud_sync.get_page_pdf = AsyncMock(return_value=None)
+        resp = get(client, "/api/v2/pages/12/pdf")
+        assert resp.status_code == 404 and error_code(resp) == "not_found"
+
+    def test_signed_out(self, client, cloud_sync):
+        cloud_sync.authenticated = False
+        resp = get(client, "/api/v2/pages/12/pdf")
+        assert resp.status_code == 401 and error_code(resp) == "not_signed_in"
+
+    def test_cloud_error(self, client, cloud_sync):
+        cloud_sync.get_page_pdf = AsyncMock(side_effect=CloudSyncError("boom", status_code=500))
+        resp = get(client, "/api/v2/pages/12/pdf")
+        assert resp.status_code == 502 and error_code(resp) == "cloud_error"
+
+    def test_needs_app_token(self, client):
+        resp = get(client, "/api/v2/pages/12/pdf", headers={})
+        assert resp.status_code == 401 and error_code(resp) == "bad_app_token"
