@@ -1,5 +1,6 @@
 """Page management endpoints."""
 
+import logging
 from io import BytesIO
 from typing import Annotated
 
@@ -15,6 +16,7 @@ from app.models.user import User
 from app.storage import StorageService
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 async def page_pdf_response(
@@ -71,11 +73,13 @@ async def page_pdf_response(
                 "Content-Disposition": f'inline; filename="page_{page.page_uuid}.pdf"'
             }
         )
-    except Exception as e:
+    except Exception:
+        # The storage error can name buckets and keys: log it here, never send it to the caller
+        logger.exception("Error retrieving PDF for page %s", page_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error retrieving PDF: {str(e)}",
-        )
+            detail="Error retrieving PDF",
+        ) from None
 
 
 @router.get("/{page_id}/pdf")

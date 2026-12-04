@@ -175,6 +175,20 @@ def test_agent_token_fetches_page_pdf(client, db, owner):
     assert resp.content == b"%PDF-1.4 fake"
 
 
+def test_storage_error_is_a_generic_500_logged_server_side(client, db, owner, caplog):
+    page = _page(db, _notebook(db, owner, "nb-1"), 1)
+    storage = client.app.dependency_overrides[get_storage_service]()
+    storage.download_file.side_effect = RuntimeError("bucket rmirror-secret-name: access denied")
+
+    with caplog.at_level("ERROR"):
+        resp = client.get(f"{API}/sync/pages/{page.id}/pdf", headers=_agent(owner))
+
+    assert resp.status_code == 500
+    assert "rmirror-secret-name" not in resp.text
+    assert resp.json()["detail"] == "Error retrieving PDF"
+    assert "rmirror-secret-name" in caplog.text
+
+
 def test_other_users_page_pdf_is_403(client, db, owner, stranger):
     page = _page(db, _notebook(db, stranger, "nb-theirs"), 1)
 
