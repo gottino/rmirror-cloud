@@ -49,7 +49,8 @@ struct FirstSyncResultView: View {
         return false
     }
 
-    private var isCleanSync: Bool { progress.outcome == .success }
+    /// A finished sync that was not clean: its title and counts go beside the page. Nothing while it runs.
+    private var showsResultDetails: Bool { progress.hasFinishedResult && progress.outcome != .success }
 
     /// Notebooks other than the one shown, for the footer.
     private var otherNotebooks: Int { max(selectedNotebookUUIDs.count - 1, 0) }
@@ -66,7 +67,7 @@ struct FirstSyncResultView: View {
             }
             PageBesideText(pdf: pdf, text: page.ocrText ?? "", pageLabel: OnboardingCopy.pageAccessibility,
                            textLabel: OnboardingCopy.pageTextAccessibility)
-            if !isCleanSync {
+            if showsResultDetails {
                 // A partial, stopped or failed sync keeps its explanation next to the page.
                 VStack(alignment: .leading, spacing: Theme.Space.xs) {
                     Text(SharedCopy.resultTitle(progress)).font(.headline)

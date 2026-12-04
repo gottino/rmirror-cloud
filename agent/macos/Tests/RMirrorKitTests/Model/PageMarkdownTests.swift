@@ -36,4 +36,11 @@ final class PageMarkdownTests: XCTestCase {
         XCTAssertEqual(FirstPageLoader.candidate(in: list)?.uuid, "c")
         XCTAssertNil(FirstPageLoader.candidate(in: [nb("a", selected: false, synced: 5)]))
     }
+
+    func testResultShowsOnlyOnceTheSyncHasFinished() {
+        XCTAssertFalse(SyncProgress(state: .running).hasFinishedResult)
+        XCTAssertFalse(SyncProgress(state: .idle).hasFinishedResult)
+        XCTAssertTrue(Fixtures.readyState.sync.hasFinishedResult)
+        XCTAssertTrue(Fixtures.syncDonePartialState.sync.hasFinishedResult)
+    }
 }

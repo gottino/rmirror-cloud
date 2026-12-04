@@ -86,3 +86,9 @@ public struct FirstPageLoader: Sendable {
         }
     }
 }
+
+extension SyncProgress {
+    /// True once the sync has ended with an outcome. While it runs (or before it has one) the first-page
+    /// screen shows no result title or counts: they would say "Sync finished" mid-sync.
+    public var hasFinishedResult: Bool { state != .running && outcome != nil }
+}

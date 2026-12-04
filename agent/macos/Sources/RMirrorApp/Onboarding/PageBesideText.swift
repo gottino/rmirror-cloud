@@ -73,9 +73,9 @@ private struct PDFPageView: NSViewRepresentable {
     let data: Data
     let label: String
 
-    /// A cheap stand-in for the loaded data (size and end bytes), so an update need not compare the whole PDF.
-    final class Coordinator { var token: Int? }
-    private var token: Int { data.count &* 31 &+ (data.first.map(Int.init) ?? 0) &+ (data.last.map(Int.init) ?? 0) &* 7 }
+    /// The data the view shows. `Data` is copy on write, so keeping it costs nothing; comparing is a size check,
+    /// then one memcmp only when the sizes match.
+    final class Coordinator { var loaded: Data? }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> PDFView {
@@ -87,13 +87,13 @@ private struct PDFPageView: NSViewRepresentable {
         view.backgroundColor = NSColor.palette(Palette.paper)
         view.setAccessibilityLabel(label)
         view.document = PDFDocument(data: data)
-        context.coordinator.token = token
+        context.coordinator.loaded = data
         return view
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
-        guard context.coordinator.token != token else { return }
-        context.coordinator.token = token
+        guard context.coordinator.loaded != data else { return }
+        context.coordinator.loaded = data
         view.document = PDFDocument(data: data)
     }
 }

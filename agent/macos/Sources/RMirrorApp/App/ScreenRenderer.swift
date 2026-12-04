@@ -299,6 +299,8 @@ enum ScreenRenderer {
             main("first-sync-result", state: Fixtures.syncDonePartialState, guided: true),
             firstPage("first-page-ready", sampleReady, state: Fixtures.readyState),
             firstPage("first-page-ready-partial", sampleReady),
+            // Still syncing: only the page and the "syncing in the background" line, no result text.
+            firstPage("first-page-ready-running", sampleReady, state: syncing),
             firstPage("first-page-fallback", .fallback),
             mainList("ready"),
             mainList("ready-syncing", state: syncing),
