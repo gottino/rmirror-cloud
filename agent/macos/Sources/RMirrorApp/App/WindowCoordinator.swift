@@ -21,6 +21,8 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
     private let mainToolbar: MainToolbar?
     private var closeObserver: NSObjectProtocol?
     private var stage: Stage = .starting
+    /// True while the first-page screen shows a page: pages are then `firstPageWidth` wide, not `pageWidth`.
+    private var wantsWide = false
     private static let mainFrameName = "io.rmirror.agent.main"
 
     /// Sizes of the main window: the list screen is a resizable window; every other screen is a
@@ -30,6 +32,8 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         static let minimum = NSSize(width: 560, height: 420)
         static let standard = NSSize(width: 760, height: 560)
         static let pageWidth: CGFloat = 520
+        /// The first-page screen while it shows a page beside its text.
+        static let firstPageWidth: CGFloat = 880
         static let pageMinHeight: CGFloat = 300
         static let pageMaxHeight: CGFloat = 760
     }
@@ -70,6 +74,13 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Widens or narrows the page screens (the first page is wide), keeping the top left corner fixed.
+    func setWide(_ wide: Bool) {
+        guard wide != wantsWide else { return }
+        wantsWide = wide
+        fit(to: stage)
+    }
+
     private func apply(_ stage: Stage, to window: NSWindow) {
         if stage == .ready {
             // The toolbar first: adding it grows the frame, and the sizes below are the content's.
@@ -93,7 +104,7 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         window.contentView?.layoutSubtreeIfNeeded()
         let fitting = window.contentView?.fittingSize ?? .zero
         let height = min(max(fitting.height, MainWindowSize.pageMinHeight), MainWindowSize.pageMaxHeight)
-        let size = NSSize(width: MainWindowSize.pageWidth, height: height)
+        let size = NSSize(width: wantsWide ? MainWindowSize.firstPageWidth : MainWindowSize.pageWidth, height: height)
         window.contentMinSize = size
         window.contentMaxSize = size
         resize(window, to: size)

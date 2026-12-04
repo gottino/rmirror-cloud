@@ -29,6 +29,13 @@ public struct FirstPageLoader: Sendable {
         self.now = now
     }
 
+    /// The notebook the first-page screen shows: the first one in the first-sync selection (the saved
+    /// selection, in list order) that has pages on the server. `syncedPages` rather than `pageCount`, so a
+    /// notebook whose upload did not happen is not waited for. Nil when there is none (the fallback screen).
+    public static func candidate(in notebooks: [NotebookEntry]) -> NotebookEntry? {
+        notebooks.first { $0.selected && $0.syncedPages > 0 }
+    }
+
     public func load(notebook: NotebookEntry) async -> FirstPage {
         let start = now()
         let uuid = notebook.uuid

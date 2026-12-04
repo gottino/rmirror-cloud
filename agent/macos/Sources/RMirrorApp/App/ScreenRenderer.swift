@@ -262,6 +262,23 @@ enum ScreenRenderer {
             notebooks: [], totalPages: 0,
             quota: SuggestionQuota(limit: 200, remaining: 0), reason: .quotaExhausted)
 
+        let sampleReady = FirstPage.ready(
+            notebookName: "Meeting Notes", page: PageSummary(id: 1, pageNumber: 12, ocrStatus: "completed", ocrText: SamplePage.text),
+            pageCount: 12, pdf: SamplePage.pdf())
+        /// The first-sync result with a first page (or none, for the fallback). 880 wide when a page shows.
+        func firstPage(_ name: String, _ page: FirstPage) -> Screen {
+            var wide = false
+            if case .ready = page { wide = true }
+            return Screen(name: name, size: CGSize(width: wide ? WindowCoordinator.MainWindowSize.firstPageWidth : pageSize.width,
+                                                   height: pageSize.height), make: {
+                let api = MockLocalAPI(state: Fixtures.syncDonePartialState, notebooks: Fixtures.readyNotebooks)
+                let store = AppStore.preview(state: Fixtures.syncDonePartialState, api: api,
+                                             notebooks: Fixtures.readyNotebooks.notebooks,
+                                             settings: Fixtures.settings, guidedSyncActive: true)
+                return AnyView(FirstSyncResultView(previewPage: page).environmentObject(store).rmScreen())
+            }, fitsContent: true)
+        }
+
         return [
             main("starting", core: .starting, state: nil),
             main("core-port-in-use", core: .failed(.portInUse), state: nil),
@@ -280,6 +297,8 @@ enum ScreenRenderer {
             firstSyncChoose("first-sync-choose", ticked: ["nb-kickoff", "nb-roadmap"]),
             main("first-sync-progress", state: Fixtures.firstSyncRunningState, guided: true),
             main("first-sync-result", state: Fixtures.syncDonePartialState, guided: true),
+            firstPage("first-page-ready", sampleReady),
+            firstPage("first-page-fallback", .fallback),
             mainList("ready"),
             mainList("ready-syncing", state: syncing),
             // A tick made while a sync runs: the subtitle says it follows.
@@ -368,5 +387,67 @@ private struct RenderedTitleBar: View {
 
     private func icon(_ symbol: String) -> some View {
         Button {} label: { Image(systemName: symbol) }.buttonStyle(.bordered)
+    }
+}
+
+/// Screenshots only: a one-page sample PDF drawn in code (the package has no resources to bundle it from),
+/// a few handwriting-like strokes under an underlined heading, and the text a recogniser would give for it.
+private enum SamplePage {
+    static let text = """
+    # Meeting notes
+
+    - Ask about the launch date
+    - Send the draft to Anna
+    - Book the room for Thursday
+    """
+
+    static func pdf() -> Data {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 420, height: 560)
+        guard let consumer = CGDataConsumer(data: data as CFMutableData),
+              let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
+        context.beginPDFPage(nil)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(box)
+        context.setStrokeColor(CGColor(red: 0.12, green: 0.14, blue: 0.3, alpha: 1))
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+
+        // The heading, underlined.
+        context.setLineWidth(2.2)
+        scribble(context, from: CGPoint(x: 40, y: 490), width: 190, amplitude: 9, seed: 1)
+        context.setLineWidth(1.6)
+        context.move(to: CGPoint(x: 38, y: 474))
+        context.addCurve(to: CGPoint(x: 236, y: 476), control1: CGPoint(x: 100, y: 470), control2: CGPoint(x: 170, y: 480))
+        context.strokePath()
+
+        // Three bullets, each a dot and a wavy line.
+        context.setLineWidth(1.8)
+        context.setFillColor(CGColor(red: 0.12, green: 0.14, blue: 0.3, alpha: 1))
+        for (index, width) in [230.0, 200.0, 245.0].enumerated() {
+            let y = 420 - CGFloat(index) * 44
+            context.fillEllipse(in: CGRect(x: 42, y: y + 4, width: 6, height: 6))
+            scribble(context, from: CGPoint(x: 62, y: y), width: CGFloat(width), amplitude: 7, seed: index + 3)
+        }
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
+    /// A wavering line of loops, like writing seen from far away.
+    private static func scribble(_ context: CGContext, from start: CGPoint, width: CGFloat, amplitude: CGFloat, seed: Int) {
+        context.move(to: start)
+        var x = start.x
+        var step = 0
+        while x < start.x + width {
+            let jitter = CGFloat((seed * 7 + step * 13) % 5) - 2
+            let next = x + 13
+            context.addCurve(to: CGPoint(x: next, y: start.y + jitter),
+                             control1: CGPoint(x: x + 3, y: start.y + amplitude + jitter),
+                             control2: CGPoint(x: x + 9, y: start.y - amplitude * 0.6))
+            x = next
+            step += 1
+        }
+        context.strokePath()
     }
 }

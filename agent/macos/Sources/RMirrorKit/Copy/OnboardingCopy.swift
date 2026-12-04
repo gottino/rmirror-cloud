@@ -161,6 +161,30 @@ public enum OnboardingCopy {
     public static let openOnWeb = "Open My Notebooks on the Web"
     public static let whatHappensNext = "From now on, new and changed pages sync automatically."
 
+    // MARK: First sync: the first page
+
+    public static let firstPageTitle = "Your handwriting is now searchable"
+    /// "Meeting Notes · page 12 of 12": the notebook the page is from and where it sits in it.
+    public static func firstPageSubtitle(notebook: String, page: Int, of count: Int) -> String {
+        "\(notebook) \u{00B7} page \(page) of \(count)"
+    }
+    /// The footer line; empty when this notebook is the only one.
+    public static func moreSyncing(notebooks: Int) -> String {
+        guard notebooks > 0 else { return "" }
+        return notebooks == 1 ? "1 more notebook is syncing in the background."
+                              : "\(notebooks) more notebooks are syncing in the background."
+    }
+    /// Opens the website in the browser, so no ellipsis (nothing more is asked for in the app).
+    public static let seeItOnWeb = "See It on the Web"
+    /// Leaves the guided sync for the main window; the default action of the first-page screen.
+    public static let openRMirror = "Open rMirror"
+    /// Under the result text while the page is being fetched.
+    public static let loadingFirstPage = "Getting your first page"
+    /// Read aloud for the page image.
+    public static let pageAccessibility = "Your reMarkable page"
+    /// Read aloud for the recognised text beside it.
+    public static let pageTextAccessibility = "The text of your page"
+
     // MARK: Step markers and problem screens
 
     /// The marker that shows where first run is: "1 Sign In · 2 Folder Access · 3 Notebooks · 4 First Sync".
@@ -191,7 +215,7 @@ public enum OnboardingCopy {
     public static var controlStrings: [String] {
         [
             tryAgain, quit, cancel, done, signIn, openSignInAgain, getRemarkableApp, openSystemSettings, reopen,
-            chooseDifferent, backToSuggestion, openOnWeb, showLog, contactSupport,
+            chooseDifferent, backToSuggestion, openOnWeb, seeItOnWeb, openRMirror, showLog, contactSupport,
             syncButton(notebooks: 1, pages: 1), syncButton(notebooks: 3, pages: 23),
             uploadNowButton(notebooks: 1, pages: 1), uploadNowButton(notebooks: 3, pages: 23),
         ] + steps
@@ -226,6 +250,9 @@ public enum OnboardingCopy {
             noPagesLeftUploadNote(resetDay: "1 December"), noPagesLeftUploadNote(resetDay: nil),
             progressTitle, progressReassurance,
             openOnWeb, whatHappensNext, showLog, contactSupport,
+            firstPageTitle, firstPageSubtitle(notebook: "Meeting Notes", page: 12, of: 12),
+            moreSyncing(notebooks: 1), moreSyncing(notebooks: 2), seeItOnWeb, openRMirror, loadingFirstPage,
+            pageAccessibility, pageTextAccessibility,
             folderRow(name: "Work", notebooks: 5), folderRow(name: "Home", notebooks: 1),
             stepAccessibility(step: 0), stepAccessibility(step: 3),
             coreProblemCause(.portInUse), coreProblemCause(.cannotLaunch("x")), coreProblemCause(.readyTimeout),

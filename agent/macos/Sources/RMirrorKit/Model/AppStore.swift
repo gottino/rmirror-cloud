@@ -401,6 +401,19 @@ public final class AppStore: ObservableObject {
         }
     }
 
+    /// Fetches the first page for the first-page screen. Re-reads the notebook list first (it was loaded before
+    /// the sync), then waits for the newest page of the first synced notebook. Never throws; `.fallback`
+    /// when there is nothing to show, no core, or the task is cancelled.
+    public func loadFirstPage() async -> FirstPage {
+        await reloadNotebooks()
+        guard let api, !Task.isCancelled, let notebook = FirstPageLoader.candidate(in: notebooks) else { return .fallback }
+        return await FirstPageLoader(api: api).load(notebook: notebook)
+    }
+
+    /// True while the first-page screen shows a page: the window is wide. The window coordinator watches it.
+    @Published public private(set) var wantsWideWindow = false
+    public func setWantsWideWindow(_ wide: Bool) { if wantsWideWindow != wide { wantsWideWindow = wide } }
+
     /// Leaves the first-sync result screen for the main window.
     public func finishGuidedSync() {
         guidedSyncActive = false

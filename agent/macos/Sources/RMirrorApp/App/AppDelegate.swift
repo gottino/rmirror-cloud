@@ -93,6 +93,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] stage in self?.stageChanged(stage) }
             .store(in: &cancellables)
 
+        // The first-page screen widens the window while it shows a page.
+        store.$wantsWideWindow
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] wide in self?.windows.setWide(wide) }
+            .store(in: &cancellables)
+
         NSAppleEventManager.shared().setEventHandler(
             self,
             andSelector: #selector(handleURLEvent(_:withReply:)),
