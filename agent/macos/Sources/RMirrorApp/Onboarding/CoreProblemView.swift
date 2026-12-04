@@ -16,7 +16,6 @@ struct CoreProblemView: View {
         } actions: {
             if failure != .portInUse {
                 Button(OnboardingCopy.quit) { NSApp.terminate(nil) }
-                    .keyboardShortcut(.cancelAction)
             }
             Button(OnboardingCopy.contactSupport) { OnboardingSystem.contactSupport() }
             Button(OnboardingCopy.showLog) { OnboardingSystem.showLog() }
