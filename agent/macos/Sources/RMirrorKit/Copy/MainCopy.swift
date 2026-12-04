@@ -190,6 +190,8 @@ public enum MainCopy {
 
     /// Subtitle while a change waits for the running sync to finish.
     public static let queuedChange = "Will sync your changes when the current sync finishes"
+    /// Subtitle (and menu bar status) while a change could not be saved; it is tried again by itself.
+    public static let changesNotSaved = "Changes not saved"
 
     // MARK: Subtitle (title bar)
 
@@ -279,7 +281,7 @@ public enum MainCopy {
             changeSummary(added: 2, removed: 0, pagesToUpload: 31), changeSummary(added: 0, removed: 1, pagesToUpload: 0),
             changeSummary(added: 1, removed: 2, pagesToUpload: 1),
             overAllowance(remaining: 12), overAllowance(remaining: 1), overAllowance(remaining: 0),
-            queuedChange, folderSheetTitle(name: "Work", pages: 31, remaining: 12),
+            queuedChange, changesNotSaved, folderSheetTitle(name: "Work", pages: 31, remaining: 12),
             folderSheetTitle(name: "Home", pages: 1, remaining: 1), syncFolder, cancel, undoTick, undoUntick,
             tickActionName, untickActionName, signInProblemTitle, signInProblemBody, signIn,
             syncingSubtitle(uploaded: 3, total: 12), syncingSubtitle(uploaded: 3, total: nil), syncingSubtitle(uploaded: 0, total: nil),

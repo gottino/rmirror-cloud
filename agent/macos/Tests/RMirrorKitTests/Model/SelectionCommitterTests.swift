@@ -5,8 +5,11 @@ import XCTest
 @MainActor
 private final class SleepGate {
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// Every pause asked for, in order.
+    private(set) var durations: [Duration] = []
     var sleepers: Int { waiting.count }
     func sleep(_ duration: Duration) async throws {
+        durations.append(duration)
         await withCheckedContinuation { waiting.append($0) }
     }
     func releaseAll() {
@@ -43,8 +46,9 @@ final class SelectionCommitterTests: XCTestCase {
     /// Ticks, lets the debounce pass and waits for the commit to be sent and answered.
     private func tick(_ committer: SelectionCommitter, _ selection: [String], saved: Set<String> = []) async {
         let before = commits.count
+        let sleeping = gate.sleepers // a retry timer may be waiting already
         committer.change(to: selection, saved: saved)
-        await waitUntil { self.gate.sleepers > 0 }
+        await waitUntil { self.gate.sleepers > sleeping }
         gate.releaseAll()
         await waitUntil { self.commits.count > before && committer.phase != .committing }
     }
@@ -106,6 +110,60 @@ final class SelectionCommitterTests: XCTestCase {
         await tick(committer, ["a", "b"])
         XCTAssertEqual(commits, [.sync(["a"]), .sync(["a", "b"])])
         XCTAssertEqual(committer.phase, .idle)
+    }
+
+    func testFailedCommitIsRetriedAfterTheFailedRetryInterval() async {
+        gate = SleepGate()
+        commits = []
+        outcomes = [.failed(.cloudUnavailable), .failed(.cloudUnavailable)]
+        let committer = SelectionCommitter(failedRetryInterval: .seconds(30), sleep: { [gate] in try await gate.sleep($0) },
+                                           commit: { [unowned self] kind in
+            self.commits.append(kind)
+            return self.outcomes.isEmpty ? .done : self.outcomes.removeFirst()
+        })
+        await tick(committer, ["a"])
+        XCTAssertEqual(committer.phase, .failed(.cloudUnavailable))
+        await waitUntil { self.gate.sleepers == 1 }
+        XCTAssertEqual(gate.durations.last, .seconds(30))
+
+        gate.releaseAll()
+        await waitUntil { self.commits.count == 2 && committer.phase != .committing }
+        XCTAssertEqual(committer.phase, .failed(.cloudUnavailable), "failed again: armed again")
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { committer.phase == .idle }
+        XCTAssertEqual(commits, [.sync(["a"]), .sync(["a"]), .sync(["a"])])
+    }
+
+    func testAStaleFailedRetryDoesNothingAfterANewChange() async {
+        let committer = makeCommitter()
+        outcomes = [.failed(.other)]
+        await tick(committer, ["a"])
+        await waitUntil { self.gate.sleepers == 1 }
+        // A new change before the retry: its own debounce sends it; the old retry timer is stale.
+        await tick(committer, ["a", "b"])
+        await waitUntil { committer.phase == .idle }
+        gate.releaseAll()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(commits, [.sync(["a"]), .sync(["a", "b"])])
+    }
+
+    func testUnsavedProblemStaysUntilACommitSucceeds() async {
+        let committer = makeCommitter()
+        XCTAssertNil(committer.unsavedProblem)
+        outcomes = [.failed(.notSignedIn), .busy]
+        await tick(committer, ["a"])
+        XCTAssertEqual(committer.unsavedProblem, .notSignedIn)
+
+        // The retry finds a sync running: queued, still not saved.
+        await waitUntil { self.gate.sleepers == 1 }
+        gate.releaseAll()
+        await waitUntil { committer.phase == .queued }
+        XCTAssertEqual(committer.unsavedProblem, .notSignedIn)
+
+        committer.syncFinished()
+        await waitUntil { committer.phase == .idle }
+        XCTAssertNil(committer.unsavedProblem)
     }
 
     func testChangeDuringCommitRearmsDebounceAfterIt() async {
@@ -263,6 +321,19 @@ final class SelectionCommitterTests: XCTestCase {
         gate.releaseAll()
         try? await Task.sleep(nanoseconds: 30_000_000)
         XCTAssertTrue(commits.isEmpty, "the stale debounce must not commit")
+    }
+
+    func testNothingStartsByItselfOnceQuitting() async {
+        let committer = makeCommitter()
+        outcomes = [.failed(.cloudUnavailable)]
+        await tick(committer, ["a"])
+        await waitUntil { self.gate.sleepers == 1 }
+        let adds = await committer.flushForQuit()
+        XCTAssertEqual(adds, ["a"])
+        gate.releaseAll()
+        committer.syncFinished()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(commits, [.sync(["a"])], "no retry while quitting: the sync could not finish")
     }
 
     func testFlushForQuitWhenIdleCommitsNothing() async {

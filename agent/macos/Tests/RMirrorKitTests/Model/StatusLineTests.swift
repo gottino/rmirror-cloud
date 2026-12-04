@@ -23,8 +23,16 @@ final class StatusLineTests: XCTestCase {
         XCTAssertEqual(subtitle(state, running: false, phase: .queued), MainCopy.queuedChange)
     }
 
+    func testFailedChangeWinsOverEverythingButIsNotQueued() {
+        var state = syncing(uploaded: 3, total: 12)
+        state.queue.pausedReason = .quota
+        XCTAssertEqual(subtitle(state, running: false, phase: .failed(.cloudUnavailable)), "Changes not saved")
+        XCTAssertEqual(subtitle(Fixtures.readyState, phase: .failed(.notSignedIn)), MainCopy.changesNotSaved)
+        XCTAssertEqual(subtitle(nil, phase: .failed(.coreUnreachable)), MainCopy.changesNotSaved)
+    }
+
     func testOtherCommitterPhasesDoNotChangeTheSubtitle() {
-        for phase in [SelectionCommitter.Phase.idle, .waiting, .committing, .failed(.other)] {
+        for phase in [SelectionCommitter.Phase.idle, .waiting, .committing] {
             XCTAssertEqual(subtitle(syncing(uploaded: 3, total: 12), phase: phase), "Syncing 3 of 12 pages…")
         }
     }

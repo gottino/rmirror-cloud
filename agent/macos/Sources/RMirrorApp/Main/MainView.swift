@@ -22,6 +22,8 @@ struct MainView: View {
     /// What the last change that started a sync means, for a few seconds.
     @State private var changeMessage: String?
     @State private var changeMessageID = 0
+    /// Why the last tick change could not be saved (`SelectionCommitter.unsavedProblem`).
+    @State private var unsavedProblem: ActionProblem?
 
     /// How long the footer says what a change means.
     static let changeMessageDuration: Duration = .seconds(4)
@@ -83,6 +85,9 @@ struct MainView: View {
             guard changeMessage != nil else { return }
             try? await Task.sleep(for: Self.changeMessageDuration)
             if !Task.isCancelled { changeMessage = nil }
+        }
+        .onReceive(commands?.committer.$unsavedProblem.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) {
+            unsavedProblem = $0
         }
         .onReceive(commands?.committedChanges.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { message in
             changeMessage = message
@@ -150,9 +155,14 @@ struct MainView: View {
 
     // MARK: Footer
 
-    /// A change that could not be saved, or a sync that finished with problems. Stays until resolved.
     private var problemLine: String? {
-        if let problem = store.problem { return SharedCopy.problem(problem) }
+        Self.problemLine(unsaved: unsavedProblem, problem: store.problem, finishedSync: finishedSync)
+    }
+
+    /// A tick change that could not be saved (kept until a commit succeeds, whatever else the user does),
+    /// another action that failed, or a sync that finished with problems. Stays until resolved.
+    static func problemLine(unsaved: ActionProblem?, problem: ActionProblem?, finishedSync: SyncProgress?) -> String? {
+        if let problem = unsaved ?? problem { return SharedCopy.problem(problem) }
         if let finishedSync { return SharedCopy.resultTitle(finishedSync) }
         return nil
     }

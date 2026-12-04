@@ -30,14 +30,19 @@ public final class SelectionCommitter: ObservableObject {
         case committing
         /// A sync was already running; the latest selection goes out when it finishes.
         case queued
-        /// The last request failed. The selection stays as the user left it; the next change tries again.
+        /// The last request failed. The selection stays as the user left it; it is tried again after
+        /// `failedRetryInterval`, or at once with the next change.
         case failed(ActionProblem)
     }
 
     @Published public private(set) var phase: Phase = .idle
+    /// Why the user's last change could not be saved. Set when a request fails and kept, through retries
+    /// and a queued follow-up, until a request succeeds: the footer shows it.
+    @Published public private(set) var unsavedProblem: ActionProblem?
 
     private let debounce: Duration
     private let queuedRetryInterval: Duration
+    private let failedRetryInterval: Duration
     private let sleep: (Duration) async throws -> Void
     private let commit: (CommitKind) async -> CommitOutcome
 
@@ -54,17 +59,22 @@ public final class SelectionCommitter: ObservableObject {
     private var changedWhileCommitting = false
     /// The running sync finished while the request that found it running was still in flight.
     private var syncFinishedWhileCommitting = false
-    /// Numbers each stay in `.queued`; a retry timer from an older stay (or a started follow-up) is stale.
-    private var queueToken = 0
+    /// Numbers each stay in `.queued` or `.failed`; a retry timer from an older stay (or a started
+    /// request) is stale.
+    private var retryToken = 0
+    /// Set by `flushForQuit`: no retry or follow-up starts a request any more.
+    private var quitting = false
 
     public init(
         debounce: Duration = .milliseconds(500),
         queuedRetryInterval: Duration = .seconds(10),
+        failedRetryInterval: Duration = .seconds(30),
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         commit: @escaping (CommitKind) async -> CommitOutcome
     ) {
         self.debounce = debounce
         self.queuedRetryInterval = queuedRetryInterval
+        self.failedRetryInterval = failedRetryInterval
         self.sleep = sleep
         self.commit = commit
     }
@@ -89,7 +99,7 @@ public final class SelectionCommitter: ObservableObject {
     /// running is still in flight, the follow-up goes out as soon as it answers.
     public func syncFinished() {
         switch phase {
-        case .queued: start(kind: kind(for: latest))
+        case .queued: if !quitting { start(kind: kind(for: latest)) }
         case .committing: syncFinishedWhileCommitting = true
         case .idle, .waiting, .failed: break
         }
@@ -102,7 +112,9 @@ public final class SelectionCommitter: ObservableObject {
     /// - Returns: the notebooks the user ticked that the core has not synced, in selection order.
     @discardableResult
     public func flushForQuit() async -> [String] {
+        quitting = true
         generation += 1
+        retryToken += 1
         while phase == .committing, let running = inFlight { await running.value }
         switch phase {
         case .waiting, .queued, .failed:
@@ -135,15 +147,15 @@ public final class SelectionCommitter: ObservableObject {
     }
 
     /// A sync that is never seen running (too short to poll, or its start failed) never reports
-    /// finishing: look again now and then.
-    private func armQueuedRetry() {
-        queueToken += 1
-        let token = queueToken
-        let wait = queuedRetryInterval
+    /// finishing: look again now and then. A failed request is tried again too (the core may be back,
+    /// the user signed in again, the cloud answering).
+    private func armRetry(after wait: Duration, while expected: @escaping (Phase) -> Bool) {
+        retryToken += 1
+        let token = retryToken
         let sleep = self.sleep
         Task { [weak self] in
             do { try await sleep(wait) } catch { return }
-            guard let self, self.queueToken == token, self.phase == .queued else { return }
+            guard let self, !self.quitting, self.retryToken == token, expected(self.phase) else { return }
             self.start(kind: self.kind(for: self.latest))
         }
     }
@@ -152,7 +164,7 @@ public final class SelectionCommitter: ObservableObject {
         phase = .committing
         changedWhileCommitting = false
         syncFinishedWhileCommitting = false
-        queueToken += 1
+        retryToken += 1
         sending = kind
         let commit = self.commit
         inFlight = Task { [weak self] in
@@ -164,7 +176,7 @@ public final class SelectionCommitter: ObservableObject {
     private func finish(_ outcome: CommitOutcome) {
         let again = changedWhileCommitting
         changedWhileCommitting = false
-        if outcome == .busy, syncFinishedWhileCommitting {
+        if outcome == .busy, syncFinishedWhileCommitting, !quitting {
             start(kind: kind(for: latest))
             return
         }
@@ -174,11 +186,15 @@ public final class SelectionCommitter: ObservableObject {
             case .sync(let uuids)?, .save(let uuids)?: saved = Set(uuids)
             case nil: break
             }
+            unsavedProblem = nil
             phase = .idle
         case .busy:
             phase = .queued
-            armQueuedRetry()
-        case .failed(let problem): phase = .failed(problem)
+            armRetry(after: queuedRetryInterval) { $0 == .queued }
+        case .failed(let problem):
+            unsavedProblem = problem
+            phase = .failed(problem)
+            armRetry(after: failedRetryInterval) { if case .failed = $0 { return true } else { return false } }
         }
         // Changes made during the request: a failure or "done" is followed by a fresh debounce;
         // after "busy" they simply replace the queued selection.

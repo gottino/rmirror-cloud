@@ -31,7 +31,8 @@ final class SelectionRoundTripTests: XCTestCase {
                                                  preferences: preferences))
         store.coreStatusChanged(.running(connection))
         await waitUntil { store.stage == .ready && store.notebooksLoaded }
-        let committer = SelectionCommitter(debounce: .zero, queuedRetryInterval: .seconds(3600)) { [weak store] kind in
+        let committer = SelectionCommitter(debounce: .zero, queuedRetryInterval: .seconds(3600),
+                                           failedRetryInterval: .seconds(3600)) { [weak store] kind in
             guard let store else { return .failed(.coreUnreachable) }
             return await store.commit(kind)
         }
@@ -153,5 +154,30 @@ final class SelectionRoundTripTests: XCTestCase {
         await waitUntil { nextCommands.committer.phase == .idle && !self.startSyncs(nextAPI).isEmpty }
         XCTAssertTrue(Set(startSyncs(nextAPI).last.flatMap { $0 } ?? []).contains("nb-ideas"))
         XCTAssertTrue(nextStore.unsyncedAdds.isEmpty)
+    }
+
+    /// A change that could not be saved keeps its footer line until a commit succeeds: Sync Now, which
+    /// clears the store's own problem, must not take it away.
+    func testFooterKeepsTheUnsavedChangeLineThroughSyncNow() async {
+        let (api, store, commands) = await makeApp()
+        let model = makeModel(store, commands)
+        api.actionResult = .failure(.api(code: .cloudError, status: 502, detail: nil))
+        model.toggle(.notebook("nb-ideas"))
+        await waitUntil { if case .failed = commands.committer.phase { return true } else { return false } }
+        let line = SharedCopy.problem(.cloudUnavailable)
+        XCTAssertEqual(MainView.problemLine(unsaved: commands.committer.unsavedProblem, problem: store.problem,
+                                            finishedSync: nil), line)
+
+        api.actionResult = .success(())
+        await store.syncNow()
+        XCTAssertNil(store.problem)
+        XCTAssertEqual(MainView.problemLine(unsaved: commands.committer.unsavedProblem, problem: store.problem,
+                                            finishedSync: nil), line, "Sync Now did not save the change")
+
+        // The next change goes through: the line goes.
+        model.toggle(.notebook("nb-garden"))
+        await waitUntil { commands.committer.phase == .idle }
+        XCTAssertNil(MainView.problemLine(unsaved: commands.committer.unsavedProblem, problem: store.problem,
+                                          finishedSync: nil))
     }
 }
