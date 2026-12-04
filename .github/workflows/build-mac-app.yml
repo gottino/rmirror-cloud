@@ -13,6 +13,10 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    # Same Xcode as the agent-macos-checks job in ci.yml, so the app ships from the
+    # compiler its tests ran on (see the note there).
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     timeout-minutes: 60
 
     steps:
