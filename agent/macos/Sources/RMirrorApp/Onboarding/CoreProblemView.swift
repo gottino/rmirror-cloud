@@ -16,7 +16,7 @@ struct CoreProblemView: View {
         ) {
             if failure == .portInUse {
                 Text(OnboardingCopy.otherCopyHowTo)
-                    .font(Theme.Font.body)
+                    .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } actions: {

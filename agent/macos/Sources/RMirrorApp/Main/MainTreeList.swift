@@ -111,9 +111,9 @@ struct MainNoSynced: View {
     var body: some View {
         VStack(spacing: Theme.Space.s) {
             Text(MainCopy.noSyncedTitle)
-                .font(Theme.Font.bodyStrong)
+                .font(.body.weight(.medium))
             Text(MainCopy.noSyncedBody)
-                .font(Theme.Font.caption)
+                .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
             Button(MainCopy.showAllNotebooks, action: onShowAll)
                 .buttonStyle(.rmLink)

@@ -55,13 +55,13 @@ struct OnboardingScaffold<Content: View, Actions: View>: View {
                     .accessibilityHidden(true)
             }
             Text(title)
-                .font(Theme.Font.title)
+                .font(.title2)
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let message {
                 Text(message)
-                    .font(Theme.Font.body)
+                    .font(.body)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -102,7 +102,7 @@ struct OnboardingStep<Accessory: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.m) {
             Text("\(number)")
-                .font(Theme.Font.label)
+                .font(.caption)
                 .foregroundStyle(Theme.text)
                 .frame(width: 22, height: 22)
                 .background(Circle().fill(Theme.surfaceSunken))
@@ -110,7 +110,7 @@ struct OnboardingStep<Accessory: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 Text(text)
-                    .font(Theme.Font.body)
+                    .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("Step \(number): \(text)")
                 accessory
@@ -134,7 +134,7 @@ struct OnboardingWaitingLine: View {
         HStack(spacing: Theme.Space.s) {
             ProgressView().controlSize(.small)
             Text(text)
-                .font(Theme.Font.body)
+                .font(.body)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -149,7 +149,7 @@ struct OnboardingProblemLine: View {
     var body: some View {
         if let problem {
             Text(SharedCopy.problem(problem))
-                .font(Theme.Font.body)
+                .font(.body)
                 .foregroundStyle(Theme.danger)
                 .fixedSize(horizontal: false, vertical: true)
         }

@@ -13,12 +13,12 @@ struct FirstSyncProgressView: View {
                 progressBar
                 HStack(alignment: .firstTextBaseline) {
                     Text(SharedCopy.progressLine(counts))
-                        .font(Theme.Font.bodyStrong)
+                        .font(.body.weight(.medium))
                         .monospacedDigit()
                     Spacer(minLength: Theme.Space.m)
                     if let notebookLine = SharedCopy.notebookProgressLine(counts) {
                         Text(notebookLine)
-                            .font(Theme.Font.body)
+                            .font(.body)
                             .foregroundStyle(Theme.textSecondary)
                             .monospacedDigit()
                     }
@@ -27,7 +27,7 @@ struct FirstSyncProgressView: View {
             .rmCard()
 
             Text(OnboardingCopy.progressReassurance)
-                .font(Theme.Font.body)
+                .font(.body)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         } actions: {

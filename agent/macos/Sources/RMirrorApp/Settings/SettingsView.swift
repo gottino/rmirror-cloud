@@ -30,14 +30,14 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
                 if let problem = store.settingsProblem {
                     Text(SharedCopy.problem(problem))
-                        .font(Theme.Font.caption)
+                        .font(.callout)
                         .foregroundStyle(Theme.danger)
                         .accessibilityLabel(SharedCopy.problem(problem))
                 }
                 if store.settings == nil {
                     HStack(spacing: Theme.Space.s) {
                         ProgressView().controlSize(.small)
-                        Text(SettingsCopy.loading).font(Theme.Font.body).foregroundStyle(Theme.textSecondary)
+                        Text(SettingsCopy.loading).font(.body).foregroundStyle(Theme.textSecondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -70,7 +70,7 @@ struct SettingsView: View {
     private var general: some View {
         section(SettingsCopy.generalHeading) {
             HStack {
-                Text(SettingsCopy.openAtLogin).font(Theme.Font.body)
+                Text(SettingsCopy.openAtLogin).font(.body)
                 Spacer()
                 Toggle(SettingsCopy.openAtLogin, isOn: Binding(
                     get: { loginEnabled },
@@ -85,14 +85,14 @@ struct SettingsView: View {
             }
             if loginNeedsApproval {
                 VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                    Text(SettingsCopy.loginItemOff).font(Theme.Font.caption).foregroundStyle(Theme.textSecondary)
+                    Text(SettingsCopy.loginItemOff).font(.callout).foregroundStyle(Theme.textSecondary)
                     Button(SettingsCopy.openLoginItems) { LoginItem.openSystemSettings() }
                         .buttonStyle(.rmLink)
                 }
             }
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 HStack {
-                    Text(SettingsCopy.openRemarkableAtStart).font(Theme.Font.body)
+                    Text(SettingsCopy.openRemarkableAtStart).font(.body)
                     Spacer()
                     Toggle(SettingsCopy.openRemarkableAtStart, isOn: Binding(
                         get: { store.opensRemarkableAppAtStart },
@@ -103,7 +103,7 @@ struct SettingsView: View {
                     .accessibilityLabel(SettingsCopy.openRemarkableAtStart)
                 }
                 Text(SettingsCopy.openRemarkableAtStartExplanation)
-                    .font(Theme.Font.caption).foregroundStyle(Theme.textSecondary)
+                    .font(.callout).foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -116,8 +116,8 @@ struct SettingsView: View {
             if let email = store.state?.auth.email, store.state?.auth.signedIn == true {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(SettingsCopy.signedInAs).font(Theme.Font.caption).foregroundStyle(Theme.textSecondary)
-                        Text(email).font(Theme.Font.body).textSelection(.enabled)
+                        Text(SettingsCopy.signedInAs).font(.callout).foregroundStyle(Theme.textSecondary)
+                        Text(email).font(.body).textSelection(.enabled)
                     }
                     .accessibilityElement(children: .combine)
                     Spacer()
@@ -128,9 +128,9 @@ struct SettingsView: View {
                 }
                 if confirmingSignOut {
                     VStack(alignment: .leading, spacing: Theme.Space.s) {
-                        Text(SettingsCopy.signOutConfirmTitle).font(Theme.Font.bodyStrong)
+                        Text(SettingsCopy.signOutConfirmTitle).font(.body.weight(.medium))
                         Text(SettingsCopy.signOutConfirmBody)
-                            .font(Theme.Font.caption).foregroundStyle(Theme.textSecondary)
+                            .font(.callout).foregroundStyle(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Button(SettingsCopy.signOutConfirmAction) {
@@ -147,7 +147,7 @@ struct SettingsView: View {
                     .accessibilityElement(children: .contain)
                 }
             } else {
-                Text(SettingsCopy.notSignedIn).font(Theme.Font.body).foregroundStyle(Theme.textSecondary)
+                Text(SettingsCopy.notSignedIn).font(.body).foregroundStyle(Theme.textSecondary)
             }
         }
     }
@@ -173,7 +173,7 @@ struct SettingsView: View {
                                     }
                                 }
                             ))
-                            .font(Theme.Font.body)
+                            .font(.body)
                             .toggleStyle(.switch)
                             Spacer()
                             if limitEnabled {
@@ -188,17 +188,17 @@ struct SettingsView: View {
                             }
                         }
                         Text(SettingsCopy.limitPagesExplanation)
-                            .font(Theme.Font.caption).foregroundStyle(Theme.textSecondary)
+                            .font(.callout).foregroundStyle(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if limitError {
-                            Text(SettingsCopy.pageLimitInvalid).font(Theme.Font.caption).foregroundStyle(Theme.danger)
+                            Text(SettingsCopy.pageLimitInvalid).font(.callout).foregroundStyle(Theme.danger)
                         }
                     }
                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                        Text(SettingsCopy.folderLabel).font(Theme.Font.caption).foregroundStyle(Theme.textSecondary)
+                        Text(SettingsCopy.folderLabel).font(.callout).foregroundStyle(Theme.textSecondary)
                         HStack(alignment: .top) {
                             Text(settings.sourceDirectory ?? SettingsCopy.folderNotSet)
-                                .font(Theme.Font.caption)
+                                .font(.callout)
                                 .lineLimit(3)
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
@@ -210,7 +210,7 @@ struct SettingsView: View {
                 }
                 .padding(.top, Theme.Space.s)
             } label: {
-                Text(SettingsCopy.moreOptions).font(Theme.Font.bodyStrong)
+                Text(SettingsCopy.moreOptions).font(.body.weight(.medium))
             }
         }
     }
@@ -221,13 +221,13 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             DisclosureGroup(isExpanded: $showDeveloper) {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
-                    Text(SettingsCopy.Developer.note).font(Theme.Font.caption).foregroundStyle(Theme.textSecondary)
+                    Text(SettingsCopy.Developer.note).font(.callout).foregroundStyle(Theme.textSecondary)
                     Picker(SettingsCopy.Developer.server, selection: $server) {
                         Text(SettingsCopy.Developer.production).tag(ServerChoice.production)
                         Text(SettingsCopy.Developer.staging).tag(ServerChoice.staging)
                         Text(SettingsCopy.Developer.custom).tag(ServerChoice.custom)
                     }
-                    .font(Theme.Font.caption)
+                    .font(.callout)
                     .onChange(of: server) { _ in urlError = false; needsSignIn = false }
                     if server == .custom {
                         TextField(SettingsCopy.Developer.urlPlaceholder, text: $customURL)
@@ -235,7 +235,7 @@ struct SettingsView: View {
                             .accessibilityLabel(SettingsCopy.Developer.urlLabel)
                             .onSubmit { applyServer(settings) }
                         if urlError {
-                            Text(SettingsCopy.Developer.urlInvalid).font(Theme.Font.caption).foregroundStyle(Theme.danger)
+                            Text(SettingsCopy.Developer.urlInvalid).font(.callout).foregroundStyle(Theme.danger)
                         }
                     }
                     HStack {
@@ -244,13 +244,13 @@ struct SettingsView: View {
                             .disabled(!serverChanged(settings))
                         if needsSignIn {
                             Text(SettingsCopy.Developer.needsSignIn)
-                                .font(Theme.Font.caption).foregroundStyle(Theme.warning)
+                                .font(.callout).foregroundStyle(Theme.warning)
                         }
                     }
                 }
                 .padding(.top, Theme.Space.s)
             } label: {
-                Text(SettingsCopy.Developer.heading).font(Theme.Font.caption.weight(.medium))
+                Text(SettingsCopy.Developer.heading).font(.callout.weight(.medium))
                     .foregroundStyle(Theme.textSecondary)
             }
         }
@@ -263,7 +263,7 @@ struct SettingsView: View {
         let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         let text = (shortVersion ?? store.state?.coreVersion).map(SettingsCopy.version)
         return Group {
-            if let text { Text(text).font(Theme.Font.caption).foregroundStyle(Theme.textSecondary) }
+            if let text { Text(text).font(.callout).foregroundStyle(Theme.textSecondary) }
         }
     }
 
@@ -271,7 +271,7 @@ struct SettingsView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Text(title).font(Theme.Font.label).foregroundStyle(Theme.textSecondary)
+            Text(title).font(.caption).foregroundStyle(Theme.textSecondary)
                 .textCase(.uppercase)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: Theme.Space.m) { content() }

@@ -1,32 +1,37 @@
 import AppKit
+import RMirrorKit
 import SwiftUI
 
-/// rMirror's palette and shared controls. Every screen uses these; no view sets raw colours.
-///
-/// The light values are the product palette with the two contrast corrections from the
-/// November 2026 UX review (gray #6b6661, terracotta #b24a44) so body text and buttons meet
-/// WCAG AA. Each colour has a dark-mode partner chosen for the same contrast.
+/// rMirror's colours and spacing. Surfaces and text are system colours so the app follows the
+/// appearance, Increase Contrast and the user's accent surroundings; only the brand accent,
+/// the two status colours and the first-page paper come from `Palette`.
 enum Theme {
-    // Surfaces
-    static let background = Color(light: 0xFAF8F5, dark: 0x1E1D1B)
-    static let surface = Color(light: 0xFFFFFF, dark: 0x282724)
-    static let surfaceSunken = Color(light: 0xF2EEE6, dark: 0x232220)
-    static let border = Color(light: 0xE4DED3, dark: 0x3B3934)
-
-    // Text
-    static let text = Color(light: 0x2C2C2C, dark: 0xEDEAE3)
-    static let textSecondary = Color(light: 0x6B6661, dark: 0xA9A49A)
-    static let textOnAccent = Color(light: 0xFFFFFF, dark: 0x1E1D1B)
+    // Surfaces and text: system colours.
+    static let background = Color(nsColor: .windowBackgroundColor)
+    static let surface = Color(nsColor: .controlBackgroundColor)
+    static let surfaceSunken = Color(nsColor: .underPageBackgroundColor)
+    static let border = Color(nsColor: .separatorColor)
+    static let text = Color(nsColor: .labelColor)
+    static let textSecondary = Color(nsColor: .secondaryLabelColor)
+    static let textOnAccent = Color(Palette.accentLabel)
 
     // Brand and meaning. Accent is for the one main action on a screen.
-    static let accent = Color(light: 0xB24A44, dark: 0xE58F88)
-    static let accentPressed = Color(light: 0x983E39, dark: 0xD67B74)
-    static let accentTint = Color(light: 0xF6E5E3, dark: 0x3B2826)
-    static let success = Color(light: 0x3F6F52, dark: 0x9BC7A8)
-    static let successTint = Color(light: 0xE3EEE6, dark: 0x25352A)
-    static let warning = Color(light: 0x7A5A0C, dark: 0xE8C46B)
-    static let warningTint = Color(light: 0xF8ECC8, dark: 0x3A3118)
-    static let danger = Color(light: 0xA1382F, dark: 0xEF9D95)
+    static let accent = Color(Palette.accent)
+    static let accentPressed = Color(Palette.accent).opacity(0.8)
+    static let accentTint = Color(Palette.accent).opacity(0.15)
+    static let success = Color(Palette.success)
+    static let successTint = Color(Palette.success).opacity(0.15)
+    static let warning = Color(Palette.warning)
+    static let warningTint = Color(Palette.warning).opacity(0.15)
+    static let danger = Color(nsColor: .systemRed)
+
+    /// The first-page screen only: cream paper and charcoal ink in every appearance.
+    enum Paper {
+        static let background = Color(Palette.paper)
+        static let text = Color(Palette.paperText)
+        static let secondary = Color(Palette.paperSecondary)
+        static let heading = Color(Palette.paperHeading)
+    }
 
     enum Space {
         static let xs: CGFloat = 4
@@ -38,22 +43,24 @@ enum Theme {
 
     static let cornerRadius: CGFloat = 10
 
+    /// Everything else uses system text styles (`.body`, `.headline`, `.title2`, `.callout`, `.caption`).
     enum Font {
-        static let title = SwiftUI.Font.system(size: 24, weight: .semibold)
-        static let heading = SwiftUI.Font.system(size: 17, weight: .semibold)
-        static let body = SwiftUI.Font.system(size: 14)
-        static let bodyStrong = SwiftUI.Font.system(size: 14, weight: .medium)
-        static let caption = SwiftUI.Font.system(size: 12)
-        static let label = SwiftUI.Font.system(size: 11, weight: .semibold)
+        /// The page text on the first-page screen.
+        static let reading = SwiftUI.Font.system(size: 15)
     }
 }
 
 extension Color {
-    /// A colour that follows the system appearance.
-    init(light: UInt32, dark: UInt32) {
+    /// A brand colour that follows the appearance, including Increase Contrast.
+    init(_ palette: PaletteColor) {
         self.init(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return NSColor(hex: isDark ? dark : light)
+            let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            switch match {
+            case .darkAqua: return NSColor(hex: palette.dark)
+            case .accessibilityHighContrastAqua: return NSColor(hex: palette.lightHighContrast)
+            case .accessibilityHighContrastDarkAqua: return NSColor(hex: palette.darkHighContrast)
+            default: return NSColor(hex: palette.light)
+            }
         })
     }
 }
@@ -77,7 +84,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.Font.bodyStrong)
+            .font(.body.weight(.medium))
             .foregroundStyle(Theme.textOnAccent)
             .padding(.horizontal, 18)
             .padding(.vertical, 9)
@@ -97,7 +104,7 @@ struct SecondaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.Font.bodyStrong)
+            .font(.body.weight(.medium))
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -118,7 +125,7 @@ struct SecondaryButtonStyle: ButtonStyle {
 struct LinkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.Font.body)
+            .font(.body)
             .foregroundStyle(Theme.accent)
             .underline(configuration.isPressed)
             .contentShape(Rectangle())
@@ -167,7 +174,7 @@ struct StatusPill: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(foreground).frame(width: 7, height: 7)
-            Text(text).font(Theme.Font.caption.weight(.medium)).foregroundStyle(foreground)
+            Text(text).font(.callout.weight(.medium)).foregroundStyle(foreground)
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 4)

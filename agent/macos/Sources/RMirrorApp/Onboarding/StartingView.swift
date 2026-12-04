@@ -30,10 +30,10 @@ struct StartingView: View {
                 .controlSize(.regular)
                 .accessibilityHidden(true)
             Text(title)
-                .font(Theme.Font.heading)
+                .font(.headline)
                 .foregroundStyle(Theme.text)
             Text(message)
-                .font(Theme.Font.body)
+                .font(.body)
                 .foregroundStyle(Theme.textSecondary)
         }
         .multilineTextAlignment(.center)

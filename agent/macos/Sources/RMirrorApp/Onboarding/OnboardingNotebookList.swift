@@ -13,12 +13,12 @@ struct OnboardingNotebookRow: View {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.m) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name)
-                        .font(Theme.Font.bodyStrong)
+                        .font(.body.weight(.medium))
                         .foregroundStyle(Theme.text)
                         .lineLimit(2)
                     if let folder, !folder.isEmpty {
                         Text(folder)
-                            .font(Theme.Font.caption)
+                            .font(.callout)
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -26,7 +26,7 @@ struct OnboardingNotebookRow: View {
                 }
                 Spacer(minLength: Theme.Space.m)
                 Text(SharedCopy.pages(pages))
-                    .font(Theme.Font.body)
+                    .font(.body)
                     .foregroundStyle(Theme.textSecondary)
                     .monospacedDigit()
             }
@@ -78,7 +78,7 @@ struct OnboardingAllNotebooksList: View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             TextField(OnboardingCopy.searchPrompt, text: $query)
                 .textFieldStyle(.roundedBorder)
-                .font(Theme.Font.body)
+                .font(.body)
                 .accessibilityLabel(OnboardingCopy.searchPrompt)
                 .focused(searchFocused)
                 .onExitCommand { query = "" }
@@ -92,7 +92,7 @@ struct OnboardingAllNotebooksList: View {
                     }
                     if filtered.isEmpty {
                         Text(OnboardingCopy.noMatches(query.trimmingCharacters(in: .whitespacesAndNewlines)))
-                            .font(Theme.Font.body)
+                            .font(.body)
                             .foregroundStyle(Theme.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(Theme.Space.m)

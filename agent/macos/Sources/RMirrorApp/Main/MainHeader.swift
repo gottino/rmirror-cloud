@@ -17,7 +17,7 @@ struct MainHeader: View {
         HStack(alignment: .center, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(email ?? MainCopy.accountFallback)
-                    .font(Theme.Font.heading)
+                    .font(.headline)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .accessibilityLabel(email.map(MainCopy.signedInAs) ?? MainCopy.accountFallback)
@@ -66,11 +66,11 @@ struct MainAllowance: View {
         } else {
             HStack(spacing: Theme.Space.s) {
                 Text(SharedCopy.allowance(quota))
-                    .font(Theme.Font.body)
+                    .font(.body)
                     .monospacedDigit()
                 if let reset = SharedCopy.allowanceReset(quota) {
                     Text("·").foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
-                    Text(reset).font(Theme.Font.body).foregroundStyle(Theme.textSecondary)
+                    Text(reset).font(.body).foregroundStyle(Theme.textSecondary)
                 }
                 Spacer(minLength: Theme.Space.m)
                 if let used = NotebookList.allowanceUsedFraction(quota) {

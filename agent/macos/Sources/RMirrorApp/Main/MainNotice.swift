@@ -21,11 +21,11 @@ struct MainNotice<Actions: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 if let title {
-                    Text(title).font(Theme.Font.bodyStrong)
+                    Text(title).font(.body.weight(.medium))
                 }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(line)
-                        .font(title == nil ? Theme.Font.body : Theme.Font.caption)
+                        .font(title == nil ? .body : .callout)
                         .foregroundStyle(title == nil ? Theme.text : Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -80,10 +80,10 @@ struct MainSyncProgressStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(MainCopy.syncingTitle).font(Theme.Font.bodyStrong)
+                Text(MainCopy.syncingTitle).font(.body.weight(.medium))
                 Spacer()
                 if let notebook = SharedCopy.notebookProgressLine(counts) {
-                    Text(notebook).font(Theme.Font.caption).foregroundStyle(Theme.textSecondary).monospacedDigit()
+                    Text(notebook).font(.callout).foregroundStyle(Theme.textSecondary).monospacedDigit()
                 }
             }
             if let fraction = SharedCopy.progressFraction(counts) {
@@ -92,7 +92,7 @@ struct MainSyncProgressStrip: View {
                 ProgressView().progressViewStyle(.linear).tint(Theme.accent)
             }
             Text(SharedCopy.progressLine(counts))
-                .font(Theme.Font.caption)
+                .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .monospacedDigit()
         }

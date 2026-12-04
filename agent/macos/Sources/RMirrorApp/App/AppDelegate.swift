@@ -26,8 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windows = WindowCoordinator(
             content: { [store] kind in
                 switch kind {
-                case .main: return AnyView(RootView().environmentObject(store!))
-                case .settings: return AnyView(SettingsView().environmentObject(store!))
+                case .main: return AnyView(RootView().environmentObject(store!).tint(Theme.accent))
+                case .settings: return AnyView(SettingsView().environmentObject(store!).tint(Theme.accent))
                 }
             },
             visibilityChanged: { [store] visible in

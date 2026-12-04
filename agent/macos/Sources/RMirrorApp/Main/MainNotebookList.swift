@@ -31,13 +31,13 @@ struct MainNotebookSection: View {
     private var toolbar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: Theme.Space.m) {
-                Text(MainCopy.listTitle).font(Theme.Font.heading)
+                Text(MainCopy.listTitle).font(.headline)
                 Spacer(minLength: Theme.Space.m)
                 MainSearchField(text: $browser.query, focused: searchFocused)
                     .frame(maxWidth: 260)
             }
             Text(browser.view == .folders ? MainCopy.listIntroFolders : MainCopy.listIntro)
-                .font(Theme.Font.caption)
+                .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -119,7 +119,7 @@ struct MainFilterToggle: View {
                     .font(.system(size: 13))
                     .foregroundStyle(isOn ? Theme.accent : Theme.textSecondary)
                 Text(title)
-                    .font(Theme.Font.caption)
+                    .font(.callout)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
             }
@@ -150,7 +150,7 @@ struct MainSearchField: View {
                 .accessibilityHidden(true)
             TextField(MainCopy.searchPlaceholder, text: $text)
                 .textFieldStyle(.plain)
-                .font(Theme.Font.body)
+                .font(.body)
                 .focused(focused)
                 // Esc clears the search; the footer's Cancel gives up Esc while this field has focus.
                 .onExitCommand { text = "" }
@@ -188,10 +188,10 @@ struct MainEmptyState: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-            Text(title).font(Theme.Font.heading)
+            Text(title).font(.headline)
             if let message {
                 Text(message)
-                    .font(Theme.Font.body)
+                    .font(.body)
                     .foregroundStyle(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -211,10 +211,10 @@ struct MainNoMatches: View {
     var body: some View {
         VStack(spacing: Theme.Space.s) {
             Text(MainCopy.noMatches(query.trimmingCharacters(in: .whitespaces)))
-                .font(Theme.Font.bodyStrong)
+                .font(.body.weight(.medium))
                 .multilineTextAlignment(.center)
             Text(MainCopy.noMatchesBody)
-                .font(Theme.Font.caption)
+                .font(.callout)
                 .foregroundStyle(Theme.textSecondary)
             Button(MainCopy.clearSearch, action: onClear)
                 .buttonStyle(.rmLink)

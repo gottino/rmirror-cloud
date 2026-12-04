@@ -30,12 +30,12 @@ struct FirstSyncResultView: View {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 ForEach(SharedCopy.resultDetails(progress, quota: store.state?.quota), id: \.self) { line in
                     Text(line)
-                        .font(Theme.Font.body)
+                        .font(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Text(OnboardingCopy.whatHappensNext)
-                .font(Theme.Font.body)
+                .font(.body)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         } actions: {

@@ -64,6 +64,7 @@ enum ScreenRenderer {
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let content = screen.make()
             .environment(\.colorScheme, dark ? .dark : .light)
+            .tint(Theme.accent)
             .frame(width: screen.size.width, height: screen.size.height)
 
         let host = NSHostingView(rootView: content)

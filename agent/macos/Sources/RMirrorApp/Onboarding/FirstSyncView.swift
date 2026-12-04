@@ -70,7 +70,7 @@ struct FirstSyncView: View {
     private var noPagesLeftNothingToUpload: some View {
         OnboardingScaffold(title: OnboardingCopy.noPagesLeftTitle, message: OnboardingCopy.noPagesLeftNothingToUpload) {
             if let reset = resetLine {
-                Text(reset).font(Theme.Font.bodyStrong)
+                Text(reset).font(.body.weight(.medium))
             }
         }
     }
@@ -107,17 +107,17 @@ struct FirstSyncView: View {
 
                 if let reason = blockedReason(noPagesLeft: noPagesLeft) {
                     Text(reason)
-                        .font(Theme.Font.body)
+                        .font(.body)
                         .foregroundStyle(Theme.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if noPagesLeft {
                     Text(OnboardingCopy.noPagesLeftUploadNote(resetDay: store.state?.quota.flatMap { SharedCopy.resetDay($0) }))
-                        .font(Theme.Font.caption)
+                        .font(.callout)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(SharedCopy.allowanceUse(pages: selectedPages, remaining: remaining))
-                        .font(Theme.Font.caption)
+                        .font(.callout)
                         .foregroundStyle(Theme.textSecondary)
                 }
                 OnboardingProblemLine(problem: store.problem)
@@ -235,7 +235,7 @@ struct OnboardingCentredNote: View {
 
     var body: some View {
         Text(text)
-            .font(Theme.Font.body)
+            .font(.body)
             .foregroundStyle(Theme.textSecondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -254,7 +254,7 @@ struct OnboardingCentredWaiting: View {
             ProgressView()
                 .accessibilityHidden(true)
             Text(text)
-                .font(Theme.Font.body)
+                .font(.body)
                 .foregroundStyle(Theme.textSecondary)
         }
         .padding(Theme.Space.xl)

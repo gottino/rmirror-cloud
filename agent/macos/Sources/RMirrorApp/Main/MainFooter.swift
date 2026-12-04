@@ -19,11 +19,11 @@ struct MainFooter: View {
         HStack(alignment: .center, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(MainCopy.changeSummary(added: diff.added.count, removed: diff.removed.count, pagesToUpload: pages))
-                    .font(Theme.Font.bodyStrong)
+                    .font(.body.weight(.medium))
                     .monospacedDigit()
                 if showsAllowanceUse {
                     Text(SharedCopy.allowanceUse(pages: pages, remaining: remaining))
-                        .font(Theme.Font.caption)
+                        .font(.callout)
                         .foregroundStyle(Theme.textSecondary)
                         .monospacedDigit()
                 }
@@ -34,18 +34,18 @@ struct MainFooter: View {
                         Text(MainCopy.overAllowance(remaining: remaining))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(Theme.Font.caption)
+                    .font(.callout)
                     .foregroundStyle(Theme.warning)
                 }
                 if !diff.removed.isEmpty {
                     Text(MainCopy.removalNote)
-                        .font(Theme.Font.caption)
+                        .font(.callout)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if isSyncRunning && !diff.onlyRemoves {
                     Text(MainCopy.waitForSync)
-                        .font(Theme.Font.caption)
+                        .font(.callout)
                         .foregroundStyle(Theme.textSecondary)
                 }
             }

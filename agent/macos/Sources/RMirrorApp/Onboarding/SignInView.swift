@@ -26,7 +26,7 @@ struct SignInView: View {
                     .buttonStyle(.rmPrimary)
                     .keyboardShortcut(.defaultAction)
                 Text(OnboardingCopy.signInHint)
-                    .font(Theme.Font.caption)
+                    .font(.callout)
                     .foregroundStyle(Theme.textSecondary)
             }
         }
