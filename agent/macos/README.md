@@ -142,10 +142,6 @@ x86_64 is **untested**: if the Intel core fails under the hardened runtime, add 
   x86_64 core): `workflow_dispatch` only, same secrets as the legacy agent workflows, DMG kept as a workflow
   artifact. No upload, no release.
 - `ci.yml` job `agent-macos-checks`: `swift build` + `swift test` on pull requests that change `agent/macos/` (or `ci.yml` itself). A cheap Linux job, `agent-macos-changes`, decides that first, so other pull requests skip the Swift job without ever waiting for a macOS runner.
-- All three pin Xcode 26.2 (Swift 6.2.3) with `DEVELOPER_DIR`. Xcode 26.6 (Swift 6.3.3), the macos-26 default,
-  miscompiles some async code in debug builds and the test process aborts with "freed pointer was not the last
-  allocation" ([swiftlang/swift#84793](https://github.com/swiftlang/swift/issues/84793), fixed in Swift 6.4).
-  Move all three together, to Xcode 27 once runners have it.
 
 ## Not done by the script (release time, by the owner)
 

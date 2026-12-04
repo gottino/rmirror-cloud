@@ -189,12 +189,6 @@ jobs:
     needs: agent-macos-changes
     if: github.event_name == 'pull_request' && needs.agent-macos-changes.outputs.changed == 'true'
     runs-on: macos-latest
-    # Xcode 26.6 (Swift 6.3.3) miscompiles some async code in debug builds: the test
-    # process aborts with "freed pointer was not the last allocation"
-    # (swiftlang/swift#84793, fixed in Swift 6.4, which no runner has yet).
-    # 26.2 (Swift 6.2.3) is not affected. Keep this in step with build-mac-app*.yml.
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
