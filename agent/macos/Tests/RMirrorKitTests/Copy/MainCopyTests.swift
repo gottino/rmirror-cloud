@@ -57,15 +57,57 @@ final class MainCopyTests: XCTestCase {
                        "That's more than the 12 pages you have left this month. The rest is turned into text after your pages reset.")
         XCTAssertEqual(MainCopy.overAllowance(remaining: 0),
                        "You have no pages left this month. These pages are turned into text after your pages reset.")
-        XCTAssertEqual(MainCopy.rowAccessibilityLabel(name: "Meeting Notes", pages: 12, selected: true),
-                       "Meeting Notes, 12 pages, selected")
+        XCTAssertEqual(MainCopy.rowAccessibilityLabel(name: "Meeting Notes", pages: 12, syncing: true),
+                       "Meeting Notes, 12 pages, syncing")
+        XCTAssertEqual(MainCopy.rowAccessibilityLabel(name: "Quick Notes", pages: 1, syncing: false),
+                       "Quick Notes, 1 page, not syncing")
     }
 
     func testFolderWording() {
-        XCTAssertEqual(MainCopy.folderSummary(selected: 2, total: 5), "2 of 5 selected")
-        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Work", selected: 2, total: 5, expanded: true),
-                       "Work, folder, 2 of 5 selected, expanded")
-        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Templates", selected: 0, total: 0, expanded: false),
+        XCTAssertEqual(MainCopy.folderSummary(syncing: 3, total: 5), "3 of 5 syncing")
+        XCTAssertEqual(MainCopy.folderSummary(syncing: 4, total: 4), "All 4 syncing")
+        XCTAssertEqual(MainCopy.folderSummary(syncing: 0, total: 4), "None syncing")
+        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Work", syncing: 2, total: 5),
+                       "Work, folder, 2 of 5 syncing")
+        XCTAssertEqual(MainCopy.folderAccessibilityLabel(name: "Templates", syncing: 0, total: 0),
                        "Templates, folder, empty")
+    }
+
+    func testNewStrings() {
+        XCTAssertEqual(MainCopy.openOnWeb, "Open on the Web")
+        XCTAssertEqual(MainCopy.syncNow, "Sync Now")
+        XCTAssertEqual(MainCopy.showSyncedOnly, "Show Synced Only")
+        XCTAssertEqual(MainCopy.queuedChange, "Will sync your changes when the current sync finishes")
+        XCTAssertEqual(MainCopy.syncFolder, "Sync Folder")
+        XCTAssertEqual(MainCopy.folderSheetTitle(name: "Work", pages: 31, remaining: 12),
+                       "\u{201C}Work\u{201D} has 31 pages, and you have 12 pages left this month")
+    }
+
+    func testFooterAndNoticeWording() {
+        XCTAssertEqual(MainCopy.notebooksSyncing(8), "8 notebooks syncing")
+        XCTAssertEqual(MainCopy.notebooksSyncing(1), "1 notebook syncing")
+        XCTAssertEqual(MainCopy.notebooksSyncing(0), "No notebooks syncing")
+        XCTAssertEqual(MainCopy.footerAllowance(left: 176, limit: 200, resetDay: "1 January"),
+                       "176 of 200 pages left this month \u{00B7} resets 1 January")
+        XCTAssertEqual(MainCopy.footerAllowance(left: 3, limit: 30, resetDay: nil), "3 of 30 pages left this month")
+        XCTAssertEqual(MainCopy.footerAllowance(left: nil, limit: -1, resetDay: nil), "Unlimited pages")
+        XCTAssertEqual(MainCopy.noticePosition(1, of: 2), "1 of 2")
+    }
+
+    func testChangeMessage() {
+        let quota = QuotaInfo(used: 188, limit: 200, remaining: 12, resetAt: nil, fetchedAt: nil)
+        XCTAssertNil(MainCopy.changeMessage(SelectionDiff(removed: ["a"]), quota: quota))
+        XCTAssertEqual(MainCopy.changeMessage(SelectionDiff(added: ["a", "b"], newPages: 4, pagesToUpload: 4), quota: quota),
+                       "2 notebooks added \u{00B7} 4 pages to upload")
+        XCTAssertEqual(MainCopy.changeMessage(SelectionDiff(added: ["a"], newPages: 31, pagesToUpload: 31), quota: quota),
+                       "1 notebook added \u{00B7} 31 pages to upload\n" + MainCopy.overAllowance(remaining: 12))
+    }
+
+    /// The system puts "Undo " / "Redo " before the action name, so the Edit menu reads the menu titles.
+    func testUndoActionNamesMakeTheMenuTitles() {
+        XCTAssertEqual("Undo " + MainCopy.tickActionName, MainCopy.undoTick)
+        XCTAssertEqual("Undo " + MainCopy.untickActionName, MainCopy.undoUntick)
+        let undo = UndoManager()
+        XCTAssertEqual(undo.undoMenuTitle(forUndoActionName: MainCopy.tickActionName), MainCopy.undoTick)
     }
 }

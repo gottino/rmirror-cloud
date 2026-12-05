@@ -36,14 +36,42 @@ RMIRROR_CORE_CWD="$(cd .. && pwd)" \
   `app/storage.py`). A throwaway `HOME` keeps it away from all of them.
 - Outside a bundle Sparkle is never started and "Reopen rMirror" is not offered.
 
-Screens without a core: `.build/debug/RMirrorApp --render-screens <dir>` writes a PNG of every screen, light and
-dark, from fixture data and exits.
+Screens without a core: `.build/debug/RMirrorApp --render-screens <dir>` writes a PNG of every screen from fixture
+data (light, dark, and both with Increase Contrast: 192 PNGs, about 3 minutes) and exits.
 
 Live-core tests (`Tests/RMirrorKitTests/Live/`): start a core with a throwaway `HOME` and config (they expect a
 signed-out core), e.g. `(printf '%s\n' "$TOKEN"; sleep 600) | HOME=$TMP RMIRROR_CONFIG_PATH=$TMP/config.yaml
 PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring rmirror-core --headless` (the launch token is the first line on
 the core's stdin, and the core stops when that pipe closes), then run
 `RMIRROR_LIVE_PORT=<port> RMIRROR_LIVE_TOKEN=$TOKEN swift test`.
+
+## The app
+
+Design record, with the rules behind each part: [`../docs/native-app-architecture.md`](../docs/native-app-architecture.md).
+Hand checks before a release: [`docs/hand-test.md`](docs/hand-test.md).
+
+- **Main window** (`Sources/RMirrorApp/Main/`): a native `NSToolbar` (Folders | Recent, Sync Now, Open on the Web,
+  Open reMarkable while the reMarkable app is not running, search), the notebook list as an `NSOutlineView` with
+  system checkboxes, one notice strip under the toolbar, and a footer (notebooks syncing, pages left this month).
+  The title-bar subtitle is the sync status. Ticking applies at once: no Save bar. Changes are debounced, sent by
+  `SelectionCommitter`, queued behind a running sync, flushed on quit and undoable (Edit > Undo).
+- **Notices**: `NoticeQueue` decides which one shows (sign-in problem, allowance used, uploads paused, reMarkable
+  app not running, notebooks already online); `StatusLine` writes the subtitle. The status item uses the same two.
+- **Settings** (`Sources/RMirrorApp/Settings/`): a toolbar window with General, Account and Sync panes; Developer
+  appears only when Option is held as Settings opens. Panes resize to their content.
+- **Status item** (`StatusItemController`): the handwritten rM logo as a template icon (`agent/resources/menubar_icon.png`), with a dot while something needs you, and
+  a standard menu (status line, allowance, Sync Now, Open rMirror, Open on the Web, Resume Syncing while paused,
+  Open reMarkable, Settings, updates, Help, Quit).
+- **Notifications** (`Notifier`): only three problems (sign-in expired, no reMarkable app for 3 days with notebooks
+  ticked, pages used up with pages waiting). Permission is asked once, the first time the app is ready after the
+  first sync; there is an off switch in Settings > General.
+- **First run** (`Sources/RMirrorApp/Onboarding/`): a compact 520 pt window from system controls (sign-in, missing
+  reMarkable app, permission, first sync, progress, result).
+- **First page**: after the first sync the result screen can show the newest page of the first synced notebook as a
+  PDF beside its recognised text (`PageBesideText`). Any failure, or no text within 30 seconds, shows the plain
+  result screen instead.
+
+All user-facing words live in `Sources/RMirrorKit/Copy`.
 
 ## Package: `scripts/build_app.sh`
 
@@ -114,6 +142,12 @@ x86_64 is **untested**: if the Intel core fails under the hardened runtime, add 
   x86_64 core): `workflow_dispatch` only, same secrets as the legacy agent workflows, DMG kept as a workflow
   artifact. No upload, no release.
 - `ci.yml` job `agent-macos-checks`: `swift build` + `swift test` on pull requests that change `agent/macos/` (or `ci.yml` itself). A cheap Linux job, `agent-macos-changes`, decides that first, so other pull requests skip the Swift job without ever waiting for a macOS runner.
+- All three run on macos-15 with Xcode 16.4 pinned (`DEVELOPER_DIR`). Do not move them to Xcode 26.x: its
+  compilers (Swift 6.2 and 6.3) miscompile async calls from one of our modules into another, and the tests
+  abort with "freed pointer was not the last allocation", on macOS 15 and 26 alike. Found in December 2026
+  with `FirstPageLoaderTests.testCancellationReturnsFallbackInsteadOfHanging`; the same code compiled in
+  one module passed. Xcode 16.4 and Xcode 27 build it correctly, so move all three together, to Xcode 27,
+  once the runners have it. Local builds with Xcode 27 are fine.
 
 ## Not done by the script (release time, by the owner)
 

@@ -68,10 +68,19 @@ public final class AppStore: ObservableObject {
     @Published public private(set) var remarkableAppInstalled = true
     /// "Open the reMarkable app when rMirror starts". Off by default.
     @Published public private(set) var opensRemarkableAppAtStart = false
+    /// The last time the reMarkable app was seen running (now, while it runs). Remembered between launches
+    /// for the "no new pages for 3 days" notification. nil: never seen.
+    public private(set) var lastSeenRemarkableRunning: Date?
+    private var lastPersistedRemarkableSeen: Date?
+    static let lastSeenRemarkableKey = "remarkableApp.lastSeenRunning"
     /// The user answered the "already online but not ticked" notice in this window. It stays hidden
     /// until the core reports no such notebooks (the dismissal reached it), or until the next poll after
     /// the dismissal failed (then it may come back).
     @Published public private(set) var selectionNoticeHidden = false
+
+    private let syncFinishedSubject = PassthroughSubject<Void, Never>()
+    /// Fires when the core's sync goes from running to done or idle.
+    public var syncFinished: AnyPublisher<Void, Never> { syncFinishedSubject.eraseToAnyPublisher() }
 
     // MARK: Dependencies
 
@@ -129,12 +138,28 @@ public final class AppStore: ObservableObject {
         self.dependencies = dependencies
         if let preferences = dependencies.preferences {
             opensRemarkableAppAtStart = RemarkableAppPreferences.load(from: preferences).opensAtStart
+            lastSeenRemarkableRunning = preferences.object(forKey: Self.lastSeenRemarkableKey) as? Date
+            lastPersistedRemarkableSeen = lastSeenRemarkableRunning
         }
         if let source = dependencies.remarkableApp {
             remarkableAppRunning = source.isRunning
             remarkableAppInstalled = source.isInstalled
             source.startObserving { [weak self] running in self?.remarkableAppRunningChanged(running) }
+            if source.isRunning { noteRemarkableAppSeen() }
         }
+    }
+
+    /// Whether any notebook is ticked in the saved selection.
+    public var hasTickedNotebooks: Bool { !NotebookList.savedSelection(notebooks).isEmpty }
+
+    /// Remembers that the reMarkable app runs now. Written to the preferences at most every 5 minutes.
+    private func noteRemarkableAppSeen() {
+        let now = dependencies.now()
+        lastSeenRemarkableRunning = now
+        guard let preferences = dependencies.preferences else { return }
+        if let persisted = lastPersistedRemarkableSeen, now.timeIntervalSince(persisted) < 300 { return }
+        preferences.set(now, forKey: Self.lastSeenRemarkableKey)
+        lastPersistedRemarkableSeen = now
     }
 
     /// A store with fixed content and no core, for screenshots and tests.
@@ -238,7 +263,11 @@ public final class AppStore: ObservableObject {
             let previousStage = stage
             let previousState = state
             state = newState
+            if previousState?.sync.state == .running, newState.sync.state != .running {
+                syncFinishedSubject.send()
+            }
             if newState.auth.signedIn { isWaitingForSignIn = false }
+            if remarkableAppRunning { noteRemarkableAppSeen() }
             if selectionNoticeHidden, newState.catchUp.unselectedOnServer == 0 || reshowSelectionNotice {
                 selectionNoticeHidden = false
             }
@@ -339,9 +368,18 @@ public final class AppStore: ObservableObject {
         }
     }
 
+    /// Notebook list requests are numbered like state requests: an answer older than one already
+    /// applied is dropped (a slow reload sent before a commit must not bring back the old ticks).
+    private var lastRequestedNotebooks = 0
+    private var lastAppliedNotebooks = 0
+
     public func reloadNotebooks() async {
         guard let api else { return }
+        lastRequestedNotebooks += 1
+        let number = lastRequestedNotebooks
         if let response = try? await api.notebooks() {
+            guard number > lastAppliedNotebooks else { return }
+            lastAppliedNotebooks = number
             if response.folders != folders { folders = response.folders }
             notebooks = response.notebooks
             notebooksLoaded = true
@@ -372,6 +410,19 @@ public final class AppStore: ObservableObject {
         }
     }
 
+    /// Fetches the first page for the first-page screen. Re-reads the notebook list first (it was loaded before
+    /// the sync), then waits for the newest page with text of the first synced notebook. Never throws; `.fallback`
+    /// when there is nothing to show, no core, or the task is cancelled.
+    public func loadFirstPage() async -> FirstPage {
+        await reloadNotebooks()
+        guard let api, !Task.isCancelled, let notebook = FirstPageLoader.candidate(in: notebooks) else { return .fallback }
+        return await FirstPageLoader(api: api).load(notebook: notebook)
+    }
+
+    /// True while the first-page screen shows a page: the window is wide. The window coordinator watches it.
+    @Published public private(set) var wantsWideWindow = false
+    public func setWantsWideWindow(_ wide: Bool) { if wantsWideWindow != wide { wantsWideWindow = wide } }
+
     /// Leaves the first-sync result screen for the main window.
     public func finishGuidedSync() {
         guidedSyncActive = false
@@ -397,6 +448,22 @@ public final class AppStore: ObservableObject {
         return started
     }
 
+    /// File › Sync Now: syncs the current selection as the core has it, changing nothing.
+    /// Does nothing while another start is in flight.
+    /// - Returns: true if the core accepted the sync.
+    @discardableResult
+    public func syncNow() async -> Bool {
+        guard !isStartingSync else { return false }
+        isStartingSync = true
+        defer { isStartingSync = false }
+        let started = await perform { try await $0.startSync(notebookUUIDs: nil, pageLimit: nil) }
+        if started {
+            discardRefreshesInFlight()
+            await refresh()
+        }
+        return started
+    }
+
     /// Saves the selection without starting a sync (new pages in selected notebooks sync on their own).
     /// - Returns: true if the core saved it.
     @discardableResult
@@ -404,6 +471,25 @@ public final class AppStore: ObservableObject {
         let saved = await perform { try await $0.setSelection(syncAll: false, selectedNotebooks: notebookUUIDs) }
         if saved { await reloadNotebooks() }
         return saved
+    }
+
+    /// Sends one change to the ticked notebooks: a sync for ticks that add notebooks, a plain save
+    /// otherwise. A sync already running is not a problem to show: the caller queues the change.
+    public func commit(_ kind: CommitKind) async -> CommitOutcome {
+        let ok: Bool
+        switch kind {
+        case .sync(let uuids):
+            if isStartingSync { return .busy }
+            ok = await syncSelection(notebookUUIDs: uuids)
+        case .save(let uuids):
+            ok = await saveSelection(notebookUUIDs: uuids)
+        }
+        if ok { return .done }
+        if problem == .syncAlreadyRunning {
+            problem = nil
+            return .busy
+        }
+        return .failed(problem ?? .other)
     }
 
     public func resumeSync() async {
@@ -455,6 +541,8 @@ public final class AppStore: ObservableObject {
 
     private func remarkableAppRunningChanged(_ running: Bool) {
         if running != remarkableAppRunning { remarkableAppRunning = running }
+        // Running now, or it was a moment ago (it just quit).
+        noteRemarkableAppSeen()
         // It may have been installed or removed since rMirror started.
         if let installed = dependencies.remarkableApp?.isInstalled, installed != remarkableAppInstalled {
             remarkableAppInstalled = installed
@@ -519,6 +607,63 @@ public final class AppStore: ObservableObject {
                 self?.reshowSelectionNotice = true
             }
         }
+    }
+
+    // MARK: Ticks left unsynced at quit
+
+    static let unsyncedAddsKey = "selection.unsyncedAdds"
+
+    /// Notebooks ticked but never synced when rMirror last quit (`SelectionCommitter.flushForQuit`).
+    public var unsyncedAdds: [String] {
+        dependencies.preferences?.stringArray(forKey: Self.unsyncedAddsKey) ?? []
+    }
+
+    /// Quitting: keeps ticks that add notebooks for the next launch. Adds to any not replayed yet.
+    public func rememberUnsyncedAdds(_ uuids: [String]) {
+        guard let preferences = dependencies.preferences, !uuids.isEmpty else { return }
+        var all = unsyncedAdds
+        for uuid in uuids where !all.contains(uuid) { all.append(uuid) }
+        preferences.set(all, forKey: Self.unsyncedAddsKey)
+    }
+
+    static let syncOwedKey = "sync.owedAtQuit"
+
+    /// A sync was running when rMirror last quit: the pages it had not reached were recorded as present
+    /// (baseline) and would never upload, so the next launch owes one sync.
+    public var syncOwedAtQuit: Bool {
+        dependencies.preferences?.bool(forKey: Self.syncOwedKey) ?? false
+    }
+
+    /// Quitting: remembers that a sync is in flight (the core reports it running).
+    public func rememberSyncOwedIfRunning() {
+        guard state?.sync.state == .running else { return }
+        dependencies.preferences?.set(true, forKey: Self.syncOwedKey)
+    }
+
+    /// Once the core is ready and the notebooks are loaded: hands the ticks left at the last quit to
+    /// `committer` as a change, so they go out through `POST /api/v2/sync/start` (a plain save would not
+    /// upload them) with the rest of the selection. Notebooks no longer in the folder are dropped. Once.
+    /// A sync owed from a quit during a running sync (`rememberSyncOwedIfRunning`) is started with Sync Now,
+    /// unless the replayed change already starts one or a sync is running.
+    public func replayUnsyncedAdds(through committer: SelectionCommitter) {
+        guard stage == .ready, notebooksLoaded, let preferences = dependencies.preferences else { return }
+        let owed = syncOwedAtQuit
+        var startedSync = false
+        let adds = unsyncedAdds
+        if !adds.isEmpty {
+            preferences.removeObject(forKey: Self.unsyncedAddsKey)
+            let known = Set(notebooks.map(\.uuid))
+            let saved = NotebookList.savedSelection(notebooks)
+            let base = committer.phase == .idle ? saved : Set(committer.latest)
+            let draft = base.union(adds.filter(known.contains))
+            if draft != base {
+                committer.change(to: NotebookList.orderedSelection(notebooks, draft: draft), saved: saved)
+                startedSync = true
+            }
+        }
+        guard owed else { return }
+        preferences.removeObject(forKey: Self.syncOwedKey)
+        if !startedSync, state?.sync.state != .running { Task { await syncNow() } }
     }
 
     /// Which window an action came from, so its problem shows only there.

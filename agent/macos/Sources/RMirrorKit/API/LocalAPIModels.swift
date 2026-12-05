@@ -758,3 +758,43 @@ struct APIErrorEnvelope: Decodable {
 struct BeginSignInResponse: Codable, Equatable, Sendable {
     var url: String
 }
+
+/// One page of a synced notebook, as the core lists it (`GET /api/v2/notebooks/<uuid>/pages`).
+public struct PageSummary: Codable, Equatable, Sendable {
+    public var id: Int
+    public var pageNumber: Int
+    /// The cloud's OCR status, e.g. `completed`, `pending`, `pending_quota`, `failed`, `skipped`.
+    public var ocrStatus: String
+    public var ocrText: String?
+
+    public init(id: Int, pageNumber: Int, ocrStatus: String, ocrText: String? = nil) {
+        self.id = id
+        self.pageNumber = pageNumber
+        self.ocrStatus = ocrStatus
+        self.ocrText = ocrText
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case pageNumber = "page_number"
+        case ocrStatus = "ocr_status"
+        case ocrText = "ocr_text"
+    }
+}
+
+public struct NotebookPages: Codable, Equatable, Sendable {
+    public var pages: [PageSummary]
+    public var total: Int
+    public var hasMore: Bool
+
+    public init(pages: [PageSummary], total: Int, hasMore: Bool) {
+        self.pages = pages
+        self.total = total
+        self.hasMore = hasMore
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case pages, total
+        case hasMore = "has_more"
+    }
+}

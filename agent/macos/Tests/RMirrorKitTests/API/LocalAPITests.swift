@@ -310,7 +310,7 @@ final class LocalAPITests: XCTestCase {
             ("bad_app_token", 401, .badAppToken), ("not_signed_in", 401, .notSignedIn),
             ("invalid_request", 400, .invalidRequest), ("sync_already_running", 409, .syncAlreadyRunning),
             ("core_not_ready", 503, .coreNotReady), ("cloud_timeout", 504, .cloudTimeout),
-            ("cloud_error", 502, .cloudError), ("internal", 500, .internalError),
+            ("cloud_error", 502, .cloudError), ("internal", 500, .internalError), ("not_found", 404, .notFound),
             ("brand_new_code", 418, .unknown("brand_new_code")),
         ]
         for (code, status, expected) in cases {
@@ -470,5 +470,52 @@ final class LocalAPITests: XCTestCase {
         do { _ = try await mock.notebooks(); XCTFail() } catch {
             XCTAssertEqual(error as? LocalAPIError, .coreUnreachable)
         }
+    }
+
+    // MARK: Pages
+
+    func testDecodesNotebookPagesAndSendsQuery() async throws {
+        stub(#"{"pages":[{"id":9,"page_number":3,"ocr_status":"completed","ocr_text":"Hi"},{"id":8,"page_number":2,"ocr_status":"pending","ocr_text":null}],"total":3,"has_more":true}"#)
+        let result = try await client().notebookPages(uuid: "nb-1", offset: 0, limit: 2, order: .desc)
+        XCTAssertEqual(result, NotebookPages(pages: [PageSummary(id: 9, pageNumber: 3, ocrStatus: "completed", ocrText: "Hi"),
+                                                     PageSummary(id: 8, pageNumber: 2, ocrStatus: "pending", ocrText: nil)],
+                                             total: 3, hasMore: true))
+        let request = try XCTUnwrap(StubURLProtocol.requests.last)
+        XCTAssertEqual(request.url?.path, "/api/v2/notebooks/nb-1/pages")
+        let items = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.map { "\($0.name)=\($0.value ?? "")" }, ["offset=0", "limit=2", "order=desc"])
+        XCTAssertEqual(request.value(forHTTPHeaderField: LocalAPIClient.tokenHeader), "secret-token")
+    }
+
+    func testPagePDFReturnsRawBytesWithoutJSONDecoding() async throws {
+        stub("%PDF-1.4 not json")
+        let data = try await client().pagePDF(id: 42)
+        XCTAssertEqual(data, Data("%PDF-1.4 not json".utf8))
+        let request = try XCTUnwrap(StubURLProtocol.requests.last)
+        XCTAssertEqual(request.url?.path, "/api/v2/pages/42/pdf")
+        XCTAssertEqual(request.value(forHTTPHeaderField: LocalAPIClient.tokenHeader), "secret-token")
+    }
+
+    func testPagePDFMapsJSONErrorBody() async {
+        stub(404, #"{"error": {"code": "not_found", "detail": "no such page"}}"#)
+        do {
+            _ = try await client().pagePDF(id: 1)
+            XCTFail("expected throw")
+        } catch {
+            XCTAssertEqual(error as? LocalAPIError, .api(code: .notFound, status: 404, detail: "no such page"))
+        }
+    }
+
+    func testNotFoundRoundTrips() {
+        XCTAssertEqual(LocalAPIErrorCode(rawValue: "not_found"), .notFound)
+        XCTAssertEqual(LocalAPIErrorCode.notFound.rawValue, "not_found")
+    }
+
+    func testNotebookPagesEscapesTheUUIDInThePath() async throws {
+        stub(#"{"pages":[],"total":0,"has_more":false}"#)
+        _ = try await client().notebookPages(uuid: "a b/c", offset: 0, limit: 1, order: .asc)
+        let request = try XCTUnwrap(StubURLProtocol.requests.last)
+        XCTAssertTrue(request.url?.absoluteString.contains("/api/v2/notebooks/a%20b%2Fc/pages") == true,
+                      request.url?.absoluteString ?? "")
     }
 }

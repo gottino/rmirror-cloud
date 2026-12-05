@@ -90,14 +90,14 @@ final class CatchUpStageTests: XCTestCase {
 final class CatchUpCopyTests: XCTestCase {
     func testNoticeSingularAndPlural() {
         XCTAssertEqual(MainCopy.selectionNoticeTitle(count: 12),
-                       "12 notebooks from this account are already online but not ticked on this Mac.")
+                       "12 notebooks from this account are already online but not syncing on this Mac.")
         XCTAssertEqual(MainCopy.selectionNoticeTitle(count: 1),
-                       "1 notebook from this account is already online but not ticked on this Mac.")
-        XCTAssertEqual(MainCopy.selectionNoticeBody(count: 12), "Ticking them only uploads what is new or changed.")
-        XCTAssertEqual(MainCopy.selectionNoticeBody(count: 1), "Ticking it only uploads what is new or changed.")
-        XCTAssertEqual(MainCopy.tickThem(count: 12), "Tick them")
-        XCTAssertEqual(MainCopy.tickThem(count: 1), "Tick it")
-        XCTAssertEqual(MainCopy.notNow, "Not now")
+                       "1 notebook from this account is already online but not syncing on this Mac.")
+        XCTAssertEqual(MainCopy.selectionNoticeBody(count: 12), "Syncing them only uploads what is new or changed.")
+        XCTAssertEqual(MainCopy.selectionNoticeBody(count: 1), "Syncing it only uploads what is new or changed.")
+        XCTAssertEqual(MainCopy.syncThem(count: 12), "Sync Them")
+        XCTAssertEqual(MainCopy.syncThem(count: 1), "Sync It")
+        XCTAssertEqual(MainCopy.notNow, "Not Now")
     }
 
     func testNewWordingIsPlain() {
@@ -106,7 +106,7 @@ final class CatchUpCopyTests: XCTestCase {
         let samples = [
             MainCopy.selectionNoticeTitle(count: 1), MainCopy.selectionNoticeTitle(count: 12),
             MainCopy.selectionNoticeBody(count: 1), MainCopy.selectionNoticeBody(count: 12),
-            MainCopy.tickThem(count: 1), MainCopy.tickThem(count: 12), MainCopy.notNow,
+            MainCopy.syncThem(count: 1), MainCopy.syncThem(count: 12), MainCopy.notNow,
             OnboardingCopy.checkingOnlineTitle, OnboardingCopy.checkingOnlineMessage,
             SharedCopy.statusLine(stage: .starting, state: Fixtures.catchingUpState),
         ]

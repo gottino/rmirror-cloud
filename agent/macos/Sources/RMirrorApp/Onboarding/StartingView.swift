@@ -30,15 +30,15 @@ struct StartingView: View {
                 .controlSize(.regular)
                 .accessibilityHidden(true)
             Text(title)
-                .font(Theme.Font.heading)
+                .font(.headline)
                 .foregroundStyle(Theme.text)
             Text(message)
-                .font(Theme.Font.body)
+                .font(.body)
                 .foregroundStyle(Theme.textSecondary)
         }
         .multilineTextAlignment(.center)
         .padding(Theme.Space.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 160)
         .accessibilityElement(children: .combine)
         .task {
             try? await Task.sleep(nanoseconds: Self.slowAfter * 1_000_000_000)

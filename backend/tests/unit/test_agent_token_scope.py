@@ -195,6 +195,9 @@ AGENT_ALLOWED_ROUTES = [
     ("POST", f"{API}/notebooks/{{notebook_uuid}}/content"),
     ("GET", f"{API}/sync/deleted-notebooks"),
     ("GET", f"{API}/sync/stored-pages"),
+    # Read-only page text and PDFs for the Mac app's reader panel.
+    ("GET", f"{API}/sync/notebooks/{{notebook_uuid}}/pages"),
+    ("GET", f"{API}/sync/pages/{{page_id}}/pdf"),
     ("POST", f"{API}/sync/deleted-notebooks/{{notebook_uuid}}/acknowledge"),
 ]
 

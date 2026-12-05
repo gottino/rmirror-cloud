@@ -2,18 +2,14 @@ import AppKit
 import Combine
 import RMirrorKit
 
-/// The menu bar item: a status line and four commands (five while an update is waiting). While the
-/// reMarkable app is not running, a second line says so with "Open reMarkable" under it.
-/// No item duplicates another.
+/// The menu bar item: a vector template icon (a dot on it while the user has something to do) and a
+/// standard menu. The menu is rebuilt each time it opens (`menuNeedsUpdate`), so the status line is
+/// current. Commands are `MainCommands`', so this menu and the main menu enable the same things.
 @MainActor
-final class StatusItemController: NSObject {
+final class StatusItemController: NSObject, NSMenuDelegate {
     private let item: NSStatusItem
-    private let statusLine = NSMenuItem(title: SharedCopy.statusLine(stage: .starting, state: nil), action: nil, keyEquivalent: "")
-    private var updateItem: NSMenuItem!
-    private let remarkableLine = NSMenuItem(title: AppCopy.StatusMenu.remarkableNotRunning, action: nil, keyEquivalent: "")
-    private var openRemarkableItem: NSMenuItem!
     private weak var store: AppStore?
-    private var needsAttention = false
+    private let commands: MainCommands
     private var updateAvailable = false
     private let openMain: () -> Void
     private let openSettings: () -> Void
@@ -21,95 +17,144 @@ final class StatusItemController: NSObject {
     private var cancellables: Set<AnyCancellable> = []
 
     @MainActor
-    init(store: AppStore, openMain: @escaping () -> Void, openSettings: @escaping () -> Void, checkForUpdates: @escaping () -> Void) {
+    init(store: AppStore, commands: MainCommands, openMain: @escaping () -> Void,
+         openSettings: @escaping () -> Void, checkForUpdates: @escaping () -> Void) {
+        self.store = store
+        self.commands = commands
         self.openMain = openMain
         self.openSettings = openSettings
         self.checkForUpdates = checkForUpdates
-        self.store = store
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
-        if let button = item.button {
-            button.image = StatusItemController.icon()
-            button.setAccessibilityLabel(AppCopy.appName)
-        }
+        item.button?.image = Self.icon(attention: false)
+        item.button?.setAccessibilityLabel(AppCopy.appName)
 
         let menu = NSMenu()
-        statusLine.isEnabled = false
-        menu.addItem(statusLine)
-        remarkableLine.isEnabled = false
-        remarkableLine.isHidden = true
-        menu.addItem(remarkableLine)
-        openRemarkableItem = command(AppCopy.StatusMenu.openRemarkable, #selector(openRemarkableAction))
-        openRemarkableItem.isHidden = true
-        menu.addItem(openRemarkableItem)
-        menu.addItem(.separator())
-        menu.addItem(command(AppCopy.StatusMenu.open, #selector(openMainAction), key: "o"))
-        menu.addItem(command(AppCopy.StatusMenu.settings, #selector(openSettingsAction), key: ","))
-        // A background check found an update: the reminder rMirror controls (see `Updater`).
-        updateItem = command(AppCopy.StatusMenu.updateAvailable, #selector(checkForUpdatesAction))
-        updateItem.isHidden = true
-        menu.addItem(updateItem)
-        menu.addItem(command(AppCopy.StatusMenu.checkForUpdates, #selector(checkForUpdatesAction)))
-        menu.addItem(.separator())
-        menu.addItem(command(AppCopy.StatusMenu.quit, #selector(quitAction), key: "q"))
+        menu.delegate = self
         item.menu = menu
+        rebuild(menu)
 
-        store.$stage.combineLatest(store.$state, store.$remarkableAppRunning, store.$remarkableAppInstalled)
+        store.$stage.combineLatest(store.$state, store.$remarkableAppRunning, store.$selectionNoticeHidden)
             .receive(on: RunLoop.main)
-            .sink { [weak self] stage, state, running, installed in
-                self?.update(stage: stage, state: state, remarkableRunning: running, remarkableInstalled: installed)
-            }
+            .sink { [weak self] _, _, _, _ in self?.refreshIcon() }
             .store(in: &cancellables)
-    }
-
-    private func command(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
-        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        menuItem.target = self
-        return menuItem
+        commands.committer.$phase
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshIcon() }
+            .store(in: &cancellables)
     }
 
     /// Shows or hides "Update Available…" (and the dot on the icon).
     func setUpdateAvailable(_ available: Bool) {
         updateAvailable = available
-        updateItem.isHidden = !available
         refreshIcon()
     }
 
-    private func update(stage: Stage, state: AppState?, remarkableRunning: Bool, remarkableInstalled: Bool) {
-        let line = SharedCopy.statusLine(stage: stage, state: state)
-        statusLine.title = line
-        item.button?.toolTip = AppCopy.StatusMenu.tooltip(line)
-        // A small dot on the icon when the user has something to do. With no window open this is
-        // the only signal for an expired sign-in or a core that cannot run (the window does not
-        // open by itself for those).
-        switch stage {
-        case .coreProblem, .signIn, .remarkableMissing, .permission, .firstSync: needsAttention = true
-        default: needsAttention = state?.queue.pausedReason == .signIn
-        }
-        // The reMarkable app is not running, so new pages cannot arrive. Never opens a window.
-        let remarkableWarning = RemarkableApp.showsNotRunningWarning(stage: stage, appRunning: remarkableRunning)
-        remarkableLine.isHidden = !remarkableWarning
-        openRemarkableItem.isHidden = !(remarkableWarning && remarkableInstalled)
-        if remarkableWarning { needsAttention = true }
-        refreshIcon()
+    // MARK: State
+
+    private var statusText: String {
+        guard let store else { return SharedCopy.statusLine(stage: .starting, state: nil) }
+        guard store.stage == .ready else { return SharedCopy.statusLine(stage: store.stage, state: store.state) }
+        return StatusLine.subtitle(state: store.state, remarkableRunning: !store.showsRemarkableAppWarning,
+                                   committerPhase: commands.committer.phase, now: Date())
+    }
+
+    /// The same notices the main window shows (nothing dismissed: dismissing is a window thing).
+    private var needsAttention: Bool {
+        guard let store else { return false }
+        let notices = NoticeQueue(state: store.state, remarkableRunning: !store.showsRemarkableAppWarning,
+                                  selectionNoticeCount: store.selectionNoticeCount, dismissed: [])
+        return MenuBarState.needsAttention(notices, stage: store.stage)
     }
 
     private func refreshIcon() {
-        item.button?.image = StatusItemController.icon(attention: needsAttention || updateAvailable)
+        item.button?.image = Self.icon(attention: needsAttention || updateAvailable)
+        item.button?.toolTip = AppCopy.StatusMenu.tooltip(statusText)
     }
 
-    /// The rM logo, as a template image so it follows the menu bar's light or dark appearance.
-    /// With `attention`, a small dot sits on its top-right corner.
+    // MARK: Menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuild(menu)
+        refreshIcon()
+    }
+
+    private func rebuild(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.autoenablesItems = true
+        menu.addItem(label(statusText))
+        if let allowance = SettingsCopy.allowanceLine(quota: store?.state?.quota) {
+            menu.addItem(label(allowance))
+        }
+        menu.addItem(.separator())
+        menu.addItem(commandItem(AppCopy.StatusMenu.syncNow, #selector(MainCommands.syncNow(_:))))
+        menu.addItem(ownItem(AppCopy.StatusMenu.open, #selector(openMainAction), key: "o"))
+        menu.addItem(commandItem(AppCopy.StatusMenu.openOnWeb, #selector(MainCommands.openOnWeb(_:))))
+        if MenuBarState.offersResume(pausedReason: store?.state?.queue.pausedReason) {
+            menu.addItem(commandItem(AppCopy.StatusMenu.resumeSyncing, #selector(MainCommands.resumeSync(_:))))
+        }
+        if commands.offersOpenRemarkable {
+            menu.addItem(commandItem(AppCopy.StatusMenu.openRemarkable, #selector(MainCommands.openRemarkable(_:))))
+        }
+        menu.addItem(.separator())
+        menu.addItem(ownItem(AppCopy.StatusMenu.settings, #selector(openSettingsAction), key: ","))
+        // A background check found an update: the reminder rMirror controls (see `Updater`).
+        if updateAvailable {
+            menu.addItem(ownItem(AppCopy.StatusMenu.updateAvailable, #selector(checkForUpdatesAction)))
+        }
+        menu.addItem(ownItem(AppCopy.StatusMenu.checkForUpdates, #selector(checkForUpdatesAction)))
+        menu.addItem(commandItem(AppCopy.StatusMenu.help, #selector(MainCommands.openHelp(_:))))
+        menu.addItem(.separator())
+        menu.addItem(ownItem(AppCopy.StatusMenu.quit, #selector(quitAction), key: "q"))
+    }
+
+    /// A line of information: no action, so it is disabled.
+    private func label(_ title: String) -> NSMenuItem {
+        let menuItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        menuItem.isEnabled = false
+        return menuItem
+    }
+
+    /// An item that runs a `MainCommands` action; `MainCommands.validateMenuItem` enables it.
+    private func commandItem(_ title: String, _ action: Selector) -> NSMenuItem {
+        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        menuItem.target = commands
+        return menuItem
+    }
+
+    private func ownItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        menuItem.target = self
+        return menuItem
+    }
+
+    // MARK: Icon
+
+    /// The rM logo (the handwritten mark, `agent/resources/menubar_icon.png`) as a template image, so it
+    /// follows the menu bar's light or dark appearance. With `attention`, a 6 pt dot sits at the top right,
+    /// with a 0.5 pt gap cut around it so it reads against the "M". If the logo file is missing, the mark
+    /// is drawn in code instead.
     static func icon(attention: Bool = false) -> NSImage {
-        guard let logo = logoImage else { return drawnIcon(attention: attention) }
-        // The artwork is 48 x 44 px; shown at 22 x 20 pt it stays sharp on Retina displays.
-        let size = NSSize(width: 22, height: 20)
-        let image = NSImage(size: size, flipped: false) { rect in
-            logo.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+        let image = NSImage(size: iconSize, flipped: false) { rect in
+            if let logo = logoImage {
+                logo.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+            } else {
+                NSColor.black.setStroke()
+                let mark = markPath()
+                mark.lineWidth = 1.7
+                mark.lineCapStyle = .round
+                mark.lineJoinStyle = .round
+                mark.stroke()
+            }
             if attention {
+                // Cut a gap in the mark, then draw the dot in the gap.
+                NSGraphicsContext.current?.saveGraphicsState()
+                NSGraphicsContext.current?.compositingOperation = .clear
+                NSBezierPath(ovalIn: dotRect.insetBy(dx: -0.5, dy: -0.5)).fill()
+                NSGraphicsContext.current?.restoreGraphicsState()
                 NSColor.black.setFill()
-                NSBezierPath(ovalIn: NSRect(x: rect.maxX - 6, y: rect.maxY - 6, width: 6, height: 6)).fill()
+                NSBezierPath(ovalIn: dotRect).fill()
             }
             return true
         }
@@ -117,50 +162,45 @@ final class StatusItemController: NSObject {
         return image
     }
 
+    /// The logo artwork is 48 x 44 px; shown at 22 x 20 pt it stays sharp on Retina displays.
+    static let iconSize = NSSize(width: 22, height: 20)
+    /// Where the attention dot sits (top right, 6 pt across).
+    static let dotRect = NSRect(x: 16, y: 14, width: 6, height: 6)
+
     /// `MenuBarIcon.png` from the app bundle (the build script copies `agent/resources/menubar_icon.png`
     /// there). When running from the build folder during development, the file is read from the repo.
-    private static let logoImage: NSImage? = {
+    static let logoImage: NSImage? = {
         if let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png"),
            let image = NSImage(contentsOf: url) {
             return image
         }
         #if DEBUG
         var folder = URL(fileURLWithPath: #filePath)
-        for _ in 0..<6 { folder.deleteLastPathComponent() }   // …/agent
+        for _ in 0..<5 { folder.deleteLastPathComponent() }   // …/agent
         let source = folder.appendingPathComponent("resources/menubar_icon.png")
         if let image = NSImage(contentsOf: source) { return image }
         #endif
         return nil
     }()
 
-    /// Fallback when the logo file is missing: a small page with written lines.
-    private static func drawnIcon(attention: Bool) -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let image = NSImage(size: size, flipped: false) { _ in
-            NSColor.black.setStroke()
-            NSColor.black.setFill()
-            let page = NSBezierPath(roundedRect: NSRect(x: 3.5, y: 2, width: 11, height: 14), xRadius: 2, yRadius: 2)
-            page.lineWidth = 1.4
-            page.stroke()
-            for (y, end) in [(11.5, 12.0), (8.5, 12.0), (5.5, 9.5)] as [(CGFloat, CGFloat)] {
-                let line = NSBezierPath()
-                line.move(to: NSPoint(x: 6, y: y))
-                line.line(to: NSPoint(x: end, y: y))
-                line.lineWidth = 1.3
-                line.lineCapStyle = .round
-                line.stroke()
-            }
-            if attention {
-                NSBezierPath(ovalIn: NSRect(x: 12, y: 12, width: 6, height: 6)).fill()
-            }
-            return true
-        }
-        image.isTemplate = true
-        return image
+    /// Fallback when the logo file is missing: a small "r" and a capital "M", as strokes.
+    private static func markPath() -> NSBezierPath {
+        let path = NSBezierPath()
+        // r: stem with an arm curling to the right.
+        path.move(to: NSPoint(x: 2.5, y: 3))
+        path.line(to: NSPoint(x: 2.5, y: 9.5))
+        path.move(to: NSPoint(x: 2.5, y: 7.2))
+        path.curve(to: NSPoint(x: 6, y: 9.6), controlPoint1: NSPoint(x: 2.8, y: 9), controlPoint2: NSPoint(x: 4.4, y: 9.9))
+        // M: two stems and a V between.
+        path.move(to: NSPoint(x: 7.5, y: 3))
+        path.line(to: NSPoint(x: 7.5, y: 11.5))
+        path.line(to: NSPoint(x: 10.25, y: 5.5))
+        path.line(to: NSPoint(x: 12.5, y: 10.5))
+        path.line(to: NSPoint(x: 12.5, y: 3))
+        return path
     }
 
     @objc private func openMainAction() { openMain() }
-    @objc private func openRemarkableAction() { store?.openRemarkableApp() }
     @objc private func openSettingsAction() { openSettings() }
     @objc private func checkForUpdatesAction() { checkForUpdates() }
     @objc private func quitAction() { NSApp.terminate(nil) }

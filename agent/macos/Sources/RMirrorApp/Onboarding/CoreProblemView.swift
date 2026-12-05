@@ -2,33 +2,26 @@ import AppKit
 import RMirrorKit
 import SwiftUI
 
-/// rMirror's background part cannot run. Never shows exit codes or paths.
+/// rMirror's background part cannot run. Names the cause in words (never exit codes or paths) and
+/// offers Show Log and Contact Support….
 struct CoreProblemView: View {
     @EnvironmentObject private var store: AppStore
     let failure: CoreFailure
 
     var body: some View {
-        OnboardingScaffold(
-            symbol: "exclamationmark.triangle",
-            symbolTint: Theme.warning,
-            title: title,
-            message: message
-        ) {
-            if failure == .portInUse {
-                Text(OnboardingCopy.otherCopyHowTo)
-                    .font(Theme.Font.body)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        OnboardingLayout(title: title, message: message) {
+            Text(OnboardingCopy.coreProblemCause(failure))
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
         } actions: {
-            HStack(spacing: Theme.Space.m) {
-                Button(OnboardingCopy.tryAgain) { store.restartCore() }
-                    .buttonStyle(.rmPrimary)
-                    .keyboardShortcut(.defaultAction)
-                if failure != .portInUse {
-                    Button(OnboardingCopy.quit) { NSApp.terminate(nil) }
-                        .buttonStyle(.rmLink)
-                }
+            if failure != .portInUse {
+                Button(OnboardingCopy.quit) { NSApp.terminate(nil) }
             }
+            Button(OnboardingCopy.contactSupport) { OnboardingSystem.contactSupport() }
+            Button(OnboardingCopy.showLog) { OnboardingSystem.showLog() }
+            Button(OnboardingCopy.tryAgain) { store.restartCore() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
     }
 

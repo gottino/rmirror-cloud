@@ -21,6 +21,10 @@ public protocol LocalAPI: Sendable {
     func deletedNotebooks() async throws -> [DeletedNotebook]
     func resolveDeletedNotebook(uuid: String, action: DeletedNotebookAction) async throws
     func updateCheck() async throws -> UpdateCheck
+    /// `GET /api/v2/notebooks/<uuid>/pages`: a window of the notebook's synced pages.
+    func notebookPages(uuid: String, offset: Int, limit: Int, order: PageOrder) async throws -> NotebookPages
+    /// `GET /api/v2/pages/<id>/pdf`: the page as raw PDF bytes.
+    func pagePDF(id: Int) async throws -> Data
     /// `GET /health` (no token). True on a 2xx answer; throws `coreUnreachable` if nothing listens.
     func health() async throws -> Bool
 }
@@ -142,6 +146,23 @@ public final class LocalAPIClient: LocalAPI, @unchecked Sendable {
         try await get("/api/v2/update-check", timeout: 30)
     }
 
+    public func notebookPages(uuid: String, offset: Int, limit: Int, order: PageOrder) async throws -> NotebookPages {
+        let escaped = uuid.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? uuid
+        return try await get("/api/v2/notebooks/\(escaped)/pages", query: [
+            URLQueryItem(name: "offset", value: String(offset)),
+            URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "order", value: order.rawValue),
+        ], timeout: 30)
+    }
+
+    public func pagePDF(id: Int) async throws -> Data {
+        var request = makeRequest(method: "GET", path: "/api/v2/pages/\(id)/pdf", query: [], timeout: 60, withToken: true)
+        request.setValue("application/pdf", forHTTPHeaderField: "Accept")
+        let (data, status) = try await perform(request)
+        guard (200..<300).contains(status) else { throw apiError(data: data, status: status) }
+        return data
+    }
+
     public func health() async throws -> Bool {
         let request = makeRequest(method: "GET", path: "/health", query: [], timeout: 5, withToken: false)
         let (_, status) = try await perform(request)
@@ -158,7 +179,8 @@ public final class LocalAPIClient: LocalAPI, @unchecked Sendable {
         components.scheme = "http"
         components.host = "127.0.0.1"
         components.port = port
-        components.path = path
+        // Callers pass paths already percent-escaped where needed (uuids).
+        components.percentEncodedPath = path
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
@@ -202,14 +224,16 @@ public final class LocalAPIClient: LocalAPI, @unchecked Sendable {
         }
     }
 
+    private func apiError(data: Data, status: Int) -> LocalAPIError {
+        if let envelope = try? decoder.decode(APIErrorEnvelope.self, from: data) {
+            return .api(code: envelope.error.code, status: status, detail: envelope.error.detail)
+        }
+        return .api(code: .unknown("http_\(status)"), status: status, detail: nil)
+    }
+
     private func execute<T: Decodable>(_ request: URLRequest) async throws -> T {
         let (data, status) = try await perform(request)
-        guard (200..<300).contains(status) else {
-            if let envelope = try? decoder.decode(APIErrorEnvelope.self, from: data) {
-                throw LocalAPIError.api(code: envelope.error.code, status: status, detail: envelope.error.detail)
-            }
-            throw LocalAPIError.api(code: .unknown("http_\(status)"), status: status, detail: nil)
-        }
+        guard (200..<300).contains(status) else { throw apiError(data: data, status: status) }
         do {
             return try decoder.decode(T.self, from: data)
         } catch {

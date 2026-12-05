@@ -5,6 +5,9 @@ import Foundation
 /// rate limits, callbacks, queues or logs. Screen-specific wording lives next to it in
 /// `OnboardingCopy`, `MainCopy` and `SettingsCopy`.
 public enum SharedCopy {
+    /// SharedCopy holds sentences and counts only: its buttons live in the screen copy files.
+    public static var controlStrings: [String] { [] }
+
     // MARK: Counting
 
     public static func pages(_ count: Int) -> String { count == 1 ? "1 page" : "\(count) pages" }

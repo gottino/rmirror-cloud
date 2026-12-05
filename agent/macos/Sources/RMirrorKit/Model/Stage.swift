@@ -21,6 +21,18 @@ public enum Stage: Equatable, Sendable {
     /// Normal use: the main window.
     case ready
 
+    /// Where first run is, as an index into `OnboardingCopy.steps` (Sign In, Folder Access, Notebooks,
+    /// First Sync), or nil for screens that are not one of the four steps.
+    public var onboardingStep: Int? {
+        switch self {
+        case .signIn: return 0
+        case .permission: return 1
+        case .firstSync: return 2
+        case .firstSyncProgress: return 3
+        case .starting, .coreProblem, .remarkableMissing, .firstSyncResult, .ready: return nil
+        }
+    }
+
     public enum SignInReason: Equatable, Sendable {
         case signedOut
         /// The saved sign-in stopped working and has to be renewed.

@@ -7,8 +7,7 @@ struct RemarkableMissingView: View {
     static let downloadURL = "https://my.remarkable.com/desktop"
 
     var body: some View {
-        OnboardingScaffold(
-            symbol: "arrow.down.app",
+        OnboardingLayout(
             title: OnboardingCopy.remarkableMissingTitle,
             message: OnboardingCopy.remarkableMissingMessage
         ) {
@@ -16,15 +15,13 @@ struct RemarkableMissingView: View {
                 ForEach(Array(OnboardingCopy.remarkableMissingSteps.enumerated()), id: \.offset) { index, step in
                     OnboardingStep(number: index + 1, text: step)
                 }
-            }
-            .rmCard()
-        } actions: {
-            VStack(alignment: .leading, spacing: Theme.Space.l) {
-                Button(OnboardingCopy.getRemarkableApp) { OnboardingSystem.openInBrowser(Self.downloadURL) }
-                    .buttonStyle(.rmPrimary)
-                    .keyboardShortcut(.defaultAction)
                 OnboardingWaitingLine(text: OnboardingCopy.waitingForRemarkable)
+                    .padding(.top, Theme.Space.xs)
             }
+        } actions: {
+            Button(OnboardingCopy.getRemarkableApp) { OnboardingSystem.openInBrowser(Self.downloadURL) }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
     }
 }

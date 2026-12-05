@@ -7,30 +7,26 @@ struct PermissionView: View {
     static let settingsURL: StaticString = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"
 
     var body: some View {
-        OnboardingScaffold(
-            symbol: "lock.shield",
+        OnboardingLayout(
+            step: Stage.permission.onboardingStep,
             title: OnboardingCopy.permissionTitle,
             message: OnboardingCopy.permissionWhy
         ) {
-            VStack(alignment: .leading, spacing: Theme.Space.l) {
-                OnboardingStep(number: 1, text: OnboardingCopy.permissionStepOpen) {
-                    Button(OnboardingCopy.openSystemSettings) { OnboardingSystem.openSystemSettings(Self.settingsURL) }
-                        .buttonStyle(.rmPrimary)
-                        .keyboardShortcut(.defaultAction)
-                }
+            VStack(alignment: .leading, spacing: Theme.Space.m) {
+                OnboardingStep(number: 1, text: OnboardingCopy.permissionStepOpen)
                 OnboardingStep(number: 2, text: OnboardingCopy.permissionStepTurnOn)
-                if OnboardingSystem.canRelaunch {
-                    OnboardingStep(number: 3, text: OnboardingCopy.permissionStepReopen) {
-                        Button(OnboardingCopy.reopen) { OnboardingSystem.relaunch() }
-                            .buttonStyle(.rmSecondary)
-                    }
-                } else {
-                    OnboardingStep(number: 3, text: OnboardingCopy.permissionStepReopenManually)
-                }
+                OnboardingStep(number: 3, text: OnboardingSystem.canRelaunch
+                    ? OnboardingCopy.permissionStepReopen : OnboardingCopy.permissionStepReopenManually)
+                OnboardingWaitingLine(text: OnboardingCopy.checksByItself)
+                    .padding(.top, Theme.Space.xs)
             }
-            .rmCard()
         } actions: {
-            OnboardingWaitingLine(text: OnboardingCopy.checksByItself)
+            if OnboardingSystem.canRelaunch {
+                Button(OnboardingCopy.reopen) { OnboardingSystem.relaunch() }
+            }
+            Button(OnboardingCopy.openSystemSettings) { OnboardingSystem.openSystemSettings(Self.settingsURL) }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
     }
 }
