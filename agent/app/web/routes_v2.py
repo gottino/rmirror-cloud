@@ -17,7 +17,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
-from flask import Blueprint, Flask, current_app, jsonify, request
+from flask import Blueprint, Flask, Response, current_app, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from app.__version__ import __version__
@@ -146,8 +146,24 @@ def _on_loop(coro: Any, timeout: float) -> Any:
         raise ApiError("core_not_ready", 503, str(e)) from None
     except AuthenticationRequiredError as e:
         raise ApiError("not_signed_in", 401, type(e).__name__) from None
+    except httpx.TimeoutException as e:
+        raise ApiError("cloud_timeout", 504, _safe_detail(e)) from None
     except (CloudSyncError, httpx.HTTPError) as e:
         raise ApiError("cloud_error", 502, _safe_detail(e)) from None
+
+
+def _int_arg(name: str, default: int, *, minimum: int, maximum: int | None = None) -> int:
+    raw = request.args.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ApiError("invalid_request", 400, f"{name} must be an integer") from None
+    if value < minimum or (maximum is not None and value > maximum):
+        bound = f"{minimum}..{maximum}" if maximum is not None else f">= {minimum}"
+        raise ApiError("invalid_request", 400, f"{name} must be {bound}")
+    return value
 
 
 def _safe_detail(error: Exception) -> str:
@@ -844,6 +860,29 @@ def register_v2_routes(app: Flask) -> None:
             # Upload it now rather than at the next periodic rescan
             shared.request_rescan(current_app, "resync")
         return _ok()
+
+    # -- page text and page PDF (read from the cloud) --------------------
+
+    @bp.get("/notebooks/<uuid>/pages")
+    def notebook_pages(uuid: str):
+        offset = _int_arg("offset", 0, minimum=0)
+        limit = _int_arg("limit", 50, minimum=1, maximum=100)
+        order = request.args.get("order", "asc")
+        if order not in ("asc", "desc"):
+            raise ApiError("invalid_request", 400, "order must be asc or desc")
+        cloud_sync = _require_signed_in()
+        data = _on_loop(cloud_sync.get_notebook_pages(uuid, offset, limit, order), QUICK_TIMEOUT_SECONDS)
+        if data is None:
+            raise ApiError("not_found", 404, "no such notebook")
+        return jsonify(data)
+
+    @bp.get("/pages/<int:page_id>/pdf")
+    def page_pdf(page_id: int):
+        cloud_sync = _require_signed_in()
+        pdf = _on_loop(cloud_sync.get_page_pdf(page_id), QUICK_TIMEOUT_SECONDS)
+        if pdf is None:
+            raise ApiError("not_found", 404, "no such page")
+        return Response(pdf, mimetype="application/pdf")
 
     # -- updates ---------------------------------------------------------
 

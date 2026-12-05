@@ -20,6 +20,8 @@ let package = Package(
             dependencies: ["RMirrorKit", .product(name: "Sparkle", package: "Sparkle")],
             path: "Sources/RMirrorApp"),
         .testTarget(name: "RMirrorKitTests", dependencies: ["RMirrorKit"], path: "Tests/RMirrorKitTests"),
+        // AppKit views that can be checked without a window server session (the notebook outline's cells).
+        .testTarget(name: "RMirrorAppTests", dependencies: ["RMirrorApp", "RMirrorKit"], path: "Tests/RMirrorAppTests"),
     ],
     swiftLanguageVersions: [.v5]
 )

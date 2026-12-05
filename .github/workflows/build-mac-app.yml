@@ -13,6 +13,9 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    # Same Xcode as agent-macos-checks in ci.yml, which explains why (not Xcode 26.x).
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     timeout-minutes: 60
 
     steps:

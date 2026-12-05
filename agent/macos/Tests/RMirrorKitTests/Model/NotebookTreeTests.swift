@@ -110,9 +110,9 @@ final class NotebookTreeTests: XCTestCase {
         XCTAssertEqual(counts["f-work"], 3)
         XCTAssertEqual(tree.folders["f-work"]?.totalNotebooks, 8)
         XCTAssertEqual(tree.tickState("f-work", counts: counts), .mixed)
-        XCTAssertEqual(tree.tickState("f-work-2026-clients", counts: counts), .all)
-        XCTAssertEqual(tree.tickState("f-work-2025", counts: counts), .none)
-        XCTAssertEqual(tree.tickState("f-work-archive", counts: counts), .none, "an empty folder is never ticked")
+        XCTAssertEqual(tree.tickState("f-work-2026-clients", counts: counts), .on)
+        XCTAssertEqual(tree.tickState("f-work-2025", counts: counts), .off)
+        XCTAssertEqual(tree.tickState("f-work-archive", counts: counts), .off, "an empty folder is never ticked")
         XCTAssertEqual(tree.tickState("f-reading", counts: counts), .mixed)
     }
 
@@ -120,10 +120,10 @@ final class NotebookTreeTests: XCTestCase {
         let tree = library
         let saved = NotebookList.savedSelection(Fixtures.libraryNotebooks.notebooks)
         let ticked = tree.togglingFolder("f-work", in: saved)
-        XCTAssertEqual(tree.tickState("f-work", counts: tree.selectedCounts(ticked)), .all, "mixed ticks all")
+        XCTAssertEqual(tree.tickState("f-work", counts: tree.selectedCounts(ticked)), .on, "mixed ticks all")
         XCTAssertTrue(ticked.isSuperset(of: saved))
         let unticked = tree.togglingFolder("f-work", in: ticked)
-        XCTAssertEqual(tree.tickState("f-work", counts: tree.selectedCounts(unticked)), .none, "all unticks all")
+        XCTAssertEqual(tree.tickState("f-work", counts: tree.selectedCounts(unticked)), .off, "all unticks all")
         XCTAssertTrue(unticked.contains("nb-budget"), "other folders keep their ticks")
         XCTAssertEqual(tree.togglingFolder("f-work-archive", in: saved), saved)
         // The footer maths is unchanged: a folder tick is the same draft as ticking each notebook.
@@ -143,13 +143,6 @@ final class NotebookTreeTests: XCTestCase {
         XCTAssertTrue(tree.expandableFolderIDs.contains("f-work-2026-clients-acme"))
     }
 
-    func testNearestVisibleAfterClosing() {
-        let tree = library
-        let rows = Set(tree.visibleRows(open: ["f-work"]).map(\.item))
-        XCTAssertEqual(tree.nearestVisible(.notebook("nb-kickoff"), in: rows), .folder("f-work-2026"))
-        XCTAssertEqual(tree.nearestVisible(.notebook("nb-quick"), in: rows), .notebook("nb-quick"))
-    }
-
     // MARK: Search
 
     func testSearchFlattensWithPaths() {
@@ -162,36 +155,7 @@ final class NotebookTreeTests: XCTestCase {
         XCTAssertNil(tree.pathText(of: "nb-quick"))
     }
 
-    // MARK: Keyboard
-
-    func testArrowKeysInTheOutline() {
-        let tree = library
-        var open: Set<String> = []
-        var rows = tree.visibleRows(open: open)
-        // Nothing highlighted: Down starts at the top.
-        var out = tree.handle(.down, rows: rows, highlight: nil, open: open, flat: false)
-        XCTAssertEqual(out.highlight, .folder("f-home"))
-        // Right opens a closed folder, then steps into it.
-        out = tree.handle(.right, rows: rows, highlight: .folder("f-work"), open: open, flat: false)
-        XCTAssertEqual(out.open, ["f-work"])
-        XCTAssertEqual(out.highlight, .folder("f-work"))
-        open = out.open
-        rows = tree.visibleRows(open: open)
-        out = tree.handle(.right, rows: rows, highlight: .folder("f-work"), open: open, flat: false)
-        XCTAssertEqual(out.highlight, .folder("f-work-2025"))
-        // Left on a notebook goes to its folder; Left on an open folder closes it.
-        out = tree.handle(.left, rows: rows, highlight: .notebook("nb-ideas"), open: open, flat: false)
-        XCTAssertEqual(out.highlight, .folder("f-work"))
-        out = tree.handle(.left, rows: rows, highlight: .folder("f-work"), open: open, flat: false)
-        XCTAssertEqual(out.open, [])
-        // Up and Down stop at the ends.
-        out = tree.handle(.up, rows: rows, highlight: rows.first?.item, open: open, flat: false)
-        XCTAssertEqual(out.highlight, rows.first?.item)
-        out = tree.handle(.down, rows: rows, highlight: rows.last?.item, open: open, flat: false)
-        XCTAssertEqual(out.highlight, rows.last?.item)
-        // A folder without notebooks is not a row, so the keys can never land on it.
-        XCTAssertFalse(rows.contains { $0.item == .folder("f-work-archive") })
-    }
+    // MARK: Folders shown
 
     func testFoldersWithoutNotebooksAreNotShown() {
         let tree = library
@@ -208,34 +172,64 @@ final class NotebookTreeTests: XCTestCase {
         XCTAssertEqual(shownNotebooks, tree.notebookOrder.count, "every notebook is still reachable")
     }
 
-    func testSpaceAndReturn() {
-        let tree = library
-        let rows = tree.visibleRows(open: ["f-work"])
-        var out = tree.handle(.space, rows: rows, highlight: .folder("f-work"), open: ["f-work"], flat: false)
-        XCTAssertEqual(out.toggle, .folder("f-work"))
-        XCTAssertEqual(out.open, ["f-work"])
-        out = tree.handle(.enter, rows: rows, highlight: .folder("f-work"), open: ["f-work"], flat: false)
-        XCTAssertNil(out.toggle)
-        XCTAssertEqual(out.open, [])
-        out = tree.handle(.enter, rows: rows, highlight: .notebook("nb-ideas"), open: ["f-work"], flat: false)
-        XCTAssertEqual(out.toggle, .notebook("nb-ideas"))
-        out = tree.handle(.space, rows: rows, highlight: .folder("f-work-archive"), open: ["f-work"], flat: false)
-        XCTAssertNil(out.toggle, "an empty folder has nothing to tick")
-        out = tree.handle(.space, rows: rows, highlight: nil, open: ["f-work"], flat: false)
-        XCTAssertNil(out.toggle)
+    // MARK: Search outline
+
+    func testMixedStateCountsOnlyVisibleRows() {
+        let folders = [FolderEntry(uuid: "f", name: "Folder")]
+        let notebooks = [nb("a", "Alpha", parent: "f"), nb("b", "Beta", parent: "f"), nb("c", "Gamma", parent: "f")]
+        let tree = NotebookTree(folders: folders, notebooks: notebooks)
+        let selected: Set = ["a"]
+        // Search shows two of the three, one of them ticked.
+        XCTAssertEqual(tree.checkState(for: "f", selected: selected, visible: ["a", "b"]), .mixed)
+        // Search shows only the ticked one.
+        XCTAssertEqual(tree.checkState(for: "f", selected: selected, visible: ["a"]), .on)
+        // Nothing ticked among the shown ones.
+        XCTAssertEqual(tree.checkState(for: "f", selected: selected, visible: ["b", "c"]), .off)
+        // Nothing shown below it.
+        XCTAssertEqual(tree.checkState(for: "f", selected: selected, visible: []), .off)
+        // Everything shown: the same as the whole-folder state.
+        XCTAssertEqual(tree.checkState(for: "f", selected: selected, visible: ["a", "b", "c"]),
+                       tree.tickState("f", counts: tree.selectedCounts(selected)))
     }
 
-    func testFlatListIgnoresLeftAndRight() {
+    func testSearchMatchInDeepFolderExpandsAncestors() {
+        let folders = (1...6).map { level in
+            FolderEntry(uuid: "f\(level)", name: "Level \(level)", parentUUID: level == 1 ? nil : "f\(level - 1)")
+        }
+        let notebooks = [nb("deep", "Needle", parent: "f6"), nb("top", "Haystack"), nb("mid", "Straw", parent: "f2")]
+        let tree = NotebookTree(folders: folders, notebooks: notebooks)
+        XCTAssertEqual(tree.searchExpanded("needle"), ["f1", "f2", "f3", "f4", "f5", "f6"])
+        XCTAssertEqual(tree.searchExpanded("haystack"), [], "a top-level match opens nothing")
+        XCTAssertEqual(tree.searchExpanded("   "), [])
+    }
+
+    func testOutlineHoldsOnlyMatchesAndTheFoldersLeadingToThem() {
         let tree = library
-        let rows = tree.searchResults("work").map { TreeRow(item: .notebook($0), depth: 0) }
-        let first = rows[0].item
-        XCTAssertEqual(tree.handle(.right, rows: rows, highlight: first, open: [], flat: true),
-                       ListKeyOutcome(highlight: first, open: []))
-        XCTAssertEqual(tree.handle(.left, rows: rows, highlight: first, open: [], flat: true),
-                       ListKeyOutcome(highlight: first, open: []))
-        XCTAssertEqual(tree.handle(.enter, rows: rows, highlight: first, open: [], flat: true).toggle, first)
-        XCTAssertEqual(tree.handle(.down, rows: rows, highlight: first, open: [], flat: true).highlight, rows[1].item)
-        XCTAssertNil(tree.handle(.down, rows: [], highlight: first, open: [], flat: true).highlight)
+        let everything = tree.outline()
+        XCTAssertEqual(everything.roots, [.folder("f-home"), .folder("f-reading"), .folder("f-work"),
+                                          .notebook("nb-cafe"), .notebook("nb-quick"), .notebook("nb-sketches"),
+                                          .notebook("nb-travel-journal")])
+        XCTAssertNil(everything.children["f-work-archive"], "a folder with no notebooks is left out")
+        XCTAssertEqual(everything.children["f-work-2026-clients"],
+                       [.folder("f-work-2026-clients-acme"), .notebook("nb-kickoff")])
+
+        let found = tree.outline(only: Set(tree.searchResults("kick")))
+        XCTAssertEqual(found.roots, [.folder("f-work")])
+        XCTAssertEqual(found.children["f-work"], [.folder("f-work-2026")])
+        XCTAssertEqual(found.children["f-work-2026"], [.folder("f-work-2026-clients")])
+        XCTAssertEqual(found.children["f-work-2026-clients"], [.notebook("nb-kickoff")])
+        XCTAssertNil(found.children["f-home"])
+    }
+
+    func testTickingAFolderWhileSearchingTicksOnlyTheShownNotebooks() {
+        let folders = [FolderEntry(uuid: "f", name: "Folder")]
+        let notebooks = [nb("a", "Alpha", parent: "f"), nb("b", "Beta", parent: "f"), nb("c", "Gamma", parent: "f")]
+        let tree = NotebookTree(folders: folders, notebooks: notebooks)
+        let ticked = tree.togglingFolder("f", in: [], visible: ["a", "b"])
+        XCTAssertEqual(ticked, ["a", "b"])
+        XCTAssertEqual(tree.checkState(for: "f", selected: ticked, visible: ["a", "b"]), .on)
+        XCTAssertEqual(tree.togglingFolder("f", in: ticked, visible: ["a", "b"]), [], "all shown ticked: unticks them")
+        XCTAssertEqual(tree.togglingFolder("f", in: ["c"], visible: ["a"]), ["a", "c"], "hidden ticks are left alone")
     }
 
     // MARK: Size

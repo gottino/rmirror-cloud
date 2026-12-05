@@ -8,7 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var supervisor: CoreSupervisor?
     private var store: AppStore!
     private var windows: WindowCoordinator!
+    private var commands: MainCommands!
     private var statusItem: StatusItemController!
+    private var notifier: Notifier?
     private var cancellables: Set<AnyCancellable> = []
     private var hasShownWindowForFirstRun = false
 
@@ -23,13 +25,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences: .standard
         ))
 
+        commands = MainCommands(store: store)
+
         windows = WindowCoordinator(
-            content: { [store] kind in
+            content: { [store, commands] kind in
                 switch kind {
-                case .main: return AnyView(RootView().environmentObject(store!))
-                case .settings: return AnyView(SettingsView().environmentObject(store!))
+                case .main:
+                    return AnyView(RootView().environmentObject(store!).environment(\.mainCommands, commands)
+                        .tint(Theme.accent))
                 }
             },
+            settings: { [store, weak self] in
+                SettingsWindowController(store: store!, openMain: { self?.windows.show(.main) })
+            },
+            mainToolbar: MainToolbar(store: store, commands: commands),
             visibilityChanged: { [store] visible in
                 store!.setWindowVisible(visible)
                 Updater.shared.refreshDockBadge()
@@ -38,20 +47,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem = StatusItemController(
             store: store,
+            commands: commands,
             openMain: { [weak self] in self?.windows.show(.main) },
-            openSettings: { [weak self] in self?.windows.show(.settings) },
+            openSettings: { [weak self] in self?.windows.showSettings() },
             checkForUpdates: { [weak self] in self?.checkForUpdates() }
         )
 
-        // Cmd-Q, Cmd-W, Cmd-comma and the text editing commands.
-        MainMenu.install(openSettings: { [weak self] in self?.windows.show(.settings) })
+        // Notifications: the delegate is set now so a click that launched the app is handled.
+        notifier = Notifier(
+            store: store,
+            openSignIn: { [weak self] in
+                guard let self else { return }
+                self.windows.show(.main)
+                // An old notification clicked after signing in again: just show the window.
+                guard case .signIn = self.store.stage else { return }
+                Task { await self.store.beginSignIn() }
+            },
+            openRemarkable: { [weak self] in self?.commands.openRemarkable(nil) },
+            openMain: { [weak self] in self?.windows.show(.main) }
+        )
+        notifier?.start()
 
-        // The main window's gear button asks for the settings window this way.
-        NotificationCenter.default.addObserver(
-            forName: Notification.Name("io.rmirror.openSettings"), object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.windows.show(.settings) }
-        }
+        // The standard menu bar: Cmd-Q, Cmd-W, Cmd-comma, the editing commands and the list commands.
+        MainMenu.install(
+            commands: commands,
+            openSettings: { [weak self] in self?.windows.showSettings() },
+            checkForUpdates: { [weak self] in self?.checkForUpdates() }
+        )
 
         // Automatic updates (inactive until the app is built with a feed URL and public key).
         // A background check only shows a reminder in the menu bar item; it never opens a window.
@@ -73,6 +95,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] stage in self?.stageChanged(stage) }
+            .store(in: &cancellables)
+
+        // The first-page screen widens the window while it shows a page.
+        store.$wantsWideWindow
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] wide in self?.windows.setWide(wide) }
             .store(in: &cancellables)
 
         NSAppleEventManager.shared().setEventHandler(
@@ -97,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stageChanged(_ stage: Stage) {
+        windows.fit(to: stage)
         let opens = WindowRules.opensWindowByItself(
             stage: stage,
             firstLaunch: !hasShownWindowForFirstRun && !Preferences.hasLaunchedBefore,
@@ -124,6 +154,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// A tick change not sent yet (waiting, queued behind a running sync, or failed): its unticks are
+    /// saved now, its ticks are kept and synced at the next launch (`MainCommands.flushForQuit`).
+    /// Bounded: quitting never waits more than `quitFlushTimeout`.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let commands, commands.committer.phase != .idle else { return .terminateNow }
+        Self.flushThenReply(timeout: Self.quitFlushTimeout, flush: { await commands.flushForQuit() },
+                            reply: { NSApp.reply(toApplicationShouldTerminate: true) })
+        return .terminateLater
+    }
+
+    static let quitFlushTimeout: Duration = .seconds(3)
+
+    /// Runs `flush` and calls `reply` once: when it finishes or when `timeout` passes, whichever is first.
+    static func flushThenReply(timeout: Duration, flush: @escaping @MainActor () async -> Void,
+                               reply: @escaping @MainActor () -> Void) {
+        var replied = false
+        let replyOnce: @MainActor () -> Void = {
+            guard !replied else { return }
+            replied = true
+            reply()
+        }
+        Task { @MainActor in
+            await flush()
+            replyOnce()
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: timeout)
+            replyOnce()
+        }
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         supervisor?.stopAndWait()

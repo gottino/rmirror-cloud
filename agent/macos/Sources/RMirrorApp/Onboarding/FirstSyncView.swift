@@ -61,68 +61,85 @@ struct FirstSyncView: View {
 
     // MARK: Screens
 
+    private static let step = Stage.firstSync.onboardingStep
+
     private var noNotebooks: some View {
-        OnboardingScaffold(title: OnboardingCopy.noNotebooksTitle, message: OnboardingCopy.noNotebooksMessage) {
+        OnboardingLayout(step: Self.step, title: OnboardingCopy.noNotebooksTitle, message: OnboardingCopy.noNotebooksMessage) {
             OnboardingWaitingLine(text: OnboardingCopy.waitingForNotebooks)
         }
     }
 
     private var noPagesLeftNothingToUpload: some View {
-        OnboardingScaffold(title: OnboardingCopy.noPagesLeftTitle, message: OnboardingCopy.noPagesLeftNothingToUpload) {
+        OnboardingLayout(step: Self.step, title: OnboardingCopy.noPagesLeftTitle, message: OnboardingCopy.noPagesLeftNothingToUpload) {
             if let reset = resetLine {
-                Text(reset).font(Theme.Font.bodyStrong)
+                Text(reset).font(.body.weight(.medium))
             }
         }
     }
 
     private func picker(_ suggestion: FirstRunSuggestion, noPagesLeft: Bool) -> some View {
-        OnboardingScaffold(
+        OnboardingLayout(
+            step: Self.step,
             title: pickerTitle(suggestion, noPagesLeft: noPagesLeft),
             message: pickerMessage(suggestion, noPagesLeft: noPagesLeft)
         ) {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                if choosing {
-                    OnboardingAllNotebooksList(notebooks: allNotebooks(suggestion), query: $query,
-                                               searchFocused: $searchFocused, isOn: binding(for:))
-                    if !suggestion.notebooks.isEmpty {
-                        Button(OnboardingCopy.backToSuggestion) { backToSuggestion(suggestion) }
-                            .buttonStyle(.rmLink)
-                    }
-                } else {
-                    if !suggestion.notebooks.isEmpty {
-                        OnboardingSuggestedList(notebooks: suggestion.notebooks, isOn: binding(for:))
-                    }
-                    Button(OnboardingCopy.chooseDifferent) { choosing = true }
-                        .buttonStyle(.rmLink)
-                }
-            }
-        } actions: {
-            VStack(alignment: .leading, spacing: Theme.Space.s) {
-                Button(action: startSync) {
-                    OnboardingBusyLabel(title: buttonTitle(noPagesLeft: noPagesLeft), busy: store.isStartingSync)
-                }
-                .buttonStyle(.rmPrimary)
-                .keyboardShortcut(WindowRules.defaultButtonsTakeKeys(searchFieldFocused: searchFocused) ? .defaultAction : nil)
-                .disabled(blockedReason(noPagesLeft: noPagesLeft) != nil || store.isStartingSync)
-
-                if let reason = blockedReason(noPagesLeft: noPagesLeft) {
-                    Text(reason)
-                        .font(Theme.Font.body)
-                        .foregroundStyle(Theme.warning)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if noPagesLeft {
-                    Text(OnboardingCopy.noPagesLeftUploadNote(resetDay: store.state?.quota.flatMap { SharedCopy.resetDay($0) }))
-                        .font(Theme.Font.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(SharedCopy.allowanceUse(pages: selectedPages, remaining: remaining))
-                        .font(Theme.Font.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                }
+                list(suggestion)
+                note(noPagesLeft: noPagesLeft)
                 OnboardingProblemLine(problem: store.problem)
             }
-            .padding(.top, Theme.Space.s)
+        } actions: {
+            if choosing && !suggestion.notebooks.isEmpty {
+                Button(OnboardingCopy.backToSuggestion) { backToSuggestion(suggestion) }
+                    .keyboardShortcut(.cancelAction)
+            }
+            Button(action: startSync) {
+                OnboardingBusyLabel(title: buttonTitle(noPagesLeft: noPagesLeft), busy: store.isStartingSync)
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(WindowRules.defaultButtonsTakeKeys(searchFieldFocused: searchFocused) ? .defaultAction : nil)
+            .disabled(blockedReason(noPagesLeft: noPagesLeft) != nil || store.isStartingSync)
+        }
+    }
+
+    @ViewBuilder
+    private func list(_ suggestion: FirstRunSuggestion) -> some View {
+        if choosing {
+            let tree = NotebookTree(folders: store.folders, notebooks: allNotebooks(suggestion))
+            TextField(OnboardingCopy.searchPrompt, text: $query)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(OnboardingCopy.searchPrompt)
+                .focused($searchFocused)
+                .onExitCommand { query = "" }
+            OnboardingNotebookList(tree: tree, selection: $selection, query: query)
+        } else {
+            if !suggestion.notebooks.isEmpty {
+                let entries = suggestion.notebooks.map { NotebookEntry(uuid: $0.uuid, name: $0.name, pageCount: $0.pageCount) }
+                OnboardingNotebookList(tree: NotebookTree(folders: [], notebooks: entries), selection: $selection,
+                                       height: OnboardingNotebookList.height(forRows: entries.count))
+            }
+            Button(OnboardingCopy.chooseDifferent) { choosing = true }
+                .buttonStyle(.link)
+        }
+    }
+
+    /// Under the list: why the button is off, or what it will use.
+    @ViewBuilder
+    private func note(noPagesLeft: Bool) -> some View {
+        if let reason = blockedReason(noPagesLeft: noPagesLeft) {
+            Text(reason)
+                .font(.body)
+                .foregroundStyle(Theme.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if noPagesLeft {
+            Text(OnboardingCopy.noPagesLeftUploadNote(resetDay: store.state?.quota.flatMap { SharedCopy.resetDay($0) }))
+                .font(.callout)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text(SharedCopy.allowanceUse(pages: selectedPages, remaining: remaining))
+                .font(.callout)
+                .foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -196,15 +213,6 @@ struct FirstSyncView: View {
 
     // MARK: Actions
 
-    private func binding(for uuid: String) -> Binding<Bool> {
-        Binding(
-            get: { selection.contains(uuid) },
-            set: { isOn in
-                if isOn { selection.insert(uuid) } else { selection.remove(uuid) }
-            }
-        )
-    }
-
     /// Fills the ticks from a new suggestion. `.noneFit` opens straight in the full list with
     /// nothing ticked, because no recent notebook fits the pages left.
     private func seedSelection() {
@@ -235,13 +243,12 @@ struct OnboardingCentredNote: View {
 
     var body: some View {
         Text(text)
-            .font(Theme.Font.body)
+            .font(.body)
             .foregroundStyle(Theme.textSecondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: OnboardingLayout.columnWidth)
             .padding(Theme.Space.xl)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 160)
     }
 }
 
@@ -254,11 +261,11 @@ struct OnboardingCentredWaiting: View {
             ProgressView()
                 .accessibilityHidden(true)
             Text(text)
-                .font(Theme.Font.body)
+                .font(.body)
                 .foregroundStyle(Theme.textSecondary)
         }
         .padding(Theme.Space.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 160)
         .accessibilityElement(children: .combine)
     }
 }

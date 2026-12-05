@@ -474,34 +474,18 @@ async def get_notebook(
     )
 
 
-@router.get("/{notebook_id}/pages", response_model=NotebookPagesResponse)
-async def get_notebook_pages(
-    notebook_id: int,
-    current_user: Annotated[User, Depends(get_clerk_session_user)],
-    db: Annotated[Session, Depends(get_db)],
-    offset: Annotated[int, Query(ge=0, description="Number of pages to skip")] = 0,
-    limit: Annotated[int, Query(ge=1, le=100, description="Pages per window (1-100)")] = 50,
-    order: Annotated[
-        Literal["asc", "desc"],
-        Query(description="Page-number order: asc (first page first) or desc"),
-    ] = "asc",
-):
+def list_notebook_pages(
+    db: Session,
+    notebook: Notebook,
+    offset: int,
+    limit: int,
+    order: Literal["asc", "desc"],
+) -> NotebookPagesResponse:
+    """One window of a notebook's live pages (with OCR text), in page order.
+
+    Shared by the dashboard route and the agent-readable ``/sync`` route; the
+    caller has already checked that the notebook belongs to the user.
     """
-    Get one window of a notebook's pages (with OCR text), in page order.
-
-    Args:
-        notebook_id: Notebook ID
-        current_user: Current authenticated user
-        db: Database session
-        offset: Number of pages to skip
-        limit: Maximum pages to return (max 100)
-        order: Page-number sort direction
-
-    Returns:
-        Items for the window plus total, offset, limit and has_more
-    """
-    notebook = _get_owned_notebook(db, notebook_id, current_user.id)
-
     total = (
         db.query(func.count(NotebookPage.id))
         .join(Page, NotebookPage.page_id == Page.id)
@@ -532,6 +516,36 @@ async def get_notebook_pages(
         limit=limit,
         has_more=offset + len(items) < total,
     )
+
+
+@router.get("/{notebook_id}/pages", response_model=NotebookPagesResponse)
+async def get_notebook_pages(
+    notebook_id: int,
+    current_user: Annotated[User, Depends(get_clerk_session_user)],
+    db: Annotated[Session, Depends(get_db)],
+    offset: Annotated[int, Query(ge=0, description="Number of pages to skip")] = 0,
+    limit: Annotated[int, Query(ge=1, le=100, description="Pages per window (1-100)")] = 50,
+    order: Annotated[
+        Literal["asc", "desc"],
+        Query(description="Page-number order: asc (first page first) or desc"),
+    ] = "asc",
+):
+    """
+    Get one window of a notebook's pages (with OCR text), in page order.
+
+    Args:
+        notebook_id: Notebook ID
+        current_user: Current authenticated user
+        db: Database session
+        offset: Number of pages to skip
+        limit: Maximum pages to return (max 100)
+        order: Page-number sort direction
+
+    Returns:
+        Items for the window plus total, offset, limit and has_more
+    """
+    notebook = _get_owned_notebook(db, notebook_id, current_user.id)
+    return list_notebook_pages(db, notebook, offset, limit, order)
 
 
 @router.get("/{notebook_id}/export")

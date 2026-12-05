@@ -226,7 +226,7 @@ public enum SuggestionReason: CodedString {
 
 public enum LocalAPIErrorCode: CodedString {
     case badAppToken, notSignedIn, invalidRequest, syncAlreadyRunning
-    case coreNotReady, cloudTimeout, cloudError, internalError
+    case coreNotReady, cloudTimeout, cloudError, internalError, notFound
     case unknown(String)
 
     public init(rawValue: String) {
@@ -239,6 +239,7 @@ public enum LocalAPIErrorCode: CodedString {
         case "cloud_timeout": self = .cloudTimeout
         case "cloud_error": self = .cloudError
         case "internal": self = .internalError
+        case "not_found": self = .notFound
         default: self = .unknown(rawValue)
         }
     }
@@ -253,6 +254,7 @@ public enum LocalAPIErrorCode: CodedString {
         case .cloudTimeout: return "cloud_timeout"
         case .cloudError: return "cloud_error"
         case .internalError: return "internal"
+        case .notFound: return "not_found"
         case .unknown(let s): return s
         }
     }
@@ -279,4 +281,10 @@ public enum CatchUpState: String, Codable, Hashable, Sendable {
 public enum DeletedNotebookAction: String, Codable, Hashable, Sendable {
     case resync
     case dismiss
+}
+
+/// Which end of a notebook the page list starts from.
+public enum PageOrder: String, Codable, Hashable, Sendable {
+    case asc
+    case desc
 }

@@ -4,11 +4,12 @@ import Foundation
 /// Anything shared with other screens (progress, results, allowance, problems) lives in
 /// `SharedCopy`; this file only adds what those screens need on top.
 ///
-/// Plain language from the user's side: sentence case, no exclamation marks, no jargon.
+/// Plain language from the user's side: title case for buttons, sentence case for body text, "Sync"
+/// as the one verb (never "tick" or "select"), no exclamation marks, no jargon.
 public enum OnboardingCopy {
     // MARK: Common actions
 
-    public static let tryAgain = "Try again"
+    public static let tryAgain = "Try Again"
     public static let quit = "Quit rMirror"
     public static let cancel = "Cancel"
     public static let done = "Done"
@@ -43,12 +44,12 @@ public enum OnboardingCopy {
     public static let signInIntro = "rMirror copies the notebooks from your reMarkable app to rMirror Cloud, where your handwriting is turned into text."
     public static let signInRenewTitle = "Your sign-in needs renewing"
     public static let signInRenewMessage = "rMirror has paused syncing until you sign in again. Your notebooks are safe, and syncing carries on where it stopped."
-    public static let signInButton = "Sign in"
+    public static let signIn = "Sign In…"
     public static let signInHint = "Signing in opens in your web browser."
 
     public static let connectingTitle = "Connecting your Mac…"
     public static let connectingMessage = "Finish signing in in your browser, then come back here."
-    public static let openSignInAgain = "Open the sign-in page again"
+    public static let openSignInAgain = "Sign In Again…"
 
     // MARK: reMarkable app missing
 
@@ -59,7 +60,7 @@ public enum OnboardingCopy {
         "Open it and sign in with your reMarkable account.",
         "Leave it open until your notebooks have finished syncing.",
     ]
-    public static let getRemarkableApp = "Get the reMarkable app"
+    public static let getRemarkableApp = "Get the reMarkable App…"
     public static let waitingForRemarkable = "Waiting for the reMarkable app. rMirror notices by itself when it is ready."
 
     // MARK: Permission
@@ -70,7 +71,7 @@ public enum OnboardingCopy {
     public static let permissionStepTurnOn = "Turn on rMirror in the list. If rMirror is not there, click the + button and choose rMirror from your Applications folder."
     public static let permissionStepReopen = "macOS asks to quit and reopen rMirror. Agree, or reopen it here."
     public static let permissionStepReopenManually = "macOS asks to quit and reopen rMirror. Agree, or quit rMirror and open it again."
-    public static let openSystemSettings = "Open System Settings"
+    public static let openSystemSettings = "Open System Settings…"
     public static let reopen = "Reopen rMirror"
 
     // MARK: First sync: suggestion
@@ -82,24 +83,36 @@ public enum OnboardingCopy {
 
     public static let suggestionMessage = "rMirror uploads them and turns your handwriting into text. You can add more notebooks later."
     public static let chooseTitle = "Choose notebooks to sync"
-    public static let chooseMessage = "Tick the notebooks you want in rMirror. You can change this later."
-    public static let chooseDifferent = "Choose different notebooks"
-    public static let backToSuggestion = "Back to the suggested notebooks"
+    public static let chooseMessage = "Check the box next to each notebook you want in rMirror. You can change this later."
+    public static let chooseDifferent = "Choose Different Notebooks"
+    public static let backToSuggestion = "Back to Suggested Notebooks"
     public static let searchPrompt = "Search notebooks"
 
     /// "No notebooks match “Book”."
+    /// VoiceOver label of a numbered step: "Step 2: Open the reMarkable app".
+    public static func stepAccessibility(number: Int, text: String) -> String { "Step \(number): \(text)" }
+
     public static func noMatches(_ query: String) -> String { "No notebooks match “\(query)”." }
 
-    /// "Sync 3 notebooks (23 pages)"
+    /// "Sync 3 Notebooks (23 Pages)": a button, so title case.
     public static func syncButton(notebooks: Int, pages: Int) -> String {
-        "Sync \(SharedCopy.notebooks(notebooks)) (\(SharedCopy.pages(pages)))"
+        "Sync \(buttonCount(notebooks, "Notebook")) (\(buttonCount(pages, "Page")))"
     }
 
-    public static let nothingTicked = "Tick at least one notebook to sync."
+    private static func buttonCount(_ count: Int, _ noun: String) -> String {
+        count == 1 ? "1 \(noun)" : "\(count) \(noun)s"
+    }
 
-    /// "That's more than the 12 pages you have left this month. Untick a notebook."
+    public static let nothingTicked = "Choose at least one notebook to sync."
+
+    /// "That's more than the 12 pages you have left this month. Choose fewer notebooks."
     public static func overAllowance(remaining: Int) -> String {
-        "That's more than the \(SharedCopy.pages(remaining)) you have left this month. Untick a notebook."
+        "That's more than the \(SharedCopy.pages(remaining)) you have left this month. Choose fewer notebooks."
+    }
+
+    /// Accessibility label for a folder's checkbox row: "Work, folder, 5 notebooks".
+    public static func folderRow(name: String, notebooks: Int) -> String {
+        "\(name), folder, \(SharedCopy.notebooks(notebooks))"
     }
 
     /// Accessibility label for a notebook checkbox row: "Meeting Notes, in Work, 12 pages".
@@ -112,9 +125,9 @@ public enum OnboardingCopy {
 
     public static let noneFitTitle = "Choose what to sync first"
 
-    /// "Your most recent notebooks are larger than the 12 pages you have left this month. Tick smaller ones to start."
+    /// "Your most recent notebooks are larger than the 12 pages you have left this month. Choose smaller ones to start."
     public static func noneFitMessage(remaining: Int) -> String {
-        "Your most recent notebooks are larger than the \(SharedCopy.pages(remaining)) you have left this month. Tick smaller ones to start."
+        "Your most recent notebooks are larger than the \(SharedCopy.pages(remaining)) you have left this month. Choose smaller ones to start."
     }
 
     public static let loadingSuggestion = "Finding your recent notebooks…"
@@ -130,9 +143,9 @@ public enum OnboardingCopy {
     public static let noPagesLeftMessage = "Your notebooks can still upload now. They are turned into text when your pages reset."
     public static let noPagesLeftNothingToUpload = "When your pages reset, rMirror can turn your notebooks into text again. This screen moves on by itself."
 
-    /// "Upload 3 notebooks (23 pages)": with no pages left the upload still happens, so the count is shown.
+    /// "Upload 3 Notebooks (23 Pages)": with no pages left the upload still happens, so the count is shown.
     public static func uploadNowButton(notebooks: Int, pages: Int) -> String {
-        "Upload \(SharedCopy.notebooks(notebooks)) (\(SharedCopy.pages(pages)))"
+        "Upload \(buttonCount(notebooks, "Notebook")) (\(buttonCount(pages, "Page")))"
     }
 
     /// Under that button: what happens to those pages. `resetDay` is "1 December" when known.
@@ -148,21 +161,79 @@ public enum OnboardingCopy {
 
     // MARK: First sync: result
 
-    public static let openOnWeb = "Open my notebooks on the web"
+    public static let openOnWeb = "Open My Notebooks on the Web"
     public static let whatHappensNext = "From now on, new and changed pages sync automatically."
 
+    // MARK: First sync: the first page
+
+    public static let firstPageTitle = "Your handwriting is now searchable"
+    /// "Meeting Notes · page 12 of 12": the notebook the page is from and where it sits in it.
+    public static func firstPageSubtitle(notebook: String, page: Int, of count: Int) -> String {
+        "\(notebook) \u{00B7} page \(page) of \(count)"
+    }
+    /// The footer line; empty when this notebook is the only one.
+    public static func moreSyncing(notebooks: Int) -> String {
+        guard notebooks > 0 else { return "" }
+        return notebooks == 1 ? "1 more notebook is syncing in the background."
+                              : "\(notebooks) more notebooks are syncing in the background."
+    }
+    /// Opens the website in the browser, so no ellipsis (nothing more is asked for in the app).
+    public static let seeItOnWeb = "See It on the Web"
+    /// Leaves the guided sync for the main window; the default action of the first-page screen.
+    public static let openRMirror = "Open rMirror"
+    /// Under the result text while the page is being fetched.
+    public static let loadingFirstPage = "Getting your first page"
+    /// Read aloud for the page image.
+    public static let pageAccessibility = "Your reMarkable page"
+    /// Read aloud for the recognised text beside it.
+    public static let pageTextAccessibility = "The text of your page"
+
+    // MARK: Step markers and problem screens
+
+    /// The marker that shows where first run is: "1 Sign In · 2 Folder Access · 3 Notebooks · 4 First Sync".
+    public static let steps = ["Sign In", "Folder Access", "Notebooks", "First Sync"]
+    /// Read aloud for the marker: "Step 2 of 4: Folder Access". `step` counts from 0.
+    public static func stepAccessibility(step: Int) -> String {
+        guard steps.indices.contains(step) else { return "" }
+        return "Step \(step + 1) of \(steps.count): \(steps[step])"
+    }
+
+    /// What went wrong, in plain words, under the problem screen's message. Never an exit code or a path.
+    public static func coreProblemCause(_ failure: CoreFailure) -> String {
+        switch failure {
+        case .portInUse: return otherCopyHowTo
+        case .cannotLaunch: return "The part of rMirror that syncs is missing or could not be opened."
+        case .readyTimeout: return "The part of rMirror that syncs did not answer in time."
+        case .crashLoop: return "The part of rMirror that syncs stopped several times in a row."
+        }
+    }
+
+    /// Reveals the log file in Finder. The one place the word "log" is allowed.
+    public static let showLog = "Show Log"
+    public static let contactSupport = "Contact Support…"
+
     // MARK: All strings
+
+    /// Buttons and step markers: checked for title case.
+    public static var controlStrings: [String] {
+        [
+            tryAgain, quit, cancel, done, signIn, openSignInAgain, getRemarkableApp, openSystemSettings, reopen,
+            chooseDifferent, backToSuggestion, openOnWeb, seeItOnWeb, openRMirror, showLog, contactSupport,
+            syncButton(notebooks: 1, pages: 1), syncButton(notebooks: 3, pages: 23),
+            uploadNowButton(notebooks: 1, pages: 1), uploadNowButton(notebooks: 3, pages: 23),
+        ] + steps
+    }
 
     /// Every string above, with representative arguments for the functions. Used by tests to
     /// check the wording stays free of technical terms.
     public static var allStrings: [String] {
         [
-            tryAgain, quit, cancel, done, checksByItself,
+            tryAgain, quit, cancel, done, checksByItself, stepAccessibility(number: 1, text: "Sign in"),
             startingTitle, startingMessage, startingSlowMessage, checkingSignIn,
             checkingOnlineTitle, checkingOnlineMessage,
             otherCopyTitle, otherCopyMessage, otherCopyHowTo,
             cannotStartTitle, cannotStartMissingPart, cannotStartMessage,
-            signInTitle, signInIntro, signInRenewTitle, signInRenewMessage, signInButton, signInHint,
+            signInTitle, signInIntro, signInRenewTitle, signInRenewMessage, signIn, signInHint,
             connectingTitle, connectingMessage, openSignInAgain,
             remarkableMissingTitle, remarkableMissingMessage, getRemarkableApp, waitingForRemarkable,
             permissionTitle, permissionWhy, permissionStepOpen, permissionStepTurnOn,
@@ -181,7 +252,14 @@ public enum OnboardingCopy {
             uploadNowButton(notebooks: 1, pages: 1), uploadNowButton(notebooks: 3, pages: 23),
             noPagesLeftUploadNote(resetDay: "1 December"), noPagesLeftUploadNote(resetDay: nil),
             progressTitle, progressReassurance,
-            openOnWeb, whatHappensNext,
-        ] + remarkableMissingSteps
+            openOnWeb, whatHappensNext, showLog, contactSupport,
+            firstPageTitle, firstPageSubtitle(notebook: "Meeting Notes", page: 12, of: 12),
+            moreSyncing(notebooks: 1), moreSyncing(notebooks: 2), seeItOnWeb, openRMirror, loadingFirstPage,
+            pageAccessibility, pageTextAccessibility,
+            folderRow(name: "Work", notebooks: 5), folderRow(name: "Home", notebooks: 1),
+            stepAccessibility(step: 0), stepAccessibility(step: 3),
+            coreProblemCause(.portInUse), coreProblemCause(.cannotLaunch("x")), coreProblemCause(.readyTimeout),
+            coreProblemCause(.crashLoop(lastExitCode: 1)),
+        ] + remarkableMissingSteps + steps
     }
 }

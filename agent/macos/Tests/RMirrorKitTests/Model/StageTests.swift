@@ -147,3 +147,17 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(store.stage, .coreProblem(.crashLoop(lastExitCode: 1)))
     }
 }
+
+final class OnboardingStepTests: XCTestCase {
+    func testStepsMatchTheMarker() {
+        XCTAssertEqual(Stage.signIn(reason: .signedOut).onboardingStep, 0)
+        XCTAssertEqual(Stage.signIn(reason: .expired).onboardingStep, 0)
+        XCTAssertEqual(Stage.permission.onboardingStep, 1)
+        XCTAssertEqual(Stage.firstSync.onboardingStep, 2)
+        XCTAssertEqual(Stage.firstSyncProgress.onboardingStep, 3)
+        for stage in [Stage.starting, .coreProblem(.readyTimeout), .remarkableMissing, .firstSyncResult, .ready] {
+            XCTAssertNil(stage.onboardingStep)
+        }
+        XCTAssertEqual(OnboardingCopy.steps.count, 4)
+    }
+}

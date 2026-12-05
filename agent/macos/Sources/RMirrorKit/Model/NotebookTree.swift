@@ -19,33 +19,38 @@ public struct TreeRow: Identifiable, Hashable, Sendable {
     }
 }
 
-/// A folder's checkbox: nothing below it ticked, some, or all.
-public enum TickState: Equatable, Sendable {
-    case none, mixed, all
-}
+/// A checkbox's state. A folder's is mixed when some, not all, of the notebooks below it are ticked.
+public enum TriState: Equatable, Sendable {
+    case off, mixed, on
 
-/// Keys the notebook list handles while it has keyboard focus.
-public enum ListKey: Equatable, Sendable {
-    case up, down, left, right, space, enter
-}
-
-/// What a key press does: the new highlighted row, the folders open afterwards, and a tick to flip
-/// (for a folder: every notebook below it, as `NotebookTree.togglingFolder`).
-public struct ListKeyOutcome: Equatable, Sendable {
-    public var highlight: TreeItem?
-    public var open: Set<String>
-    public var toggle: TreeItem?
-
-    public init(highlight: TreeItem?, open: Set<String>, toggle: TreeItem? = nil) {
-        self.highlight = highlight
-        self.open = open
-        self.toggle = toggle
+    /// The state for `selected` ticked out of `total` notebooks. Nothing below (an empty folder) is off.
+    public init(selected: Int, total: Int) {
+        if total <= 0 || selected <= 0 { self = .off } else { self = selected >= total ? .on : .mixed }
     }
 }
 
+/// The outline's shape for the notebook list: the top-level items and, for each folder shown, the items
+/// in it. Folders with no notebooks below them are left out.
+public struct NotebookOutline: Equatable, Sendable {
+    public var roots: [TreeItem]
+    /// Folder id to its children, folders first. Only folders that are shown have an entry.
+    public var children: [String: [TreeItem]]
+
+    public init(roots: [TreeItem] = [], children: [String: [TreeItem]] = [:]) {
+        self.roots = roots
+        self.children = children
+    }
+
+    /// A list with no folders (the Recent view).
+    public static func flat(_ notebookIDs: [String]) -> NotebookOutline {
+        NotebookOutline(roots: notebookIDs.map(TreeItem.notebook))
+    }
+
+    public var isEmpty: Bool { roots.isEmpty }
+}
+
 /// The reMarkable's folders and notebooks as an outline: built once per notebook reload, then asked
-/// for the visible rows (per open set or search), folder tick counts (per selection change) and
-/// keyboard moves. Never crashes on bad data: a notebook or folder whose parent is unknown, and every
+/// for the outline's shape (per search) and folder tick counts (per selection change). Never crashes on bad data: a notebook or folder whose parent is unknown, and every
 /// folder in a parent loop, is placed at the top level.
 public struct NotebookTree: Sendable {
     public struct Folder: Equatable, Sendable {
@@ -238,6 +243,35 @@ public struct NotebookTree: Sendable {
         return notebookOrder.filter { matches($0, terms: terms) }
     }
 
+    /// The outline's shape. With `only`, just those notebooks and the folders leading to them (search);
+    /// without, every notebook and every folder with a notebook somewhere below it.
+    public func outline(only: Set<String>? = nil) -> NotebookOutline {
+        var result = NotebookOutline()
+        /// Adds a folder's children; returns whether anything below it is shown.
+        func fill(_ id: String) -> Bool {
+            guard let folder = folders[id], folder.totalNotebooks > 0 else { return false }
+            var items: [TreeItem] = []
+            for child in folder.childFolderIDs where fill(child) { items.append(.folder(child)) }
+            for notebook in folder.notebookIDs where only?.contains(notebook) ?? true { items.append(.notebook(notebook)) }
+            guard !items.isEmpty else { return false }
+            result.children[id] = items
+            return true
+        }
+        for id in topFolderIDs where fill(id) { result.roots.append(.folder(id)) }
+        for notebook in topNotebookIDs where only?.contains(notebook) ?? true { result.roots.append(.notebook(notebook)) }
+        return result
+    }
+
+    /// The folders a search opens: every folder above a matching notebook, however deep.
+    public func searchExpanded(_ query: String) -> Set<String> {
+        var open = Set<String>()
+        for id in searchResults(query) {
+            var folder = notebookParent[id]
+            while let f = folder, open.insert(f).inserted { folder = folders[f]?.parentID }
+        }
+        return open
+    }
+
     func matches(_ id: String, terms: [String]) -> Bool {
         guard let key = searchKeys[id] else { return false }
         return NotebookList.matches(key: key, terms: terms)
@@ -257,16 +291,6 @@ public struct NotebookTree: Sendable {
         case .folder(let id): return folders[id]?.parentID.map(TreeItem.folder)
         case .notebook(let id): return notebookParent[id].map(TreeItem.folder)
         }
-    }
-
-    /// The item itself if it is shown, else its closest shown folder (after folders were closed).
-    public func nearestVisible(_ item: TreeItem, in visible: Set<TreeItem>) -> TreeItem? {
-        var current: TreeItem? = item
-        while let c = current {
-            if visible.contains(c) { return c }
-            current = parent(of: c)
-        }
-        return nil
     }
 
     // MARK: Open folders
@@ -302,11 +326,14 @@ public struct NotebookTree: Sendable {
         return counts
     }
 
-    public func tickState(_ folderID: String, counts: [String: Int]) -> TickState {
-        let total = folders[folderID]?.totalNotebooks ?? 0
-        let selected = counts[folderID] ?? 0
-        if total == 0 || selected == 0 { return .none }
-        return selected >= total ? .all : .mixed
+    public func tickState(_ folderID: String, counts: [String: Int]) -> TriState {
+        TriState(selected: counts[folderID] ?? 0, total: folders[folderID]?.totalNotebooks ?? 0)
+    }
+
+    /// A folder's checkbox counting only the notebooks below it that are shown (a search hides the rest).
+    public func checkState(for folderID: String, selected: Set<String>, visible: Set<String>) -> TriState {
+        let shown = notebookIDs(under: folderID).filter(visible.contains)
+        return TriState(selected: shown.filter(selected.contains).count, total: shown.count)
     }
 
     /// Every notebook below a folder, at any depth, in outline order.
@@ -322,66 +349,12 @@ public struct NotebookTree: Sendable {
     }
 
     /// Ticking a folder: if every notebook below it is ticked, untick them all; otherwise tick them all.
-    /// Only the notebooks there now; one added to the folder later is not ticked by this.
-    public func togglingFolder(_ folderID: String, in draft: Set<String>) -> Set<String> {
-        let ids = notebookIDs(under: folderID)
+    /// Only the notebooks there now; one added to the folder later is not ticked by this. With `visible`
+    /// (a search), only the notebooks below it that are shown, matching `checkState(for:selected:visible:)`.
+    public func togglingFolder(_ folderID: String, in draft: Set<String>, visible: Set<String>? = nil) -> Set<String> {
+        var ids = notebookIDs(under: folderID)
+        if let visible { ids = ids.filter(visible.contains) }
         guard !ids.isEmpty else { return draft }
         return ids.allSatisfy(draft.contains) ? draft.subtracting(ids) : draft.union(ids)
-    }
-
-    // MARK: Keyboard
-
-    /// Moves in the list. In a flat list (search results, "Recent") Left and Right do nothing and
-    /// Return ticks like Space; in the outline Right opens a folder or steps into it, Left closes it or
-    /// steps out to the parent, Space ticks (a folder: all below it) and Return opens or closes a folder.
-    public func handle(_ key: ListKey, rows: [TreeRow], highlight: TreeItem?, open: Set<String>,
-                       flat: Bool) -> ListKeyOutcome {
-        var outcome = ListKeyOutcome(highlight: highlight, open: open)
-        guard !rows.isEmpty else { outcome.highlight = nil; return outcome }
-        let index = highlight.flatMap { h in rows.firstIndex { $0.item == h } }
-        guard let index else {
-            // Nothing highlighted yet: the arrows start at an end; other keys do nothing.
-            switch key {
-            case .down, .right: outcome.highlight = rows.first?.item
-            case .up: outcome.highlight = rows.last?.item
-            default: outcome.highlight = nil
-            }
-            return outcome
-        }
-        let row = rows[index]
-        switch key {
-        case .up:
-            outcome.highlight = rows[max(0, index - 1)].item
-        case .down:
-            outcome.highlight = rows[min(rows.count - 1, index + 1)].item
-        case .space:
-            outcome.toggle = toggleTarget(row.item)
-        case .enter:
-            if case .folder(let id) = row.item, !flat {
-                if folders[id]?.hasChildren == true { outcome.open = open.symmetricDifference([id]) }
-            } else {
-                outcome.toggle = toggleTarget(row.item)
-            }
-        case .right:
-            guard !flat, case .folder(let id) = row.item, folders[id]?.hasChildren == true else { break }
-            if !open.contains(id) {
-                outcome.open.insert(id)
-            } else if index + 1 < rows.count, rows[index + 1].depth > row.depth {
-                outcome.highlight = rows[index + 1].item
-            }
-        case .left:
-            guard !flat else { break }
-            if case .folder(let id) = row.item, open.contains(id) {
-                outcome.open.remove(id)
-            } else if let up = parent(of: row.item) {
-                outcome.highlight = up
-            }
-        }
-        return outcome
-    }
-
-    private func toggleTarget(_ item: TreeItem) -> TreeItem? {
-        if case .folder(let id) = item, (folders[id]?.totalNotebooks ?? 0) == 0 { return nil }
-        return item
     }
 }
