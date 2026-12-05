@@ -142,6 +142,12 @@ x86_64 is **untested**: if the Intel core fails under the hardened runtime, add 
   x86_64 core): `workflow_dispatch` only, same secrets as the legacy agent workflows, DMG kept as a workflow
   artifact. No upload, no release.
 - `ci.yml` job `agent-macos-checks`: `swift build` + `swift test` on pull requests that change `agent/macos/` (or `ci.yml` itself). A cheap Linux job, `agent-macos-changes`, decides that first, so other pull requests skip the Swift job without ever waiting for a macOS runner.
+- All three run on macos-15 with Xcode 16.4 pinned (`DEVELOPER_DIR`). Do not move them to Xcode 26.x: its
+  compilers (Swift 6.2 and 6.3) miscompile async calls from one of our modules into another, and the tests
+  abort with "freed pointer was not the last allocation", on macOS 15 and 26 alike. Found in December 2026
+  with `FirstPageLoaderTests.testCancellationReturnsFallbackInsteadOfHanging`; the same code compiled in
+  one module passed. Xcode 16.4 and Xcode 27 build it correctly, so move all three together, to Xcode 27,
+  once the runners have it. Local builds with Xcode 27 are fine.
 
 ## Not done by the script (release time, by the owner)
 

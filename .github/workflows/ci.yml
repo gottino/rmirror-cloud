@@ -188,7 +188,13 @@ jobs:
   agent-macos-checks:
     needs: agent-macos-changes
     if: github.event_name == 'pull_request' && needs.agent-macos-changes.outputs.changed == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15
+    # Xcode 26.x (Swift 6.2/6.3) miscompiles async calls between our modules: the tests abort with
+    # "freed pointer was not the last allocation" (on macOS 15 and 26 alike). Xcode 16.4 and
+    # Xcode 27 build it correctly; runners have no Xcode 27 yet. Keep the three Mac app
+    # workflows on the same Xcode (agent/macos/README.md, CI).
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
