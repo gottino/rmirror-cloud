@@ -84,44 +84,20 @@ public struct FirstPageLoader: Sendable {
                                       _ operation: @escaping @Sendable () async throws -> T) async -> T? {
         let deadline = start.advanced(by: timeout)
         let sleep = self.sleep, now = self.now
-        // The children return Void and the winner is kept in `race`, on purpose: with children returning
-        // the generic `T?`, Swift 6.2 and 6.3 debug builds (Xcode 26, the CI runners) corrupted the timer
-        // child's async context when it was cancelled, and the process aborted ("freed pointer was not the
-        // last allocation"). Swift 6.4 compiles either form correctly.
-        let race = FirstResult<T>()
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { race.finish(try? await operation()) }
+        return await withTaskGroup(of: T?.self) { group in
+            group.addTask { try? await operation() }
             group.addTask {
                 while !Task.isCancelled {
-                    guard (try? await sleep(max(deadline - now(), .zero))) != nil else { break }
-                    if now() >= deadline { break }
+                    guard (try? await sleep(max(deadline - now(), .zero))) != nil else { return nil }
+                    if now() >= deadline { return nil }
                     await Task.yield()
                 }
-                race.finish(nil)
+                return nil
             }
-            await group.next()
+            let first = await group.next() ?? nil
             group.cancelAll()
+            return first
         }
-        return race.value
-    }
-}
-
-/// The result of whichever racer in `FirstPageLoader.bounded` finishes first; later ones are ignored.
-private final class FirstResult<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var finished = false
-    private var result: T?
-
-    func finish(_ value: T?) {
-        lock.lock(); defer { lock.unlock() }
-        guard !finished else { return }
-        finished = true
-        result = value
-    }
-
-    var value: T? {
-        lock.lock(); defer { lock.unlock() }
-        return result
     }
 }
 
