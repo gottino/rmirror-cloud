@@ -151,3 +151,10 @@ _.first_connected_at
 _.last_activity_at
 _.notebook_count  # StoredPagesResponse fields (GET /sync/stored-pages), read by the Mac app
 _.page_count
+
+# Point fields of the reMarkable .lines v3/v5 format (app/core/rm_v5.py):
+# parsed so the record matches the file, but the renderer draws only x, y
+# and width.
+_.speed
+_.direction
+_.pressure

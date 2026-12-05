@@ -19,7 +19,7 @@ from app.auth.clerk import get_clerk_active_user, get_clerk_session_user
 from app.config import get_settings
 from app.core.notebook_metadata_service import NotebookMetadataService
 from app.core.ocr_service import OCRService
-from app.core.rm_converter import RMConverter
+from app.core.rm_converter import RMConverter, RMFormatError
 from app.core.rm_metadata import RMMetadataParser
 from app.core.upserts import get_or_create_notebook, get_or_create_page
 from app.database import get_db
@@ -43,6 +43,12 @@ from app.utils.umami import track_event
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["processing"])
+
+# ocr_error of a page whose .rm file cannot be read (unknown format, corrupt).
+UNREADABLE_PAGE_MESSAGE = (
+    "This page's file could not be read (unsupported or damaged reMarkable "
+    "format). Edit the page on the tablet or upload it again to retry."
+)
 
 
 class ProcessRMFileResponse(BaseModel):
@@ -202,8 +208,18 @@ async def process_rm_file(
         # so a missing or broken provider key cannot fail the upload)
         converter = RMConverter()
 
-        # Check if file has content
-        if not await asyncio.to_thread(converter.has_content, temp_rm_path):
+        # Check if file has content. A file that cannot be read at all is not
+        # an empty page: it becomes a FAILED page with a reason (see below).
+        try:
+            has_content = await asyncio.to_thread(converter.has_content, temp_rm_path)
+        except RMFormatError as e:
+            temp_rm_path.unlink(missing_ok=True)
+            return await _store_unreadable_page(
+                db, storage, current_user, notebook, notebook_uuid, page_uuid,
+                rm_file.filename, file_stream, file_hash, metadata_dict, e,
+            )
+
+        if not has_content:
             logger.warning(f"File {rm_file.filename} has no content")
             temp_rm_path.unlink(missing_ok=True)
             return ProcessRMFileResponse(
@@ -449,6 +465,84 @@ async def process_rm_file(
         # The exception text may come from a third party (storage, OCR
         # provider): log it, never return it.
         raise HTTPException(status_code=500, detail="Failed to process .rm file")
+
+
+async def _store_unreadable_page(
+    db: Session,
+    storage: StorageService,
+    user: User,
+    notebook: Notebook,
+    notebook_uuid: str,
+    page_uuid: str,
+    filename: str,
+    file_stream: BytesIO,
+    file_hash: str,
+    metadata_dict: dict | None,
+    error: RMFormatError,
+) -> ProcessRMFileResponse:
+    """Record an upload whose .rm file cannot be parsed.
+
+    The page becomes FAILED with ``UNREADABLE_PAGE_MESSAGE`` and the original
+    bytes are stored, so it shows as failed instead of "Not synced yet" and can
+    be re-processed once the format is supported. A page that already has a
+    PDF from an earlier, readable version (e.g. this file was caught
+    half-written) is left as it is. The answer is still a 200: the agent
+    records the upload and does not retry it in a loop; a new version of the
+    file is uploaded (and processed) as usual.
+    """
+    logger.error(
+        f"Unreadable .rm file {filename} (page {page_uuid}, user {user.id}): {error}"
+    )
+    page = db.query(Page).filter(
+        Page.notebook_id == notebook.id, Page.page_uuid == page_uuid
+    ).first()
+
+    if page is not None and page.pdf_s3_key:
+        logger.warning(
+            f"Keeping the earlier readable version of page {page_uuid} "
+            f"(status {page.ocr_status})"
+        )
+        db.commit()  # notebook.last_synced_at
+        return ProcessRMFileResponse(
+            success=True,
+            extracted_text="",
+            page_count=0,
+            metadata=metadata_dict,
+            notebook_id=notebook.id,
+            page_id=page.id,
+            ocr_status=page.ocr_status,
+        )
+
+    storage_key = f"users/{user.id}/notebooks/{notebook_uuid}/pages/{page_uuid}.rm"
+    file_stream.seek(0)
+    await storage.upload_file(file_stream, storage_key, content_type="application/octet-stream")
+
+    failed = {
+        "s3_key": storage_key,
+        "file_hash": file_hash,
+        "ocr_status": OcrStatus.FAILED,
+        "ocr_error": UNREADABLE_PAGE_MESSAGE,
+        "ocr_text": None,
+        "ocr_completed_at": None,
+    }
+    page, created = get_or_create_page(db, notebook.id, page_uuid, **failed)
+    if not created:
+        for name, value in failed.items():
+            setattr(page, name, value)
+        page.ocr_attempts = 0
+    db.commit()
+    db.refresh(page)
+    update_obsidian_content_hash(db, notebook)
+
+    return ProcessRMFileResponse(
+        success=True,
+        extracted_text="",
+        page_count=1,
+        metadata=metadata_dict,
+        notebook_id=notebook.id,
+        page_id=page.id,
+        ocr_status=page.ocr_status,
+    )
 
 
 class UpdateMetadataRequest(BaseModel):
