@@ -12,6 +12,7 @@ and review the diff of the fixture files.
 
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -140,3 +141,13 @@ def test_email_matches_golden(case, sent):
 
     assert html == html_file.read_bytes().decode("utf-8")
     assert params == json.loads(meta_file.read_text(encoding="utf-8"))
+
+
+TEMPLATE_DIR = Path(email_module.__file__).resolve().parent.parent / "templates" / "email"
+
+
+@pytest.mark.parametrize("template", sorted(p.name for p in TEMPLATE_DIR.glob("*.html")))
+def test_template_takes_colours_from_the_design_tokens(template):
+    """No colour literals in a template: use ``${t_<token>}`` (see ``_render``)."""
+    source = (TEMPLATE_DIR / template).read_text(encoding="utf-8")
+    assert re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", source) == []
