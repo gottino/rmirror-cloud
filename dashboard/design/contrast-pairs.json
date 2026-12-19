@@ -1,0 +1,28 @@
+{
+  "$comment": "Colour pairs that must meet a WCAG contrast ratio; checked by __tests__/design/tokens.test.ts. `min` is 4.5 for text, 3 for large text, icons and control borders.",
+  "pairs": [
+    { "fg": "foreground", "bg": "background", "min": 4.5 },
+    { "fg": "foreground", "bg": "card", "min": 4.5 },
+    { "fg": "muted-foreground", "bg": "background", "min": 4.5 },
+    { "fg": "muted-foreground", "bg": "card", "min": 4.5 },
+    { "fg": "primary-foreground", "bg": "primary", "min": 4.5 },
+    { "fg": "primary-foreground", "bg": "primary-hover", "min": 4.5 },
+    { "fg": "primary", "bg": "background", "min": 4.5 },
+    { "fg": "primary", "bg": "card", "min": 4.5 },
+    { "fg": "secondary-foreground", "bg": "secondary", "min": 4.5 },
+    { "fg": "success-foreground", "bg": "success", "min": 4.5 },
+    { "fg": "sage-deep", "bg": "background", "min": 4.5 },
+    { "fg": "amber-deep", "bg": "background", "min": 4.5 },
+    { "fg": "destructive-foreground", "bg": "destructive", "min": 4.5 },
+    { "fg": "destructive", "bg": "background", "min": 4.5 },
+    { "fg": "destructive", "bg": "card", "min": 4.5 },
+    { "fg": "destructive-text", "bg": "destructive-bg", "min": 4.5 },
+    { "fg": "warning-text", "bg": "warning-light", "min": 4.5 },
+    { "fg": "terracotta", "bg": "background", "min": 3 },
+    { "fg": "sage-green", "bg": "card", "min": 3 },
+    { "fg": "warm-gray-light", "bg": "background", "min": 3 },
+    { "fg": "input", "bg": "card", "min": 3 },
+    { "fg": "ring", "bg": "background", "min": 3 },
+    { "fg": "ring", "bg": "card", "min": 3 }
+  ]
+}
