@@ -6,71 +6,14 @@ html {
   scroll-behavior: smooth;
 }
 
-/* rMirror Design System - CSS Variables */
-:root {
-  /* Color Palette - Warm, sophisticated palette inspired by Moleskine */
-  --warm-charcoal: #2d2a2e;
-  --soft-cream: #faf8f5;
-  --terracotta: #c85a54;
-  --warm-gray: #8b8680;
-  --amber-gold: #d4a574;
-  --sage-green: #7a9c89;
-
-  /* Semantic Design Tokens */
-  --background: #faf8f5;
-  --foreground: #2d2a2e;
-  --card: #ffffff;
-  --card-foreground: #2d2a2e;
-  --primary: #c85a54;
-  --primary-foreground: #ffffff;
-  --secondary: #d4a574;
-  --secondary-foreground: #2d2a2e;
-  --muted: #faf8f5;
-  --muted-foreground: #8b8680;
-  --accent: #c85a54;
-  --success: #7a9c89;
-  --success-foreground: #ffffff;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --border: #e8e4df;
-  --input: #e8e4df;
-  --ring: #c85a54;
-
-  /* Opacity variants */
-  --terracotta-light: rgba(200, 90, 84, 0.1);
-  --terracotta-highlight: rgba(200, 90, 84, 0.2);
-  --sage-green-light: rgba(122, 156, 137, 0.1);
-  --sage-green-lighter: rgba(122, 156, 137, 0.15);
-  --amber-gold-light: rgba(212, 165, 116, 0.1);
-  --amber-gold-lighter: rgba(212, 165, 116, 0.15);
-  --destructive-light: rgba(220, 38, 38, 0.1);
-  --destructive-lighter: rgba(220, 38, 38, 0.15);
-  --destructive-bg: #fef2f2;
-  --destructive-border-solid: #fca5a5;
-  --warning-light: #fffbeb;
-  --warning-border: #fcd34d;
-  --warning-text: #92400e;
-  --warning-accent: #d97706;
-  --neutral-light: rgba(156, 163, 175, 0.1);
-  --neutral-lighter: rgba(156, 163, 175, 0.15);
-  --disabled-bg: #e5e7eb;
-  --disabled-text: #9ca3af;
-
-  /* Border Radius */
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
-
-  /* Shadows */
-  --shadow-sm: 0 2px 8px rgba(45, 42, 46, 0.06);
-  --shadow-md: 0 4px 12px rgba(45, 42, 46, 0.08);
-  --shadow-lg: 0 8px 20px rgba(45, 42, 46, 0.12);
-}
+/* Design tokens (colours, font families, spacing, radius, shadow) live in
+   design/tokens.json and are generated into app/tokens.css, which
+   app/layout.tsx imports before this file. */
 
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -123,6 +66,26 @@ h3 {
 }
 .highlight-pulse {
   animation: highlight-pulse 0.5s ease-in-out 2;
+}
+
+/* Keyboard focus: every interactive element shows the ring. :where() keeps the
+   specificity at zero so a component can still style its own focus state. */
+:where(a, button, input, select, textarea, summary, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @layer utilities {

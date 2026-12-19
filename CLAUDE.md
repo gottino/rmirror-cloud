@@ -325,14 +325,14 @@ ls /var/www/rmirror-cloud/backend/.env   # staging: /var/www/rmirror-staging/bac
 
 ## Design System
 
-**Moleskine-inspired warm palette**:
-- Brand color (terracotta): `#c85a54`
-- Warm charcoal: `#2c2c2c`
-- Sage green: `#9bb7a2`
-- Amber gold: `#e8b65b`
-- Cream: `#f5f5dc`
+Warm, Moleskine-inspired: cream paper, charcoal ink, one terracotta accent.
 
-All UI components (emails, dashboard, agent) use this consistent design system.
+- **Source of truth**: `dashboard/design/tokens.json` (colours, type styles, spacing, radius, shadow, each with a usage note). `npm run tokens` in `dashboard/` regenerates `dashboard/app/tokens.css`; `tailwind.config.ts` reads the JSON directly. A test fails if the CSS is stale or a pair in `dashboard/design/contrast-pairs.json` drops below its WCAG ratio.
+- **Shared components**: `dashboard/components/ui` (Button, Card, Badge, Input, Modal, PageHeader). See them at `/styleguide` (signed-in only).
+- **Core colours**: terracotta `#c85a54` (large accents only), terracotta-deep `#b54a44` (`primary`: buttons, links, small text), warm charcoal `#2d2a2e`, warm gray `#6b6660` (secondary text), sage `#7a9c89` / sage-deep `#4a6455`, amber `#d4a574` / amber-deep `#8a5a1e`, soft cream `#faf8f5`.
+- **Rules**: use token classes (`bg-primary`, `text-muted-foreground`, `rounded-card`, `shadow-card`, `text-h2`), never hex values or `style={{ color }}`; one primary button per screen; a status is a word plus a colour, never colour alone.
+- Most pages still carry inline styles from before the tokens existed; new and touched code uses the tokens and `components/ui`.
+- Emails (`backend/app/templates/email/`) and the agent's web pages still hardcode the old palette.
 
 ## Current Status (November 2026)
 

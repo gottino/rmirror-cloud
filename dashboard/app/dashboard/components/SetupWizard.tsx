@@ -50,8 +50,8 @@ interface SetupWizardProps {
   onboardingProgress?: WizardProgress;
 }
 
-const headingStyle = { color: 'var(--warm-charcoal)', fontFamily: 'var(--font-display)' };
-const panelStyle = { background: 'var(--warm-bg)', border: '1px solid var(--warm-border)' };
+const headingStyle = { color: 'var(--warm-charcoal)' };
+const panelStyle = { background: 'var(--muted)', border: '1px solid var(--border)' };
 
 function StepNumber({ n }: { n: number }) {
   return (
@@ -77,9 +77,9 @@ function ProgressSteps({ current }: { current: WizardStep }) {
               <div
                 className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-all"
                 style={{
-                  background: reached ? 'var(--terracotta)' : 'var(--warm-bg)',
+                  background: reached ? 'var(--terracotta)' : 'var(--muted)',
                   color: reached ? 'white' : 'var(--warm-gray)',
-                  border: reached ? 'none' : '2px solid var(--warm-border)',
+                  border: reached ? 'none' : '2px solid var(--border)',
                 }}
               >
                 {done ? <CheckCircle className="w-4 h-4" /> : index + 1}
@@ -97,7 +97,7 @@ function ProgressSteps({ current }: { current: WizardStep }) {
             {index < WIZARD_STEPS.length - 1 && (
               <div
                 className="w-6 h-0.5 mt-4"
-                style={{ background: done ? 'var(--terracotta)' : 'var(--warm-border)' }}
+                style={{ background: done ? 'var(--terracotta)' : 'var(--border)' }}
               />
             )}
           </li>
@@ -339,7 +339,7 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                           {downloadName ? (
                             <>
                               Double-click{' '}
-                              <code className="px-1 py-0.5 rounded text-xs" style={{ background: 'var(--warm-border)' }}>
+                              <code className="px-1 py-0.5 rounded text-xs" style={{ background: 'var(--border)' }}>
                                 {downloadName}
                               </code>{' '}
                               in your Downloads folder
@@ -593,7 +593,7 @@ function UploadProgress({ upload }: { upload: NotebookUpload }) {
       </p>
       <div
         className="h-2 rounded-full overflow-hidden"
-        style={{ background: 'var(--warm-border)' }}
+        style={{ background: 'var(--border)' }}
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={upload.totalPages}

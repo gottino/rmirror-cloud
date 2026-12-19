@@ -21,11 +21,11 @@ Review dashboard code for correctness, performance, accessibility, and adherence
 - **API**: Backend FastAPI at `process.env.NEXT_PUBLIC_API_URL`
 
 ### Design System (Moleskine-Inspired)
-- **Brand color (terracotta)**: `#c85a54`
-- **Warm charcoal**: `#2c2c2c`
-- **Sage green**: `#9bb7a2`
-- **Amber gold**: `#e8b65b`
-- **Cream**: `#f5f5dc`
+- **Tokens**: `dashboard/design/tokens.json` is the source of truth; `app/tokens.css` is generated from it (`npm run tokens`)
+- **Components**: `dashboard/components/ui` (Button, Card, Badge, Input, Modal, PageHeader), shown at `/styleguide`
+- **Terracotta**: `#c85a54` for large accents only; `primary` (`#b54a44`) for buttons, links and small text
+- **Text**: `foreground` (`#2d2a2e`), secondary text `muted-foreground` (`#6b6660`)
+- **Accents**: sage `#7a9c89` and amber `#d4a574` for dots, bars and icons; `sage-deep` / `amber-deep` for text
 
 ## Review Checklist
 
@@ -128,7 +128,9 @@ Review dashboard code for correctness, performance, accessibility, and adherence
 ### 5. UI/UX Consistency
 
 **Design System**:
-- [ ] Uses Moleskine color palette
+- [ ] Colours, radius and shadow come from token classes (`bg-primary`, `text-muted-foreground`, `rounded-card`), no new hex values or colour inline styles
+- [ ] Buttons, cards, badges, inputs, modals and page headers use `components/ui`
+- [ ] One primary button per screen; statuses carry a word, not colour alone
 - [ ] Consistent spacing (Tailwind scale)
 - [ ] Warm, premium feel
 - [ ] Professional typography

@@ -48,6 +48,7 @@ dashboard/
 3. **Page Viewer**: Display OCR'd text and markdown from notebook pages
 4. **Integration Settings**: Manage Notion, Obsidian and Todoist connections
 5. **Responsive Design**: Tailwind CSS with mobile-first approach
+6. **Design tokens**: `design/tokens.json` is the source of truth (`npm run tokens` regenerates `app/tokens.css`; Tailwind reads the JSON). Shared components live in `components/ui` and are shown at `/styleguide`. Use token classes, not hex values or colour inline styles
 
 ## Backend API Integration
 

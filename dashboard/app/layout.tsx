@@ -3,6 +3,7 @@ import { ClerkProvider } from '@clerk/nextjs'
 import Script from 'next/script'
 import { AnalyticsIdentify } from '@/components/AnalyticsIdentify'
 import { QuotaProvider } from '@/lib/quota-context'
+import "./tokens.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,44 +13,45 @@ export const metadata: Metadata = {
   icons: { icon: "/rm-icon.png" },
 };
 
-// rMirror design system colors for Clerk components
+// Clerk components styled with the design tokens (design/tokens.json).
+// `colorPrimary` needs a literal value: it is terracotta-deep.
 const clerkAppearance = {
   variables: {
     // Primary color affects buttons, links, focus rings, avatar background
-    colorPrimary: '#c85a54',
+    colorPrimary: '#b54a44',
   },
   elements: {
     // Card styling
-    card: 'bg-white shadow-lg border border-[#c9c4be]',
+    card: 'bg-card shadow-lg border border-border',
     // Text colors
-    headerTitle: 'text-[#2d2a2e]',
-    headerSubtitle: 'text-[#6b6660]',
+    headerTitle: 'text-foreground',
+    headerSubtitle: 'text-muted-foreground',
     // Social buttons
-    socialButtonsBlockButton: 'border-[#c9c4be] hover:bg-[#faf8f5]',
-    socialButtonsBlockButtonText: 'text-[#2d2a2e]',
+    socialButtonsBlockButton: 'border-input hover:bg-muted',
+    socialButtonsBlockButtonText: 'text-foreground',
     // Dividers
-    dividerLine: 'bg-[#c9c4be]',
-    dividerText: 'text-[#6b6660]',
+    dividerLine: 'bg-border',
+    dividerText: 'text-muted-foreground',
     // Form fields
-    formFieldLabel: 'text-[#2d2a2e]',
-    formFieldInput: 'border-[#c9c4be] focus:border-[#c85a54] focus:ring-[#c85a54]',
-    // Primary button (terracotta)
-    formButtonPrimary: 'bg-[#c85a54] hover:bg-[#b54a44]',
+    formFieldLabel: 'text-foreground',
+    formFieldInput: 'border-input focus:border-primary focus:ring-primary',
+    // Primary button
+    formButtonPrimary: 'bg-primary hover:bg-primary-hover',
     // Links
-    footerActionLink: 'text-[#c85a54] hover:text-[#b54a44]',
-    identityPreviewEditButton: 'text-[#c85a54]',
+    footerActionLink: 'text-primary hover:text-primary-hover',
+    identityPreviewEditButton: 'text-primary',
     // User button popover
-    userButtonPopoverCard: 'border border-[#c9c4be]',
-    userButtonPopoverActionButton: 'hover:bg-[#faf8f5]',
-    userButtonPopoverActionButtonText: 'text-[#2d2a2e]',
-    userButtonPopoverFooter: 'border-t border-[#c9c4be]',
+    userButtonPopoverCard: 'border border-border',
+    userButtonPopoverActionButton: 'hover:bg-muted',
+    userButtonPopoverActionButtonText: 'text-foreground',
+    userButtonPopoverFooter: 'border-t border-border',
     // Hide Clerk's built-in "Delete Account" — our Settings page handles deletion properly
     userProfileSection__danger: 'hidden',
     // User profile modal
-    modalContent: 'bg-white',
-    navbarButton: 'text-[#2d2a2e] hover:bg-[#faf8f5]',
-    navbarButtonIcon: 'text-[#6b6660]',
-    profileSectionPrimaryButton: 'text-[#c85a54]',
+    modalContent: 'bg-card',
+    navbarButton: 'text-foreground hover:bg-muted',
+    navbarButtonIcon: 'text-muted-foreground',
+    profileSectionPrimaryButton: 'text-primary',
   },
 };
 

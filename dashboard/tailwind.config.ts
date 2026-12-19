@@ -1,4 +1,39 @@
 import type { Config } from "tailwindcss";
+import tokens from "./design/tokens.json";
+
+// Every value below comes from design/tokens.json (see app/tokens.css for the
+// CSS variables). Add or change a token there, never here.
+
+const px = (value: string) => `${parseFloat(value) / 16}rem`;
+
+const colors = Object.fromEntries(
+  tokens.color.tokens.map((token) => [token.name, `var(--${token.name})`]),
+);
+
+type TypeStyle = {
+  name: string;
+  fontSize: string;
+  lineHeight: number;
+  fontWeight: number;
+  letterSpacing?: string;
+};
+
+// text-display, text-h1 … text-label: size, line height, weight and tracking together.
+const fontSize = Object.fromEntries(
+  tokens.type.groups
+    .flatMap((group) => group.styles as TypeStyle[])
+    .map((style) => [
+      style.name,
+      [
+        px(style.fontSize),
+        {
+          lineHeight: String(style.lineHeight),
+          fontWeight: String(style.fontWeight),
+          ...(style.letterSpacing ? { letterSpacing: style.letterSpacing } : {}),
+        },
+      ],
+    ]),
+) as NonNullable<NonNullable<Config["theme"]>["fontSize"]>;
 
 const config: Config = {
   content: [
@@ -8,29 +43,23 @@ const config: Config = {
   ],
   theme: {
     extend: {
-      colors: {
-        background: "var(--background)",
-        foreground: "var(--foreground)",
-        primary: "var(--primary)",
-        "primary-foreground": "var(--primary-foreground)",
-        secondary: "var(--secondary)",
-        "secondary-foreground": "var(--secondary-foreground)",
-        destructive: "var(--destructive)",
-        "destructive-foreground": "var(--destructive-foreground)",
-        success: "var(--success)",
-        "success-foreground": "var(--success-foreground)",
-        border: "var(--border)",
-        card: "var(--card)",
-        "card-foreground": "var(--card-foreground)",
-        muted: "var(--muted)",
-        "muted-foreground": "var(--muted-foreground)",
-        // Named design system colors
-        terracotta: "var(--terracotta)",
-        "warm-charcoal": "var(--warm-charcoal)",
-        "warm-gray": "var(--warm-gray)",
-        "amber-gold": "var(--amber-gold)",
-        "sage-green": "var(--sage-green)",
-        "soft-cream": "var(--soft-cream)",
+      colors,
+      fontSize,
+      fontFamily: {
+        sans: "var(--font-sans)",
+        mono: "var(--font-mono)",
+      },
+      // Semantic names, so Tailwind's own rounded-lg / shadow-md keep their
+      // values on pages that have not been migrated yet.
+      borderRadius: {
+        tile: "var(--radius-sm)",
+        control: "var(--radius)",
+        card: "var(--radius-lg)",
+      },
+      boxShadow: {
+        card: "var(--shadow-sm)",
+        raised: "var(--shadow-md)",
+        modal: "var(--shadow-lg)",
       },
     },
   },
