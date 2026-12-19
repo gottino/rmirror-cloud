@@ -2,6 +2,7 @@
 Email utility using Resend for rMirror Cloud
 """
 
+import json
 import logging
 from functools import lru_cache
 from html import escape as _e
@@ -19,6 +20,7 @@ settings = get_settings()
 
 # Email bodies live in app/templates/email/<name>.html as string.Template
 # files: ``${name}`` is a placeholder and ``$$`` a literal dollar sign.
+# ``${t_<token>}`` placeholders are design tokens, filled in by ``_render``.
 # Values are inserted as given, so callers escape them with ``_e`` first.
 _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "email"
 
@@ -28,9 +30,28 @@ def _template(name: str) -> Template:
     return Template((_TEMPLATE_DIR / f"{name}.html").read_text(encoding="utf-8"))
 
 
+@lru_cache
+def _design_tokens() -> dict[str, str]:
+    """The design tokens as template values: ``primary-hover`` is ``${t_primary_hover}``.
+
+    ``tokens.json`` is generated from ``dashboard/design/tokens.json`` (run
+    ``npm run tokens`` in ``dashboard/``); never edit it by hand.
+    """
+    data = json.loads((_TEMPLATE_DIR / "tokens.json").read_text(encoding="utf-8"))
+    return {f"t_{name.replace('-', '_')}": value for name, value in data["tokens"].items()}
+
+
+def _token(name: str) -> str:
+    """The literal value of the design token ``name`` (e.g. ``"primary"``)."""
+    return _design_tokens()[f"t_{name.replace('-', '_')}"]
+
+
 def _render(name: str, **values: object) -> str:
-    """Fill the email template ``name`` with ``values`` (already escaped)."""
-    return _template(name).substitute(values)
+    """Fill the email template ``name`` with ``values`` (already escaped).
+
+    Colours and shadows come from the design tokens as ``${t_<token>}``.
+    """
+    return _template(name).substitute({**_design_tokens(), **values})
 
 
 def _clean_subject(value: object) -> str:
@@ -147,12 +168,12 @@ class EmailService:
             message: Alert message
             severity: info, warning, error, critical
         """
-        # Updated color map to match design system
+        # Header fills, each dark enough for the white text on it.
         color_map = {
-            "info": "#7a9c89",      # sage-green (success)
-            "warning": "#d4a574",   # amber-gold (secondary)
-            "error": "#c85a54",     # terracotta (primary/accent)
-            "critical": "#8b4049"   # status-error (subdued red)
+            "info": _token("success"),
+            "warning": _token("amber-deep"),
+            "error": _token("primary"),
+            "critical": _token("destructive-text"),
         }
 
         emoji_map = {
@@ -162,7 +183,7 @@ class EmailService:
             "critical": "🚨"
         }
 
-        color = color_map.get(severity, "#7a9c89")
+        color = color_map.get(severity, color_map["info"])
         emoji = emoji_map.get(severity, "ℹ️")
 
         html_content = _render(

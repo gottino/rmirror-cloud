@@ -17,6 +17,7 @@ FastAPI backend for rMirror Cloud - handles uploads, OCR processing, Notion sync
 ## Key Architecture Patterns
 - **Two-phase sync**: Phase 1 (metadata) creates notebook/page stubs instantly, Phase 2 (content) uploads .rm files with OCR
 - **NOT_SYNCED status**: Page stubs created by metadata sync, awaiting content upload
+- **Email colours**: templates in app/templates/email use `${t_<token>}` design-token placeholders, filled by `_render` (app/utils/email.py) from the generated `tokens.json` beside them (`npm run tokens` in dashboard/). No colour literals in templates
 - **Background sync worker**: Asyncio-based worker (app/services/sync_worker.py) polls queue every 5s; the same loop also rebuilds dirty notebook PDFs, sends drip emails and runs retroactive OCR for `PENDING_QUOTA` pages (app/jobs/process_pending_pages.py, a few users/pages per poll, one worker per user via a Postgres advisory lock)
 - **Blocking calls off the loop**: sync SDK calls (Gemini, boto3, Notion SDK, rsvg-convert) are wrapped with `run_off_loop` from app/utils/concurrency.py
 - **Database-driven deduplication**: SyncRecord table tracks what's synced (not Notion-based)

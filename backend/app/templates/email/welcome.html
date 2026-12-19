@@ -4,29 +4,29 @@
                 <meta charset="UTF-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1.0">
             </head>
-            <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; line-height: 1.6; color: #2d2a2e; background-color: #faf8f5;">
+            <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; line-height: 1.6; color: ${t_foreground}; background-color: ${t_background};">
                 <div style="max-width: 600px; margin: 0 auto; padding: 40px 20px;">
                     <!-- Header with subtle border -->
-                    <div style="text-align: center; margin-bottom: 40px; padding-bottom: 24px; border-bottom: 1px solid #e8e4df;">
-                        <h1 style="color: #2d2a2e; font-size: 32px; font-weight: 600; margin: 0 0 8px 0;">Welcome to rMirror</h1>
-                        <p style="color: #8b8680; font-size: 16px; margin: 0;">Your reMarkable Notes, Searchable Everywhere</p>
+                    <div style="text-align: center; margin-bottom: 40px; padding-bottom: 24px; border-bottom: 1px solid ${t_border};">
+                        <h1 style="color: ${t_foreground}; font-size: 32px; font-weight: 600; margin: 0 0 8px 0;">Welcome to rMirror</h1>
+                        <p style="color: ${t_muted_foreground}; font-size: 16px; margin: 0;">Your reMarkable Notes, Searchable Everywhere</p>
                     </div>
 
                     <!-- Content card -->
-                    <div style="background-color: #ffffff; border-radius: 12px; padding: 32px; box-shadow: 0 4px 12px rgba(45, 42, 46, 0.08); margin-bottom: 24px;">
-                        <p style="color: #2d2a2e; font-size: 16px; margin: 0 0 20px 0;">Hi ${user_name},</p>
-                        <p style="color: #2d2a2e; font-size: 16px; margin: 0 0 24px 0;">Thank you for joining rMirror Cloud. We're excited to help you sync and transcribe your reMarkable notebooks with powerful OCR.</p>
+                    <div style="background-color: ${t_card}; border-radius: 12px; padding: 32px; box-shadow: ${t_shadow_md}; margin-bottom: 24px;">
+                        <p style="color: ${t_foreground}; font-size: 16px; margin: 0 0 20px 0;">Hi ${user_name},</p>
+                        <p style="color: ${t_foreground}; font-size: 16px; margin: 0 0 24px 0;">Thank you for joining rMirror Cloud. We're excited to help you sync and transcribe your reMarkable notebooks with powerful OCR.</p>
 
                         <!-- Feature callout -->
-                        <div style="background-color: #faf8f5; padding: 16px; border-radius: 8px; border-left: 3px solid #c85a54; margin-bottom: 28px;">
-                            <p style="color: #2d2a2e; font-size: 15px; margin: 0; font-weight: 600;">Free tier includes:</p>
-                            <p style="color: #8b8680; font-size: 14px; margin: 8px 0 0 0;">30 pages of OCR transcription per month • No credit card required</p>
+                        <div style="background-color: ${t_muted}; padding: 16px; border-radius: 8px; border-left: 3px solid ${t_terracotta}; margin-bottom: 28px;">
+                            <p style="color: ${t_foreground}; font-size: 15px; margin: 0; font-weight: 600;">Free tier includes:</p>
+                            <p style="color: ${t_muted_foreground}; font-size: 14px; margin: 8px 0 0 0;">30 pages of OCR transcription per month • No credit card required</p>
                         </div>
 
-                        <h2 style="color: #2d2a2e; font-size: 20px; font-weight: 600; margin: 0 0 16px 0;">Getting Started</h2>
-                        <p style="color: #2d2a2e; font-size: 15px; margin: 0 0 12px 0;">To start syncing your reMarkable notebooks:</p>
-                        <ol style="color: #2d2a2e; font-size: 15px; margin: 0 0 24px 0; padding-left: 20px;">
-                            <li style="margin-bottom: 8px;">Visit your <a href="https://rmirror.io/dashboard" style="color: #c85a54; text-decoration: none; font-weight: 500;">dashboard</a> to download the macOS agent</li>
+                        <h2 style="color: ${t_foreground}; font-size: 20px; font-weight: 600; margin: 0 0 16px 0;">Getting Started</h2>
+                        <p style="color: ${t_foreground}; font-size: 15px; margin: 0 0 12px 0;">To start syncing your reMarkable notebooks:</p>
+                        <ol style="color: ${t_foreground}; font-size: 15px; margin: 0 0 24px 0; padding-left: 20px;">
+                            <li style="margin-bottom: 8px;">Visit your <a href="https://rmirror.io/dashboard" style="color: ${t_primary}; text-decoration: none; font-weight: 500;">dashboard</a> to download the macOS agent</li>
                             <li style="margin-bottom: 8px;">Install the agent and sign in with your account</li>
                             <li style="margin-bottom: 8px;">Your notebooks will automatically sync to the cloud</li>
                         </ol>
@@ -34,18 +34,18 @@
                         <!-- CTA Button -->
                         <div style="text-align: center; margin: 32px 0 0 0;">
                             <a href="https://rmirror.io/dashboard"
-                               style="display: inline-block; padding: 14px 32px; background-color: #c85a54; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 12px rgba(200, 90, 84, 0.25);">
+                               style="display: inline-block; padding: 14px 32px; background-color: ${t_primary}; color: ${t_primary_foreground}; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 4px 12px ${t_terracotta_highlight};">
                                 Go to Dashboard
                             </a>
                         </div>
                     </div>
 
                     <!-- Footer -->
-                    <div style="text-align: center; padding-top: 24px; border-top: 1px solid #e8e4df;">
-                        <p style="color: #8b8680; font-size: 14px; margin: 0 0 8px 0;">
+                    <div style="text-align: center; padding-top: 24px; border-top: 1px solid ${t_border};">
+                        <p style="color: ${t_muted_foreground}; font-size: 14px; margin: 0 0 8px 0;">
                             Questions? We're here to help.
                         </p>
-                        <p style="color: #2d2a2e; font-size: 14px; margin: 0; font-weight: 600;">
+                        <p style="color: ${t_foreground}; font-size: 14px; margin: 0; font-weight: 600;">
                             The rMirror Team
                         </p>
                     </div>

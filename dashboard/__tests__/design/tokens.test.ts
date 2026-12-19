@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import tokens from '../../design/tokens.json';
 import contrast from '../../design/contrast-pairs.json';
-import { renderTokensCss, resolveColor, OUTPUT } from '../../design/build-tokens.mjs';
+import { renderTokensCss, renderEmailTokens, resolveColor, OUTPUT, EMAIL_OUTPUT } from '../../design/build-tokens.mjs';
 
 function luminance(hex: string): number {
   const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -18,6 +18,10 @@ function contrastRatio(a: string, b: string): number {
 describe('design tokens', () => {
   it('app/tokens.css matches design/tokens.json (run `npm run tokens` if this fails)', () => {
     expect(readFileSync(OUTPUT, 'utf8')).toBe(renderTokensCss(tokens));
+  });
+
+  it('the backend email tokens match design/tokens.json (run `npm run tokens` if this fails)', () => {
+    expect(readFileSync(EMAIL_OUTPUT, 'utf8')).toBe(renderEmailTokens(tokens));
   });
 
   it('has unique token names across colour, spacing, radius and shadow', () => {

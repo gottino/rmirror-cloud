@@ -1,6 +1,7 @@
-// Generates app/tokens.css from design/tokens.json (same folder).
-//   npm run tokens          write the file
-//   npm run tokens -- --check   exit 1 if the committed file is out of date
+// Generates app/tokens.css and the backend's email tokens
+// (backend/app/templates/email/tokens.json) from design/tokens.json.
+//   npm run tokens          write the files
+//   npm run tokens -- --check   exit 1 if a committed file is out of date
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -52,16 +53,43 @@ export function loadTokens() {
   return JSON.parse(readFileSync(SOURCE, 'utf8'));
 }
 
+// The backend's emails cannot read CSS variables, so they get the same tokens
+// as literal values: every colour with its aliases resolved, plus the shadows.
+export const EMAIL_OUTPUT = path.resolve(root, '..', 'backend', 'app', 'templates', 'email', 'tokens.json');
+
+export function renderEmailTokens(tokens) {
+  const values = {};
+  for (const token of tokens.color.tokens) values[token.name] = resolveColor(tokens, token.name);
+  for (const token of tokens.shadow.tokens) values[token.name] = token.value;
+  return `${JSON.stringify(
+    {
+      $comment: 'GENERATED from dashboard/design/tokens.json by dashboard/design/build-tokens.mjs. Do not edit; run `npm run tokens` in dashboard/.',
+      tokens: values,
+    },
+    null,
+    2,
+  )}\n`;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const css = renderTokensCss(loadTokens());
-  if (process.argv.includes('--check')) {
-    if (readFileSync(OUTPUT, 'utf8') !== css) {
-      console.error('app/tokens.css is out of date. Run `npm run tokens`.');
-      process.exit(1);
+  const tokens = loadTokens();
+  const outputs = [
+    [OUTPUT, renderTokensCss(tokens)],
+    [EMAIL_OUTPUT, renderEmailTokens(tokens)],
+  ];
+  const check = process.argv.includes('--check');
+  let stale = false;
+  for (const [file, content] of outputs) {
+    const name = path.relative(root, file);
+    if (!check) {
+      writeFileSync(file, content);
+      console.log(`Wrote ${name}`);
+    } else if (readFileSync(file, 'utf8') !== content) {
+      console.error(`${name} is out of date. Run \`npm run tokens\`.`);
+      stale = true;
+    } else {
+      console.log(`${name} is up to date.`);
     }
-    console.log('app/tokens.css is up to date.');
-  } else {
-    writeFileSync(OUTPUT, css);
-    console.log(`Wrote ${path.relative(root, OUTPUT)}`);
   }
+  if (stale) process.exit(1);
 }
