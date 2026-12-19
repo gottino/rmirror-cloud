@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useQuota } from '@/lib/quota-context';
 import { QUOTA_THRESHOLDS } from '@/lib/constants';
 import { AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
+import { cn } from '@/lib/cn';
 
 const QUOTA_MODAL_SEEN_KEY = 'rmirror_quota_modal_shown';
 
@@ -39,9 +40,9 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
   const remaining = quota.limit - quota.used;
 
   const getColor = () => {
-    if (percentage >= QUOTA_THRESHOLDS.CRITICAL) return 'var(--destructive)';
-    if (percentage >= QUOTA_THRESHOLDS.WARNING) return 'var(--amber-gold)';
-    return 'var(--sage-green)';
+    if (percentage >= QUOTA_THRESHOLDS.CRITICAL) return { text: 'text-destructive-text', bar: 'bg-destructive' };
+    if (percentage >= QUOTA_THRESHOLDS.WARNING) return { text: 'text-amber-deep', bar: 'bg-amber-gold' };
+    return { text: 'text-success', bar: 'bg-sage-green' };
   };
 
   const getIcon = () => {
@@ -63,22 +64,15 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
 
   if (variant === 'compact') {
     return (
-      <div
-        className="flex items-center gap-2 px-3 py-2 rounded-lg"
-        style={{
-          backgroundColor: 'var(--soft-cream)',
-          border: '1px solid var(--border)',
-          fontSize: '0.875em'
-        }}
-      >
-        <div style={{ color: getColor() }}>
+      <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted border border-border text-body-sm">
+        <div className={getColor().text}>
           {getIcon()}
         </div>
         <div className="flex items-center gap-1">
-          <span style={{ fontWeight: 600, color: 'var(--warm-charcoal)' }}>
+          <span className="font-semibold text-foreground">
             {quota.used}
           </span>
-          <span style={{ color: 'var(--warm-gray)' }}>
+          <span className="text-muted-foreground">
             / {quota.limit} pages used
           </span>
         </div>
@@ -87,48 +81,28 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
   }
 
   return (
-    <div
-      className="p-4 rounded-lg"
-      style={{
-        backgroundColor: 'var(--card)',
-        border: '1px solid var(--border)'
-      }}
-    >
+    <div className="p-4 rounded-lg bg-card border border-border">
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <div style={{ color: getColor() }}>
+          <div className={getColor().text}>
             {getIcon()}
           </div>
-          <h3 style={{ fontSize: '0.925em', fontWeight: 600, color: 'var(--warm-charcoal)', margin: 0 }}>
+          <h3 className="text-body-sm font-semibold text-foreground m-0">
             OCR Quota
           </h3>
         </div>
-        <span
-          style={{
-            fontSize: '0.75em',
-            fontWeight: 500,
-            color: getColor(),
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em'
-          }}
-        >
+        <span className={cn('text-caption font-medium uppercase tracking-wider', getColor().text)}>
           {getStatusText()}
         </span>
       </div>
 
       {/* Usage bar */}
       <div className="mb-3">
-        <div
-          className="h-2 rounded-full overflow-hidden"
-          style={{ backgroundColor: 'var(--soft-cream)' }}
-        >
+        <div className="h-2 rounded-full overflow-hidden bg-muted">
           <div
-            className="h-full transition-all duration-300"
-            style={{
-              width: `${Math.min(percentage, 100)}%`,
-              backgroundColor: getColor()
-            }}
+            className={cn('h-full transition-all duration-300', getColor().bar)}
+            style={{ width: `${Math.min(percentage, 100)}%` }}
           />
         </div>
       </div>
@@ -136,20 +110,20 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
       {/* Stats */}
       <div className="flex items-center justify-between">
         <div>
-          <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--warm-charcoal)' }}>
-            {quota.used} <span style={{ fontSize: '0.875rem', fontWeight: 400, color: 'var(--warm-gray)' }}>
+          <div className="text-2xl font-semibold text-foreground">
+            {quota.used} <span className="text-body-sm text-muted-foreground font-normal">
               / {quota.limit}
             </span>
           </div>
-          <div style={{ fontSize: '0.75em', color: 'var(--warm-gray)', marginTop: '0.25rem' }}>
+          <div className="text-caption text-muted-foreground mt-1">
             pages used this month
           </div>
         </div>
         <div className="text-right">
-          <div style={{ fontSize: '0.875em', fontWeight: 500, color: 'var(--warm-charcoal)' }}>
+          <div className="text-body-sm font-medium text-foreground">
             {remaining} remaining
           </div>
-          <div style={{ fontSize: '0.75em', color: 'var(--warm-gray)', marginTop: '0.25rem' }}>
+          <div className="text-caption text-muted-foreground mt-1">
             Resets {formatResetDate(quota.reset_at)}
           </div>
         </div>

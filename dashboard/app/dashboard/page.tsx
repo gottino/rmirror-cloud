@@ -24,6 +24,8 @@ import { trackEvent } from '@/lib/analytics';
 import { shouldShowSetupWizard } from '@/lib/setupWizard';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
+import { Button } from '@/components/ui';
+import { cn } from '@/lib/cn';
 import { memo } from 'react';
 
 // Group notebooks by date
@@ -153,24 +155,24 @@ const SEARCH_PAGE_SIZE = 20;
 // Memoized logo to prevent flickering during search
 const SidebarLogo = memo(function SidebarLogo({ onClose }: { onClose?: () => void }) {
   return (
-    <div className="p-6 border-b" style={{ borderColor: 'var(--border)' }}>
+    <div className="p-6 border-b border-border">
       <div className="flex items-center justify-between">
         <div className="flex items-center">
-          <Image src="/rm-icon.png" alt="rMirror" width={32} height={32} style={{ marginRight: '8px', marginTop: '3px'}} />
-          <h1 style={{ fontSize: '1.375rem', fontWeight: 600, color: 'var(--warm-charcoal)', margin: 0 }}>rMirror</h1>
-          <span style={{ fontSize: '0.6rem', fontWeight: 700, color: 'white', background: 'var(--terracotta)', padding: '2px 6px', borderRadius: '9999px', marginLeft: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Beta</span>
+          <Image src="/rm-icon.png" alt="rMirror" width={32} height={32} className="mr-2 mt-[3px]" />
+          <h1 className="font-semibold text-foreground m-0 text-[1.375rem]">rMirror</h1>
+          <span className="font-bold text-primary-foreground bg-primary rounded-full uppercase tracking-wider text-[0.625rem] px-1.5 py-0.5 ml-1.5">Beta</span>
         </div>
         {onClose && (
           <button
+            aria-label="Close menu"
             onClick={onClose}
-            className="lg:hidden p-2"
-            style={{ color: 'var(--warm-gray)' }}
+            className="lg:hidden p-2 text-muted-foreground"
           >
             <X className="w-5 h-5" />
           </button>
         )}
       </div>
-      <p style={{ fontSize: '0.875em', color: 'var(--warm-gray)', marginTop: '0.25rem' }}>Cloud Sync</p>
+      <p className="text-body-sm text-muted-foreground mt-1">Cloud Sync</p>
     </div>
   );
 });
@@ -504,9 +506,7 @@ function DashboardContent() {
           w-64 border-r flex flex-col h-screen
           transform transition-transform duration-200 ease-in-out
           lg:transform-none
-          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-        `}
-        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} border-border bg-card`}
       >
         {/* Logo */}
         <SidebarLogo onClose={closeSidebar} />
@@ -514,16 +514,10 @@ function DashboardContent() {
       {/* Folder Navigation */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Home button - always visible */}
-        <div className="p-4 border-b" style={{ borderColor: 'var(--border)' }}>
+        <div className="p-4 border-b border-border">
           <button
             onClick={() => setCurrentFolderPath([])}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all"
-            style={{
-              backgroundColor: currentFolderPath.length === 0 ? 'var(--primary)' : 'transparent',
-              color: currentFolderPath.length === 0 ? 'var(--primary-foreground)' : 'var(--warm-charcoal)',
-              fontSize: '0.925em',
-              fontWeight: 500
-            }}
+            className={cn('w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all text-body-sm font-medium', currentFolderPath.length === 0 ? 'bg-primary text-primary-foreground' : 'bg-transparent text-foreground')}
           >
             <HomeIcon className="w-5 h-5" />
             All Notebooks
@@ -532,8 +526,8 @@ function DashboardContent() {
 
         {/* Breadcrumbs */}
         {breadcrumbs.length > 1 && (
-          <div className="px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
-            <div className="flex items-center flex-wrap gap-1" style={{ fontSize: '0.8em', color: 'var(--warm-gray)' }}>
+          <div className="px-4 py-3 border-b border-border">
+            <div className="flex items-center flex-wrap gap-1 text-muted-foreground text-caption">
               {breadcrumbs.map((crumb, index) => (
                 <div key={index} className="flex items-center gap-1">
                   {index > 0 && <ChevronRight className="w-3 h-3" />}
@@ -545,11 +539,7 @@ function DashboardContent() {
                         setCurrentFolderPath(currentFolderPath.slice(0, index));
                       }
                     }}
-                    className="hover:opacity-60 transition-opacity"
-                    style={{
-                      color: index === breadcrumbs.length - 1 ? 'var(--terracotta)' : 'var(--warm-gray)',
-                      fontWeight: index === breadcrumbs.length - 1 ? 500 : 400
-                    }}
+                    className={cn('hover:opacity-60 transition-opacity', index === breadcrumbs.length - 1 ? 'text-primary font-medium' : 'text-muted-foreground font-normal')}
                   >
                     {crumb.name}
                   </button>
@@ -563,7 +553,7 @@ function DashboardContent() {
         <div className="flex-1 overflow-y-auto p-4">
           {currentFolders.length > 0 ? (
             <div className="space-y-1">
-              <div style={{ fontSize: '0.7em', fontWeight: 600, color: 'var(--warm-gray)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem', paddingLeft: '0.75rem' }}>
+              <div className="font-semibold text-muted-foreground uppercase tracking-wider mb-2 pl-3 text-caption">
                 Folders
               </div>
               {currentFolders.map((folder) => {
@@ -572,18 +562,13 @@ function DashboardContent() {
                   <button
                     key={folder.notebook_uuid}
                     onClick={() => setCurrentFolderPath([...currentFolderPath, folder.notebook_uuid])}
-                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all hover:bg-[var(--soft-cream)] group"
-                    style={{
-                      fontSize: '0.925em',
-                      fontWeight: 500,
-                      color: 'var(--warm-charcoal)'
-                    }}
+                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all hover:bg-muted group text-body-sm font-medium text-foreground"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <Folder className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--terracotta)' }} />
+                      <Folder className="w-4 h-4 flex-shrink-0 text-primary" />
                       <span className="truncate">{folder.visible_name}</span>
                     </div>
-                    <span style={{ fontSize: '0.75em', color: 'var(--warm-gray)' }}>
+                    <span className="text-muted-foreground text-[0.625rem]">
                       {notebookCount}
                     </span>
                   </button>
@@ -591,22 +576,17 @@ function DashboardContent() {
               })}
             </div>
           ) : currentFolderPath.length > 0 ? (
-            <div className="text-center py-8" style={{ color: 'var(--warm-gray)', fontSize: '0.875em' }}>
+            <div className="text-center py-8 text-muted-foreground text-body-sm">
               No subfolders
             </div>
           ) : null}
         </div>
 
         {/* Integrations link */}
-        <div className="border-t p-4 space-y-1" style={{ borderColor: 'var(--border)' }}>
+        <div className="border-t p-4 space-y-1 border-border">
           <Link
             href="/integrations"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-[var(--soft-cream)]"
-            style={{
-              color: 'var(--warm-charcoal)',
-              fontSize: '0.925em',
-              fontWeight: 500
-            }}
+            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
           >
             <Puzzle className="w-5 h-5" />
             Integrations
@@ -615,24 +595,14 @@ function DashboardContent() {
             href="https://gottino.notion.site/30ea6c5dacd0808a9d6df5656e847b4b"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-[var(--soft-cream)]"
-            style={{
-              color: 'var(--warm-charcoal)',
-              fontSize: '0.925em',
-              fontWeight: 500
-            }}
+            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
           >
             <MessageSquare className="w-5 h-5" />
             Beta Feedback
           </a>
           <a
             href="mailto:support@rmirror.io"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-[var(--soft-cream)]"
-            style={{
-              color: 'var(--warm-charcoal)',
-              fontSize: '0.925em',
-              fontWeight: 500
-            }}
+            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
           >
             <Mail className="w-5 h-5" />
             Support
@@ -641,12 +611,7 @@ function DashboardContent() {
             <>
               <Link
                 href="/admin/waitlist"
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-[var(--soft-cream)]"
-                style={{
-                  color: 'var(--warm-charcoal)',
-                  fontSize: '0.925em',
-                  fontWeight: 500
-                }}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
               >
                 <Shield className="w-5 h-5" />
                 Admin
@@ -656,12 +621,7 @@ function DashboardContent() {
                   href={process.env.NEXT_PUBLIC_UMAMI_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-[var(--soft-cream)]"
-                  style={{
-                    color: 'var(--warm-charcoal)',
-                    fontSize: '0.925em',
-                    fontWeight: 500
-                  }}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
                 >
                   <BarChart3 className="w-5 h-5" />
                   Analytics
@@ -685,31 +645,30 @@ function DashboardContent() {
         {Sidebar}
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Skeleton header */}
-          <div className="bg-white px-6 lg:px-8 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div className="bg-card px-6 lg:px-8 py-4 border-b border-border">
             <div className="flex items-center justify-between gap-4">
-              <Skeleton style={{ width: '320px', height: '40px' }} />
+              <Skeleton className="w-[320px] h-10" />
               <div className="flex gap-2">
-                <Skeleton style={{ width: '70px', height: '36px' }} />
-                <Skeleton style={{ width: '70px', height: '36px' }} />
+                <Skeleton className="w-[70px] h-9" />
+                <Skeleton className="w-[70px] h-9" />
               </div>
             </div>
           </div>
           {/* Skeleton content */}
-          <div className="flex-1 px-6 lg:px-8 py-6" style={{ backgroundColor: 'var(--soft-cream)' }}>
+          <div className="flex-1 px-6 lg:px-8 py-6 bg-muted">
             {/* Date group header */}
-            <Skeleton className="mb-4" style={{ width: '120px', height: '16px' }} />
+            <Skeleton className="mb-4 w-[120px] h-4" />
             {/* Grid of skeleton cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
               {Array.from({ length: 8 }).map((_, i) => (
                 <div
                   key={i}
-                  className="rounded-lg overflow-hidden"
-                  style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}
+                  className="rounded-lg overflow-hidden bg-card border border-border"
                 >
-                  <Skeleton style={{ width: '100%', aspectRatio: '3/4', borderRadius: 0 }} />
+                  <Skeleton className="w-full" style={{ aspectRatio: '3/4', borderRadius: 0 }} />
                   <div className="p-3">
-                    <Skeleton className="mb-2" style={{ width: '70%', height: '14px' }} />
-                    <Skeleton style={{ width: '40%', height: '12px' }} />
+                    <Skeleton className="mb-2 w-[70%] h-3.5" />
+                    <Skeleton className="w-[40%] h-3" />
                   </div>
                 </div>
               ))}
@@ -726,19 +685,12 @@ function DashboardContent() {
         {Sidebar}
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="text-center max-w-md">
-            <div style={{ color: 'var(--destructive)', fontSize: '3rem', marginBottom: '1rem' }}>✗</div>
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: '0.5rem' }}>Error</h2>
-            <p style={{ color: 'var(--warm-gray)', marginBottom: '1.5rem' }}>{error}</p>
-            <button
-              onClick={() => reloadNotebooks()}
-              className="px-6 py-2 rounded-lg transition-colors"
-              style={{
-                backgroundColor: 'var(--primary)',
-                color: 'var(--primary-foreground)'
-              }}
-            >
+            <div className="text-destructive-text text-5xl mb-4">✗</div>
+            <h2 className="text-2xl font-semibold mb-2">Error</h2>
+            <p className="text-muted-foreground mb-6">{error}</p>
+            <Button variant="primary" onClick={() => reloadNotebooks()}>
               Try Again
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -753,21 +705,21 @@ function DashboardContent() {
         <QuotaWarning onUpgradeClick={() => setShowQuotaModal(true)} />
 
         {/* Header */}
-        <header className="bg-white shadow-sm sticky top-0 z-30" style={{ borderBottom: '1px solid var(--border)' }}>
+        <header className="bg-card shadow-sm sticky top-0 z-30 border-b border-border">
           <div className="max-w-full mx-auto px-6 lg:px-8 py-4">
             <div className="flex items-center justify-between gap-4">
               {/* Hamburger menu button for mobile */}
               <button
+                aria-label="Open menu"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-2 -ml-2"
-                style={{ color: 'var(--warm-charcoal)' }}
+                className="lg:hidden p-2 -ml-2 text-foreground"
               >
                 <Menu className="w-6 h-6" />
               </button>
 
               <div className="flex-1 max-w-md">
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5" style={{ color: 'var(--warm-gray)' }} />
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                   <input
                     type="text"
                     placeholder={currentFolderPath.length > 0 ? "Search in this folder..." : "Search notebooks and content..."}
@@ -776,25 +728,18 @@ function DashboardContent() {
                       setSearchQuery(e.target.value);
                       handleSearch(e.target.value);
                     }}
-                    className="w-full pl-10 pr-10 py-2 rounded-lg"
-                    style={{
-                      border: '1px solid var(--border)',
-                      fontSize: '0.925em',
-                      backgroundColor: 'var(--card)',
-                      color: 'var(--foreground)'
-                    }}
+                    className="w-full pl-10 pr-10 py-2 rounded-lg border border-border text-body-sm bg-card text-foreground"
                   />
                   {searchLoading && (
                     <Loader2
-                      className="absolute right-10 top-1/2 transform -translate-y-1/2 w-4 h-4 animate-spin"
-                      style={{ color: 'var(--terracotta)' }}
+                      className="absolute right-10 top-1/2 transform -translate-y-1/2 w-4 h-4 animate-spin text-primary"
                     />
                   )}
                   {searchQuery && (
                     <button
+                      aria-label="Clear search"
                       onClick={clearSearch}
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2"
-                      style={{ color: 'var(--warm-gray)' }}
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -807,14 +752,7 @@ function DashboardContent() {
                       <button
                         key={range}
                         onClick={() => handleDateRangeChange(range)}
-                        className="px-3 py-1 rounded-full text-sm transition-colors"
-                        style={{
-                          backgroundColor: dateRange === range ? 'var(--terracotta)' : 'var(--soft-cream)',
-                          color: dateRange === range ? 'white' : 'var(--warm-charcoal)',
-                          border: dateRange === range ? 'none' : '1px solid var(--border)',
-                          fontSize: '0.8em',
-                          fontWeight: 500,
-                        }}
+                        className={cn('px-3 py-1 rounded-full text-caption transition-colors font-medium', dateRange === range ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground border border-border')}
                       >
                         {range === 'any' ? 'Any time' : `Last ${range}`}
                       </button>
@@ -828,14 +766,7 @@ function DashboardContent() {
                 <QuotaDisplay variant="compact" onQuotaExceeded={() => setShowQuotaModal(true)} />
 
                 {isDevelopmentMode ? (
-                  <div style={{
-                    fontSize: '0.75em',
-                    color: 'var(--warm-gray)',
-                    padding: '0.5rem',
-                    backgroundColor: 'var(--soft-cream)',
-                    borderRadius: 'var(--radius)',
-                    border: '1px solid var(--border)'
-                  }}>
+                  <div className="text-muted-foreground p-2 bg-muted rounded-control border border-border text-caption">
                     DEV MODE
                   </div>
                 ) : (
@@ -871,8 +802,8 @@ function DashboardContent() {
           ) : showWizard && onboardingLoading ? (
             // Wait for onboarding progress so the wizard starts at the right step
             <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4" aria-busy="true">
-              <Skeleton style={{ width: '280px', height: '32px' }} />
-              <Skeleton style={{ width: '360px', height: '200px' }} />
+              <Skeleton className="w-[280px] h-8" />
+              <Skeleton className="w-[360px] h-[200px]" />
             </div>
           ) : showWizard ? (
             <SetupWizard
@@ -891,33 +822,23 @@ function DashboardContent() {
             <>
               {/* View toggle */}
               <div className="flex items-center justify-between mb-6">
-                <h2 style={{ fontSize: '1.5rem', fontWeight: 600, margin: 0 }}>
+                <h2 className="text-2xl font-semibold m-0">
                   {currentFolderPath.length > 0 ? breadcrumbs[breadcrumbs.length - 1].name : 'All Notebooks'}
                 </h2>
                 <div className="flex gap-2">
                   <button
                     onClick={() => setViewMode('list')}
-                    className="px-3 py-2 rounded-lg flex items-center gap-2 transition-all"
-                    style={{
-                      backgroundColor: viewMode === 'list' ? 'var(--primary)' : 'transparent',
-                      color: viewMode === 'list' ? 'var(--primary-foreground)' : 'var(--warm-gray)',
-                      border: '1px solid var(--border)'
-                    }}
+                    className={cn('px-3 py-2 rounded-lg flex items-center gap-2 transition-all border border-border', viewMode === 'list' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground')}
                   >
                     <List className="w-4 h-4" />
-                    <span style={{ fontSize: '0.875em' }}>List</span>
+                    <span className="text-body-sm">List</span>
                   </button>
                   <button
                     onClick={() => setViewMode('grid')}
-                    className="px-3 py-2 rounded-lg flex items-center gap-2 transition-all"
-                    style={{
-                      backgroundColor: viewMode === 'grid' ? 'var(--primary)' : 'transparent',
-                      color: viewMode === 'grid' ? 'var(--primary-foreground)' : 'var(--warm-gray)',
-                      border: '1px solid var(--border)'
-                    }}
+                    className={cn('px-3 py-2 rounded-lg flex items-center gap-2 transition-all border border-border', viewMode === 'grid' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground')}
                   >
                     <Grid3x3 className="w-4 h-4" />
-                    <span style={{ fontSize: '0.875em' }}>Grid</span>
+                    <span className="text-body-sm">Grid</span>
                   </button>
                 </div>
               </div>
@@ -929,15 +850,7 @@ function DashboardContent() {
 
                   return (
                     <div key={groupName}>
-                      <h3 style={{
-                        fontSize: '0.8em',
-                        fontWeight: 600,
-                        color: 'var(--warm-gray)',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                        marginBottom: '1rem',
-                        paddingLeft: '0.75rem'
-                      }}>
+                      <h3 className="font-semibold text-muted-foreground uppercase tracking-wider mb-4 pl-3 text-caption">
                         {groupName}
                       </h3>
 
@@ -947,24 +860,8 @@ function DashboardContent() {
                             <Link
                               key={notebook.notebook_uuid}
                               href={`/notebooks/${notebook.id}`}
-                              className="p-5 rounded-lg transition-all group relative"
-                              style={{
-                                backgroundColor: 'var(--card)',
-                                border: '1px solid var(--border)',
-                                cursor: 'pointer',
-                                boxShadow: 'var(--shadow-md)'
-                              }}
+                              className="p-5 rounded-lg transition-all group relative bg-card border border-border cursor-pointer shadow-raised hover:shadow-modal hover:-translate-y-1 hover:border-terracotta"
                               onClick={() => trackEvent({ name: 'notebook_opened', data: { notebook_id: String(notebook.id) } })}
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.boxShadow = 'var(--shadow-lg)';
-                                e.currentTarget.style.transform = 'translateY(-4px)';
-                                e.currentTarget.style.borderColor = 'var(--terracotta)';
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.boxShadow = 'var(--shadow-md)';
-                                e.currentTarget.style.transform = 'translateY(0)';
-                                e.currentTarget.style.borderColor = 'var(--border)';
-                              }}
                             >
                               {/* Delete button (hover) */}
                               <button
@@ -973,50 +870,33 @@ function DashboardContent() {
                                   e.stopPropagation();
                                   openDeleteModal(notebook);
                                 }}
-                                className="absolute top-2 right-2 p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
-                                style={{
-                                  backgroundColor: 'rgba(255,255,255,0.9)',
-                                  color: 'var(--warm-gray)',
-                                  border: '1px solid var(--border)',
-                                }}
-                                onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--terracotta)'; }}
-                                onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--warm-gray)'; }}
+                                className="absolute top-2 right-2 p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10 bg-white/90 text-muted-foreground hover:text-primary border border-border"
                                 title="Delete notebook"
+                                aria-label="Delete notebook"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
-                              <div className="aspect-[3/4] rounded mb-3 flex items-start p-3 overflow-hidden"
-                                style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                              <div className="aspect-[3/4] rounded mb-3 flex items-start p-3 overflow-hidden bg-muted border border-border"
                               >
                                 {notebook.preview ? (
-                                  <p style={{
-                                    fontSize: '0.7em',
-                                    color: 'var(--warm-charcoal)',
-                                    lineHeight: '1.4',
-                                    margin: 0,
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    display: '-webkit-box',
-                                    WebkitLineClamp: 6,
-                                    WebkitBoxOrient: 'vertical'
-                                  }}>
+                                  <p className="text-foreground m-0 overflow-hidden text-ellipsis text-caption leading-[1.4]" style={{ display: '-webkit-box', WebkitLineClamp: 6, WebkitBoxOrient: 'vertical' }}>
                                     {notebook.preview}
                                   </p>
                                 ) : notebook.sync_progress && notebook.sync_progress.not_synced_pages > 0 ? (
                                   <div className="flex flex-col items-center justify-center w-full h-full px-2">
-                                    <svg className="w-6 h-6 mb-2" style={{ color: 'var(--warm-gray)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg className="w-6 h-6 mb-2 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                                     </svg>
-                                    <span style={{ fontSize: '0.7em', color: 'var(--warm-gray)', textAlign: 'center', fontWeight: 500, marginBottom: '0.25rem' }}>
+                                    <span className="text-muted-foreground text-center font-medium mb-1 text-caption">
                                       Awaiting upload
                                     </span>
-                                    <span style={{ fontSize: '0.6em', color: 'var(--warm-gray)', textAlign: 'center' }}>
+                                    <span className="text-muted-foreground text-center text-[0.625rem]">
                                       {notebook.sync_progress.synced_pages}/{notebook.sync_progress.total_pages} ready
                                     </span>
                                   </div>
                                 ) : notebook.sync_progress && notebook.sync_progress.pending_quota_pages > 0 ? (
                                   <div className="flex flex-col items-center justify-center w-full h-full px-2">
-                                    <span style={{ fontSize: '0.7em', color: 'var(--amber-gold)', textAlign: 'center', fontWeight: 500, marginBottom: '0.25rem' }}>
+                                    <span className="text-amber-deep text-center font-medium mb-1 text-caption">
                                       OCR Pending
                                     </span>
                                     <button
@@ -1025,14 +905,14 @@ function DashboardContent() {
                                         e.stopPropagation();
                                         router.push('/billing');
                                       }}
-                                      style={{ fontSize: '0.6em', color: 'var(--terracotta)', textAlign: 'center', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                                      className="text-primary text-center underline bg-transparent border-0 cursor-pointer p-0 text-[0.625rem]"
                                     >
                                       Upgrade
                                     </button>
                                   </div>
                                 ) : (
                                   <div className="flex flex-col items-center justify-center w-full h-full px-2">
-                                    <span style={{ fontSize: '0.7em', color: 'var(--amber-gold)', textAlign: 'center', fontWeight: 500, marginBottom: '0.25rem' }}>
+                                    <span className="text-amber-deep text-center font-medium mb-1 text-caption">
                                       OCR Pending
                                     </span>
                                     <button
@@ -1041,25 +921,17 @@ function DashboardContent() {
                                         e.stopPropagation();
                                         router.push('/billing');
                                       }}
-                                      style={{ fontSize: '0.6em', color: 'var(--terracotta)', textAlign: 'center', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                                      className="text-primary text-center underline bg-transparent border-0 cursor-pointer p-0 text-[0.625rem]"
                                     >
                                       Upgrade
                                     </button>
                                   </div>
                                 )}
                               </div>
-                              <h4 style={{
-                                fontSize: '0.875em',
-                                fontWeight: 500,
-                                color: 'var(--warm-charcoal)',
-                                marginBottom: '0.25rem',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap'
-                              }} className="group-hover:text-[var(--terracotta)]">
+                              <h4 className="group-hover:text-primary text-body-sm font-medium text-foreground mb-1 overflow-hidden text-ellipsis whitespace-nowrap">
                                 {notebook.visible_name}
                               </h4>
-                              <p style={{ fontSize: '0.75em', color: 'var(--warm-gray)' }}>
+                              <p className="text-muted-foreground text-caption">
                                 {(notebook.last_opened || notebook.last_synced_at) ? new Date((notebook.last_opened || notebook.last_synced_at)!).toLocaleDateString('en-US', {
                                   month: 'short',
                                   day: 'numeric'
@@ -1074,73 +946,38 @@ function DashboardContent() {
                             <Link
                               key={notebook.notebook_uuid}
                               href={`/notebooks/${notebook.id}`}
-                              className="flex items-center justify-between p-5 rounded-lg transition-all group"
-                              style={{
-                                backgroundColor: 'var(--card)',
-                                border: '1px solid var(--border)',
-                                cursor: 'pointer',
-                                boxShadow: 'var(--shadow-sm)'
-                              }}
+                              className="flex items-center justify-between p-5 rounded-lg transition-all group bg-card border border-border cursor-pointer shadow-card hover:shadow-raised hover:translate-x-1.5 hover:border-terracotta"
                               onClick={() => trackEvent({ name: 'notebook_opened', data: { notebook_id: String(notebook.id) } })}
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.boxShadow = 'var(--shadow-md)';
-                                e.currentTarget.style.transform = 'translateX(6px)';
-                                e.currentTarget.style.borderColor = 'var(--terracotta)';
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.boxShadow = 'var(--shadow-sm)';
-                                e.currentTarget.style.transform = 'translateX(0)';
-                                e.currentTarget.style.borderColor = 'var(--border)';
-                              }}
                             >
                               <div className="flex items-center gap-4 flex-1 min-w-0">
-                                <div className="w-12 h-16 rounded flex items-start p-2 flex-shrink-0 overflow-hidden"
-                                  style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                                <div className="w-12 h-16 rounded flex items-start p-2 flex-shrink-0 overflow-hidden bg-muted border border-border"
                                 >
                                   {notebook.preview ? (
-                                    <p style={{
-                                      fontSize: '0.5em',
-                                      color: 'var(--warm-charcoal)',
-                                      lineHeight: '1.3',
-                                      margin: 0,
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      display: '-webkit-box',
-                                      WebkitLineClamp: 4,
-                                      WebkitBoxOrient: 'vertical'
-                                    }}>
+                                    <p className="text-foreground m-0 overflow-hidden text-ellipsis text-[0.5rem] leading-[1.3]" style={{ display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' }}>
                                       {notebook.preview}
                                     </p>
                                   ) : notebook.sync_progress && notebook.sync_progress.not_synced_pages > 0 ? (
                                     <div className="flex flex-col items-center justify-center w-full h-full">
-                                      <svg className="w-4 h-4 mb-1" style={{ color: 'var(--warm-gray)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <svg className="w-4 h-4 mb-1 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                                       </svg>
-                                      <span style={{ fontSize: '0.45em', color: 'var(--warm-gray)', textAlign: 'center', fontWeight: 500 }}>
+                                      <span className="text-muted-foreground text-center font-medium text-[0.45rem]">
                                         Pending
                                       </span>
                                     </div>
                                   ) : (
                                     <div className="flex flex-col items-center justify-center w-full h-full">
-                                      <span style={{ fontSize: '0.5em', color: 'var(--amber-gold)', textAlign: 'center', fontWeight: 500 }}>
+                                      <span className="text-amber-deep text-center font-medium text-[0.5rem]">
                                         OCR Pending
                                       </span>
                                     </div>
                                   )}
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                  <h4 style={{
-                                    fontSize: '0.925em',
-                                    fontWeight: 500,
-                                    color: 'var(--warm-charcoal)',
-                                    marginBottom: '0.125rem',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap'
-                                  }} className="group-hover:text-[var(--terracotta)]">
+                                  <h4 className="mb-0.5 group-hover:text-primary text-body-sm font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">
                                     {notebook.visible_name}
                                   </h4>
-                                  <p style={{ fontSize: '0.8em', color: 'var(--warm-gray)' }}>
+                                  <p className="text-muted-foreground text-caption">
                                     {(notebook.last_opened || notebook.last_synced_at) ? new Date((notebook.last_opened || notebook.last_synced_at)!).toLocaleDateString('en-US', {
                                       year: 'numeric',
                                       month: 'short',
@@ -1155,19 +992,13 @@ function DashboardContent() {
                                   e.stopPropagation();
                                   openDeleteModal(notebook);
                                 }}
-                                className="p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 mr-2"
-                                style={{
-                                  color: 'var(--warm-gray)',
-                                  border: '1px solid var(--border)',
-                                  backgroundColor: 'rgba(255,255,255,0.9)',
-                                }}
-                                onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--terracotta)'; }}
-                                onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--warm-gray)'; }}
+                                className="p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 mr-2 text-muted-foreground hover:text-primary border border-border bg-white/90"
                                 title="Delete notebook"
+                                aria-label="Delete notebook"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
-                              <ChevronRight className="w-5 h-5" style={{ color: 'var(--warm-gray)' }} />
+                              <ChevronRight className="w-5 h-5 text-muted-foreground" />
                             </Link>
                           ))}
                         </div>
@@ -1178,16 +1009,16 @@ function DashboardContent() {
               </div>
 
               {filteredNotebooks.length === 0 && searchQuery && (
-                <div className="text-center py-12 rounded-lg" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
-                  <Search className="w-16 h-16 mx-auto mb-4" style={{ color: 'var(--warm-gray)' }} />
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '0.5rem' }}>
+                <div className="text-center py-12 rounded-lg bg-card border border-border">
+                  <Search className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
+                  <h3 className="text-xl font-semibold mb-2">
                     No results found
                   </h3>
-                  <p style={{ color: 'var(--warm-gray)' }}>
+                  <p className="text-muted-foreground">
                     Try adjusting your search terms or{' '}
                     <button
                       onClick={() => setSearchQuery('')}
-                      style={{ color: 'var(--terracotta)', textDecoration: 'underline' }}
+                      className="text-primary underline"
                     >
                       clear the search
                     </button>
@@ -1227,10 +1058,10 @@ function DashboardContent() {
 // Loading fallback for Suspense
 function DashboardLoading() {
   return (
-    <div className="flex h-screen items-center justify-center" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="flex h-screen items-center justify-center bg-background">
       <div className="text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto" style={{ borderColor: 'var(--terracotta)' }}></div>
-        <p className="mt-4" style={{ color: 'var(--warm-gray)' }}>Loading notebooks...</p>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto border-terracotta"></div>
+        <p className="mt-4 text-muted-foreground">Loading notebooks...</p>
       </div>
     </div>
   );

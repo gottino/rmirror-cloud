@@ -5,6 +5,7 @@ import { useApiToken } from '@/lib/useApiToken';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { notionOAuthCallback } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
+import { Button } from '@/components/ui';
 
 function NotionCallbackContent() {
   const getToken = useApiToken();
@@ -49,17 +50,17 @@ function NotionCallbackContent() {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-50">
-      <div className="bg-white rounded-lg shadow-lg p-8 max-w-md w-full">
+    <div className="flex items-center justify-center min-h-screen bg-muted">
+      <div className="rounded-lg shadow-lg p-8 max-w-md w-full bg-card border border-border">
         {status === 'loading' && (
           <>
             <div className="flex justify-center mb-4">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-terracotta"></div>
             </div>
-            <h2 className="text-xl font-semibold text-center mb-2">
+            <h2 className="text-xl font-semibold text-center mb-2 text-foreground">
               Connecting to Notion...
             </h2>
-            <p className="text-gray-600 text-center">
+            <p className="text-muted-foreground text-center">
               Please wait while we complete the authentication
             </p>
           </>
@@ -68,9 +69,9 @@ function NotionCallbackContent() {
         {status === 'success' && (
           <>
             <div className="flex justify-center mb-4">
-              <div className="rounded-full bg-green-100 p-3">
+              <div className="rounded-full bg-sage-green-light p-3">
                 <svg
-                  className="w-12 h-12 text-green-600"
+                  className="w-12 h-12 text-success"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -84,10 +85,10 @@ function NotionCallbackContent() {
                 </svg>
               </div>
             </div>
-            <h2 className="text-xl font-semibold text-center mb-2 text-green-600">
+            <h2 className="text-xl font-semibold text-center mb-2 text-success">
               Successfully Connected!
             </h2>
-            <p className="text-gray-600 text-center">
+            <p className="text-muted-foreground text-center">
               Redirecting to database setup...
             </p>
           </>
@@ -96,9 +97,9 @@ function NotionCallbackContent() {
         {status === 'error' && (
           <>
             <div className="flex justify-center mb-4">
-              <div className="rounded-full bg-red-100 p-3">
+              <div className="rounded-full bg-destructive-bg p-3">
                 <svg
-                  className="w-12 h-12 text-red-600"
+                  className="w-12 h-12 text-destructive-text"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -112,16 +113,17 @@ function NotionCallbackContent() {
                 </svg>
               </div>
             </div>
-            <h2 className="text-xl font-semibold text-center mb-2 text-red-600">
+            <h2 className="text-xl font-semibold text-center mb-2 text-destructive-text">
               Connection Failed
             </h2>
-            <p className="text-gray-600 text-center mb-4">{error}</p>
-            <button
+            <p className="text-muted-foreground text-center mb-4">{error}</p>
+            <Button
               onClick={() => router.push('/integrations')}
-              className="w-full px-4 py-2 bg-black hover:bg-gray-800 text-white rounded-md font-medium"
+              variant="primary"
+              className="w-full"
             >
               Back to Integrations
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -133,12 +135,12 @@ export default function NotionCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center min-h-screen bg-gray-50">
-          <div className="bg-white rounded-lg shadow-lg p-8 max-w-md w-full">
+        <div className="flex items-center justify-center min-h-screen bg-muted">
+          <div className="rounded-lg shadow-lg p-8 max-w-md w-full bg-card border border-border">
             <div className="flex justify-center mb-4">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-terracotta"></div>
             </div>
-            <h2 className="text-xl font-semibold text-center mb-2">
+            <h2 className="text-xl font-semibold text-center mb-2 text-foreground">
               Loading...
             </h2>
           </div>

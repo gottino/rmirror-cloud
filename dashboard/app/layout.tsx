@@ -3,6 +3,7 @@ import { ClerkProvider } from '@clerk/nextjs'
 import Script from 'next/script'
 import { AnalyticsIdentify } from '@/components/AnalyticsIdentify'
 import { QuotaProvider } from '@/lib/quota-context'
+import tokens from "@/design/tokens.json";
 import "./tokens.css";
 import "./globals.css";
 
@@ -15,10 +16,13 @@ export const metadata: Metadata = {
 
 // Clerk components styled with the design tokens (design/tokens.json).
 // `colorPrimary` needs a literal value: it is terracotta-deep.
+// Clerk needs a literal colour, so read the primary's value from the tokens.
+const clerkPrimary = tokens.color.tokens.find((token) => token.name === 'terracotta-deep')!.value;
+
 const clerkAppearance = {
   variables: {
     // Primary color affects buttons, links, focus rings, avatar background
-    colorPrimary: '#b54a44',
+    colorPrimary: clerkPrimary,
   },
   elements: {
     // Card styling

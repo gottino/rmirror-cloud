@@ -8,6 +8,8 @@ import { Menu } from 'lucide-react';
 import Sidebar from '@/components/Sidebar';
 import { getTodoistProjects, setTodoistProject, createTodoistProject, TodoistProject } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
+import { cn } from '@/lib/cn';
+import { Button, Card, PageHeader } from '@/components/ui';
 
 function TodoistSetupContent() {
   const getToken = useApiToken();
@@ -90,7 +92,7 @@ function TodoistSetupContent() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {/* Overlay for mobile */}
@@ -103,93 +105,63 @@ function TodoistSetupContent() {
 
       <main className="flex-1 overflow-auto">
         {/* Header */}
-        <header
-          className="sticky top-0 z-30 border-b bg-white px-6 py-4"
-          style={{ borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-2 hover:bg-gray-100 rounded-lg"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div>
-                <h1 className="text-2xl font-semibold" style={{ color: 'var(--warm-charcoal)' }}>
-                  Todoist Setup
-                </h1>
-                <p className="text-sm" style={{ color: 'var(--warm-gray)' }}>
-                  Choose which Todoist project to sync your todos into
-                </p>
-              </div>
-            </div>
-            <UserMenu />
-          </div>
-        </header>
+        <PageHeader
+          title="Todoist Setup"
+          subtitle="Choose which Todoist project to sync your todos into"
+          leading={
+            <button
+              aria-label="Open menu"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="lg:hidden p-2 hover:bg-muted rounded-lg"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          }
+          action={<UserMenu />}
+        />
 
         {/* Content */}
-        <div className="p-6" style={{ backgroundColor: 'var(--soft-cream)' }}>
+        <div className="p-6 bg-muted">
           <div className="max-w-3xl mx-auto">
             {error && (
-              <div
-                className="px-4 py-3 rounded mb-6"
-                style={{
-                  backgroundColor: 'var(--destructive-bg)',
-                  border: '1px solid var(--destructive-border-solid)',
-                  color: 'var(--destructive)',
-                }}
-              >
+              <div className="px-4 py-3 rounded mb-6 bg-destructive-bg border border-destructive-border-solid text-destructive-text">
                 {error}
                 <button
                   onClick={() => setError(null)}
-                  className="float-right"
-                  style={{ color: 'var(--destructive)' }}
+                  className="float-right text-destructive-text"
                 >
                   ×
                 </button>
               </div>
             )}
 
-            <div className="bg-white rounded-lg shadow p-6">
-              <h2 className="font-semibold text-lg mb-2" style={{ color: 'var(--warm-charcoal)' }}>
+            <Card>
+              <h2 className="font-semibold text-lg mb-2 text-foreground">
                 Select a Project
               </h2>
-              <p className="text-sm mb-6" style={{ color: 'var(--warm-gray)' }}>
+              <p className="text-sm mb-6 text-muted-foreground">
                 Extracted todos from your reMarkable notebooks will be added to this project.
               </p>
 
               {loading ? (
                 <div className="flex justify-center py-8">
-                  <div
-                    className="animate-spin rounded-full h-8 w-8 border-b-2"
-                    style={{ borderColor: 'var(--terracotta)' }}
-                  ></div>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-terracotta"></div>
                 </div>
               ) : projects.length === 0 ? (
                 <div className="text-center py-6">
-                  <p className="mb-4" style={{ color: 'var(--warm-gray)' }}>
+                  <p className="mb-4 text-muted-foreground">
                     No projects found in your Todoist account.
                   </p>
-                  <button
-                    onClick={() => router.push('/integrations')}
-                    className="px-4 py-2 rounded-md text-sm font-medium"
-                    style={{ color: 'var(--warm-gray)' }}
-                  >
+                  <Button onClick={() => router.push('/integrations')} variant="ghost">
                     ← Back to Integrations
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <button
                     onClick={handleCreateProject}
                     disabled={creating}
-                    className="w-full px-4 py-3 rounded-md text-sm font-medium transition-colors border-2 border-dashed disabled:opacity-50"
-                    style={{
-                      borderColor: 'var(--terracotta)',
-                      color: 'var(--terracotta)',
-                      backgroundColor: 'transparent',
-                    }}
+                    className="w-full px-4 py-3 rounded-md text-sm font-medium transition-colors border-2 border-dashed disabled:opacity-50 border-terracotta text-primary bg-transparent"
                   >
                     {creating ? 'Creating...' : '+ Create "reMarkable Notes" project'}
                   </button>
@@ -198,14 +170,12 @@ function TodoistSetupContent() {
                     {projects.map((project) => (
                       <label
                         key={project.id}
-                        className="flex items-center gap-3 p-3 rounded-md cursor-pointer transition-colors"
-                        style={{
-                          border: `1px solid ${selectedProjectId === project.id ? 'var(--terracotta)' : 'var(--border)'}`,
-                          backgroundColor:
-                            selectedProjectId === project.id
-                              ? 'var(--terracotta-light, #fdf3f2)'
-                              : 'white',
-                        }}
+                        className={cn(
+                          'flex items-center gap-3 p-3 rounded-md cursor-pointer transition-colors border',
+                          selectedProjectId === project.id
+                            ? 'border-terracotta bg-terracotta-light'
+                            : 'border-border bg-card',
+                        )}
                       >
                         <input
                           type="radio"
@@ -216,36 +186,23 @@ function TodoistSetupContent() {
                           className="sr-only"
                         />
                         <div
-                          className="w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0"
-                          style={{
-                            borderColor:
-                              selectedProjectId === project.id
-                                ? 'var(--terracotta)'
-                                : 'var(--border)',
-                          }}
+                          className={cn(
+                            'w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0',
+                            selectedProjectId === project.id ? 'border-terracotta' : 'border-border',
+                          )}
                         >
                           {selectedProjectId === project.id && (
                             <div
-                              className="w-2 h-2 rounded-full"
-                              style={{ backgroundColor: 'var(--terracotta)' }}
+                              className="w-2 h-2 rounded-full bg-terracotta"
                             />
                           )}
                         </div>
                         <div className="flex-1">
-                          <span
-                            className="font-medium"
-                            style={{ color: 'var(--warm-charcoal)' }}
-                          >
+                          <span className="font-medium text-foreground">
                             {project.name}
                           </span>
                           {project.is_inbox_project && (
-                            <span
-                              className="ml-2 text-xs px-2 py-0.5 rounded-full"
-                              style={{
-                                backgroundColor: 'var(--amber-gold-light)',
-                                color: 'var(--amber-gold)',
-                              }}
-                            >
+                            <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-amber-gold-light text-amber-deep">
                               Inbox
                             </span>
                           )}
@@ -255,25 +212,20 @@ function TodoistSetupContent() {
                   </div>
 
                   <div className="flex gap-3 pt-2">
-                    <button
+                    <Button
                       onClick={handleSave}
                       disabled={saving || !selectedProjectId}
-                      className="px-6 py-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      style={{ backgroundColor: 'var(--warm-charcoal)', color: 'white' }}
+                      variant="primary"
                     >
                       {saving ? 'Saving...' : 'Save Project'}
-                    </button>
-                    <button
-                      onClick={() => router.push('/integrations')}
-                      className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                      style={{ color: 'var(--warm-gray)' }}
-                    >
+                    </Button>
+                    <Button onClick={() => router.push('/integrations')} variant="ghost">
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
-            </div>
+            </Card>
           </div>
         </div>
       </main>
@@ -285,21 +237,12 @@ export default function TodoistSetupPage() {
   return (
     <Suspense
       fallback={
-        <div
-          className="flex items-center justify-center min-h-screen"
-          style={{ backgroundColor: 'var(--soft-cream)' }}
-        >
-          <div
-            className="rounded-lg shadow-lg p-8"
-            style={{ backgroundColor: 'white', border: '1px solid var(--border)' }}
-          >
+        <div className="flex items-center justify-center min-h-screen bg-muted">
+          <div className="rounded-lg shadow-lg p-8 bg-card border border-border">
             <div className="flex justify-center mb-4">
-              <div
-                className="animate-spin rounded-full h-12 w-12 border-b-2"
-                style={{ borderColor: 'var(--terracotta)' }}
-              ></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-terracotta"></div>
             </div>
-            <h2 className="text-xl font-semibold text-center" style={{ color: 'var(--warm-charcoal)' }}>
+            <h2 className="text-xl font-semibold text-center text-foreground">
               Loading...
             </h2>
           </div>

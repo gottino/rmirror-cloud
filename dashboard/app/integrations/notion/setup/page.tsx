@@ -15,6 +15,7 @@ import {
   NotionPage,
 } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
+import { Button, Card, PageHeader } from '@/components/ui';
 
 function NotionSetupContent() {
   const getToken = useApiToken();
@@ -122,7 +123,7 @@ function NotionSetupContent() {
       : 'Set up a Notion database to sync your notebooks';
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {/* Overlay for mobile */}
@@ -135,39 +136,32 @@ function NotionSetupContent() {
 
       <main className="flex-1 overflow-auto">
         {/* Header */}
-        <header className="sticky top-0 z-30 border-b bg-white px-6 py-4" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-2 hover:bg-gray-100 rounded-lg"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div>
-                <h1 className="text-2xl font-semibold" style={{ color: 'var(--warm-charcoal)' }}>
-                  {title} Setup
-                </h1>
-                <p className="text-sm" style={{ color: 'var(--warm-gray)' }}>
-                  {description}
-                </p>
-              </div>
-            </div>
-            <UserMenu />
-          </div>
-        </header>
+        <PageHeader
+          title={<>{title} Setup</>}
+          subtitle={description}
+          leading={
+            <button
+              aria-label="Open menu"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="lg:hidden p-2 hover:bg-muted rounded-lg"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          }
+          action={<UserMenu />}
+        />
 
         {/* Content */}
-        <div className="p-6" style={{ backgroundColor: 'var(--soft-cream)' }}>
+        <div className="p-6 bg-muted">
           <div className="max-w-3xl mx-auto"
 >
 
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-6">
+          <div className="px-4 py-3 rounded mb-6 bg-destructive-bg border border-destructive-border-solid text-destructive-text">
             {error}
             <button
               onClick={() => setError(null)}
-              className="float-right text-red-700 hover:text-red-900"
+              className="float-right text-destructive-text"
             >
               ×
             </button>
@@ -177,35 +171,29 @@ function NotionSetupContent() {
         {/* Step 1: Choose action */}
         {step === 'choose' && (
           <div className="space-y-4">
-            <div className="bg-white rounded-lg shadow p-6">
+            <Card>
               <h2 className="font-semibold text-lg mb-2">Select Existing Database</h2>
-              <p className="text-sm text-gray-600 mb-4">
+              <p className="text-sm text-muted-foreground mb-4">
                 Choose from your existing Notion databases
               </p>
-              <button
-                onClick={() => setStep('select')}
-                className="px-4 py-2 bg-black hover:bg-gray-800 text-white rounded-md font-medium"
-              >
+              <Button onClick={() => setStep('select')} variant="primary">
                 Browse Databases
-              </button>
-            </div>
+              </Button>
+            </Card>
 
-            <div className="bg-white rounded-lg shadow p-6">
+            <Card>
               <h2 className="font-semibold text-lg mb-2">Create New Database</h2>
-              <p className="text-sm text-gray-600 mb-4">
+              <p className="text-sm text-muted-foreground mb-4">
                 Create a new database configured for rMirror sync
               </p>
-              <button
-                onClick={() => setStep('create')}
-                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-md font-medium"
-              >
+              <Button onClick={() => setStep('create')} variant="secondary">
                 Create Database
-              </button>
-            </div>
+              </Button>
+            </Card>
 
             <button
               onClick={() => router.push('/integrations')}
-              className="w-full px-4 py-2 text-gray-600 hover:text-gray-800"
+              className="w-full px-4 py-2 text-muted-foreground hover:text-foreground"
             >
               ← Back to Integrations
             </button>
@@ -217,35 +205,32 @@ function NotionSetupContent() {
           <div>
             <button
               onClick={() => setStep('choose')}
-              className="mb-4 text-gray-600 hover:text-gray-800"
+              className="mb-4 text-muted-foreground hover:text-foreground"
             >
               ← Back
             </button>
 
             {loading ? (
               <div className="flex justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-black"></div>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-terracotta"></div>
               </div>
             ) : databases.length === 0 ? (
-              <div className="bg-white rounded-lg shadow p-6 text-center">
-                <p className="text-gray-600 mb-4">No databases found</p>
-                <button
-                  onClick={() => setStep('create')}
-                  className="px-4 py-2 bg-black hover:bg-gray-800 text-white rounded-md font-medium"
-                >
+              <Card className="text-center">
+                <p className="text-muted-foreground mb-4">No databases found</p>
+                <Button onClick={() => setStep('create')} variant="primary">
                   Create New Database
-                </button>
-              </div>
+                </Button>
+              </Card>
             ) : (
               <div className="space-y-3">
                 {databases.map((db) => (
                   <div
                     key={db.id}
-                    className="bg-white rounded-lg shadow p-4 hover:shadow-md transition-shadow cursor-pointer"
+                    className="rounded-card border border-border bg-card shadow-card p-4 hover:shadow-raised transition-shadow cursor-pointer"
                     onClick={() => handleSelectDatabase(db.id)}
                   >
                     <h3 className="font-semibold">{db.title}</h3>
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-muted-foreground">
                       Created: {new Date(db.created_time).toLocaleDateString()}
                     </p>
                   </div>
@@ -257,10 +242,10 @@ function NotionSetupContent() {
 
         {/* Step 3: Create new database */}
         {step === 'create' && (
-          <div className="bg-white rounded-lg shadow p-6">
+          <Card>
             <button
               onClick={() => setStep('choose')}
-              className="mb-4 text-gray-600 hover:text-gray-800"
+              className="mb-4 text-muted-foreground hover:text-foreground"
             >
               ← Back
             </button>
@@ -274,7 +259,7 @@ function NotionSetupContent() {
                   type="text"
                   value={newDbTitle}
                   onChange={(e) => setNewDbTitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black"
+                  className="w-full px-3 py-2 border border-input bg-card text-foreground rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                   placeholder="Enter database name"
                 />
               </div>
@@ -286,7 +271,7 @@ function NotionSetupContent() {
                 <select
                   value={selectedParentPage}
                   onChange={(e) => setSelectedParentPage(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black"
+                  className="w-full px-3 py-2 border border-input bg-card text-foreground rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="">Create new "rMirror" page</option>
                   {pages.map((page) => (
@@ -295,20 +280,21 @@ function NotionSetupContent() {
                     </option>
                   ))}
                 </select>
-                <p className="text-sm text-gray-500 mt-1">
+                <p className="text-sm text-muted-foreground mt-1">
                   If not selected, a new "rMirror" page will be created to organize your content
                 </p>
               </div>
 
-              <button
+              <Button
                 onClick={handleCreateDatabase}
                 disabled={loading}
-                className="w-full px-4 py-2 bg-black hover:bg-gray-800 text-white rounded-md font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                variant="primary"
+                className="w-full"
               >
                 {loading ? 'Creating...' : 'Create Database'}
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
         )}
           </div>
         </div>
@@ -321,12 +307,12 @@ export default function NotionSetupPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center min-h-screen bg-gray-50">
-          <div className="bg-white rounded-lg shadow-lg p-8">
+        <div className="flex items-center justify-center min-h-screen bg-muted">
+          <div className="rounded-lg shadow-lg p-8 bg-card border border-border">
             <div className="flex justify-center mb-4">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black"></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-terracotta"></div>
             </div>
-            <h2 className="text-xl font-semibold text-center">Loading...</h2>
+            <h2 className="text-xl font-semibold text-center text-foreground">Loading...</h2>
           </div>
         </div>
       }

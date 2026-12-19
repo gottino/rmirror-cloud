@@ -13,6 +13,8 @@ import {
   type WaitlistAdminResponse,
 } from '@/lib/api';
 import AdminUsersTab from './AdminUsersTab';
+import { Badge, Button, buttonClasses, type BadgeTone } from '@/components/ui';
+import { cn } from '@/lib/cn';
 
 const ADMIN_USER_IDS = (process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
 
@@ -131,17 +133,16 @@ export default function AdminPage() {
   // Access denied
   if (isLoaded && !isAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--background)' }}>
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <AlertCircle className="w-12 h-12 mx-auto mb-4" style={{ color: 'var(--terracotta)' }} />
-          <h1 className="text-xl font-bold mb-2" style={{ color: 'var(--warm-charcoal)' }}>
+          <AlertCircle className="w-12 h-12 mx-auto mb-4 text-primary" />
+          <h1 className="text-xl font-bold mb-2 text-foreground">
             Access Denied
           </h1>
-          <p style={{ color: 'var(--warm-gray)' }}>Admin access required.</p>
+          <p className="text-muted-foreground">Admin access required.</p>
           <Link
             href="/dashboard"
-            className="inline-block mt-4 px-4 py-2 rounded-lg text-sm font-medium"
-            style={{ background: 'var(--soft-cream)', color: 'var(--warm-charcoal)', border: '1px solid var(--border)' }}
+            className={buttonClasses('secondary', 'md', 'mt-4')}
           >
             Back to Dashboard
           </Link>
@@ -151,29 +152,28 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--background)' }}>
+    <div className="min-h-screen bg-background">
       <div className="max-w-6xl mx-auto px-6 py-8">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
           <Link
             href="/dashboard"
-            className="p-2 rounded-lg transition-colors"
-            style={{ color: 'var(--warm-gray)' }}
+            className="p-2 rounded-lg transition-colors text-muted-foreground"
           >
             <ChevronLeft className="w-5 h-5" />
           </Link>
           <div>
-            <h1 className="text-2xl font-bold" style={{ color: 'var(--warm-charcoal)' }}>
+            <h1 className="text-2xl font-bold text-foreground">
               Admin
             </h1>
-            <p className="text-sm" style={{ color: 'var(--warm-gray)' }}>
+            <p className="text-sm text-muted-foreground">
               User management &amp; beta access
             </p>
           </div>
         </div>
 
         {/* Tab bar */}
-        <div className="flex gap-1 mb-8 p-1 rounded-lg" style={{ background: 'var(--soft-cream)', border: '1px solid var(--border)', display: 'inline-flex' }}>
+        <div className="inline-flex gap-1 mb-8 p-1 rounded-lg bg-muted border border-border">
           {([
             { key: 'users' as AdminTab, label: 'Users', icon: Users },
             { key: 'waitlist' as AdminTab, label: 'Waitlist', icon: ClipboardList },
@@ -181,12 +181,10 @@ export default function AdminPage() {
             <button
               key={key}
               onClick={() => setActiveTab(key)}
-              className="flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors"
-              style={{
-                background: activeTab === key ? 'var(--card)' : 'transparent',
-                color: activeTab === key ? 'var(--warm-charcoal)' : 'var(--warm-gray)',
-                boxShadow: activeTab === key ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-              }}
+              className={cn(
+                'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors',
+                activeTab === key ? 'bg-card text-foreground shadow-sm' : 'bg-transparent text-muted-foreground'
+              )}
             >
               <Icon className="w-4 h-4" />
               {label}
@@ -206,20 +204,19 @@ export default function AdminPage() {
             {data?.stats && (
               <div className="grid grid-cols-3 gap-4 mb-8">
                 {[
-                  { label: 'Pending', value: data.stats.pending, icon: Clock, color: 'var(--amber-gold)' },
-                  { label: 'Approved', value: data.stats.approved, icon: Check, color: 'var(--sage-green)' },
-                  { label: 'Signed Up', value: data.stats.claimed, icon: UserCheck, color: 'var(--terracotta)' },
+                  { label: 'Pending', value: data.stats.pending, icon: Clock, color: 'text-amber-deep' },
+                  { label: 'Approved', value: data.stats.approved, icon: Check, color: 'text-success' },
+                  { label: 'Signed Up', value: data.stats.claimed, icon: UserCheck, color: 'text-primary' },
                 ].map(({ label, value, icon: Icon, color }) => (
                   <div
                     key={label}
-                    className="p-4 rounded-xl"
-                    style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
+                    className="p-4 rounded-xl bg-card border border-border"
                   >
                     <div className="flex items-center gap-2 mb-1">
-                      <Icon className="w-4 h-4" style={{ color }} />
-                      <span className="text-sm" style={{ color: 'var(--warm-gray)' }}>{label}</span>
+                      <Icon className={cn('w-4 h-4', color)} />
+                      <span className="text-sm text-muted-foreground">{label}</span>
                     </div>
-                    <span className="text-2xl font-bold" style={{ color: 'var(--warm-charcoal)' }}>
+                    <span className="text-2xl font-bold text-foreground">
                       {value}
                     </span>
                   </div>
@@ -233,12 +230,10 @@ export default function AdminPage() {
                 <button
                   key={tab}
                   onClick={() => { setFilter(tab); setSelected(new Set()); }}
-                  className="px-4 py-2 rounded-lg text-sm font-medium transition-colors capitalize"
-                  style={{
-                    background: filter === tab ? 'var(--primary)' : 'var(--card)',
-                    color: filter === tab ? 'var(--primary-foreground)' : 'var(--warm-charcoal)',
-                    border: filter === tab ? 'none' : '1px solid var(--border)',
-                  }}
+                  className={cn(
+                    'px-4 py-2 rounded-lg text-sm font-medium transition-colors capitalize',
+                    filter === tab ? 'bg-primary text-primary-foreground' : 'bg-card text-foreground border border-border'
+                  )}
                 >
                   {tab}
                 </button>
@@ -247,29 +242,16 @@ export default function AdminPage() {
 
             {/* Bulk actions */}
             {selected.size > 0 && (
-              <div
-                className="flex items-center gap-4 mb-4 p-3 rounded-lg"
-                style={{ background: 'var(--soft-cream)', border: '1px solid var(--border)' }}
-              >
-                <span className="text-sm font-medium" style={{ color: 'var(--warm-charcoal)' }}>
+              <div className="flex items-center gap-4 mb-4 p-3 rounded-lg bg-muted border border-border">
+                <span className="text-sm font-medium text-foreground">
                   {selected.size} selected
                 </span>
-                <button
-                  onClick={handleBulkApprove}
-                  disabled={bulkApproving}
-                  className="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors"
-                  style={{
-                    background: 'var(--terracotta)',
-                    color: 'white',
-                    opacity: bulkApproving ? 0.6 : 1,
-                  }}
-                >
+                <Button variant="primary" onClick={handleBulkApprove} disabled={bulkApproving}>
                   {bulkApproving ? 'Approving...' : 'Approve Selected'}
-                </button>
+                </Button>
                 <button
                   onClick={() => setSelected(new Set())}
-                  className="text-sm"
-                  style={{ color: 'var(--warm-gray)' }}
+                  className="text-sm text-muted-foreground"
                 >
                   Clear
                 </button>
@@ -278,30 +260,24 @@ export default function AdminPage() {
 
             {/* Loading */}
             {loading && (
-              <div className="text-center py-12" style={{ color: 'var(--warm-gray)' }}>
+              <div className="text-center py-12 text-muted-foreground">
                 Loading...
               </div>
             )}
 
             {/* Error */}
             {error && (
-              <div
-                className="p-4 rounded-lg mb-4"
-                style={{ background: 'var(--soft-cream)', border: '1px solid var(--terracotta)', color: 'var(--terracotta)' }}
-              >
+              <div className="p-4 rounded-lg mb-4 bg-muted border border-terracotta text-primary">
                 {error}
               </div>
             )}
 
             {/* Table */}
             {data && !loading && (
-              <div
-                className="rounded-xl overflow-hidden"
-                style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-              >
+              <div className="rounded-xl overflow-hidden bg-card border border-border">
                 <table className="w-full">
                   <thead>
-                    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                    <tr className="border-b border-border">
                       {(filter === 'all' || filter === 'pending') && (
                         <th className="w-10 px-4 py-3 text-left">
                           <input
@@ -314,34 +290,19 @@ export default function AdminPage() {
                           />
                         </th>
                       )}
-                      <th
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider"
-                        style={{ color: 'var(--warm-gray)' }}
-                      >
+                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Email
                       </th>
-                      <th
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider"
-                        style={{ color: 'var(--warm-gray)' }}
-                      >
+                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Name
                       </th>
-                      <th
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider"
-                        style={{ color: 'var(--warm-gray)' }}
-                      >
+                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Requested
                       </th>
-                      <th
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider"
-                        style={{ color: 'var(--warm-gray)' }}
-                      >
+                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Status
                       </th>
-                      <th
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider"
-                        style={{ color: 'var(--warm-gray)' }}
-                      >
+                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Actions
                       </th>
                     </tr>
@@ -350,7 +311,7 @@ export default function AdminPage() {
                     {data.entries.map((entry) => (
                       <tr
                         key={entry.id}
-                        style={{ borderBottom: '1px solid var(--border)' }}
+                        className="border-b border-border"
                       >
                         {(filter === 'all' || filter === 'pending') && (
                           <td className="px-4 py-3">
@@ -363,13 +324,13 @@ export default function AdminPage() {
                             )}
                           </td>
                         )}
-                        <td className="px-4 py-3 text-sm" style={{ color: 'var(--warm-charcoal)' }}>
+                        <td className="px-4 py-3 text-sm text-foreground">
                           {entry.email}
                         </td>
-                        <td className="px-4 py-3 text-sm" style={{ color: 'var(--warm-gray)' }}>
+                        <td className="px-4 py-3 text-sm text-muted-foreground">
                           {entry.name || '-'}
                         </td>
-                        <td className="px-4 py-3 text-sm" style={{ color: 'var(--warm-gray)' }}>
+                        <td className="px-4 py-3 text-sm text-muted-foreground">
                           {new Date(entry.created_at).toLocaleDateString()}
                         </td>
                         <td className="px-4 py-3">
@@ -377,18 +338,14 @@ export default function AdminPage() {
                         </td>
                         <td className="px-4 py-3">
                           {entry.status === 'pending' && (
-                            <button
+                            <Button
+                              variant="primary"
+                              size="sm"
                               onClick={() => handleApprove(entry.id)}
                               disabled={approving.has(entry.id)}
-                              className="px-3 py-1 rounded-md text-xs font-medium transition-colors"
-                              style={{
-                                background: 'var(--terracotta)',
-                                color: 'white',
-                                opacity: approving.has(entry.id) ? 0.6 : 1,
-                              }}
                             >
                               {approving.has(entry.id) ? 'Sending...' : 'Approve'}
-                            </button>
+                            </Button>
                           )}
                         </td>
                       </tr>
@@ -397,10 +354,9 @@ export default function AdminPage() {
                       <tr>
                         <td
                           colSpan={6}
-                          className="px-4 py-12 text-center text-sm"
-                          style={{ color: 'var(--warm-gray)' }}
+                          className="px-4 py-12 text-center text-sm text-muted-foreground"
                         >
-                          <Users className="w-8 h-8 mx-auto mb-2" style={{ color: 'var(--border)' }} />
+                          <Users className="w-8 h-8 mx-auto mb-2 text-border" />
                           No entries found
                         </td>
                       </tr>
@@ -417,24 +373,19 @@ export default function AdminPage() {
 }
 
 function StatusBadge({ status, date }: { status: string; date?: string | null }) {
-  const styles: Record<string, { bg: string; color: string; label: string }> = {
-    pending: { bg: 'var(--amber-gold)', color: 'white', label: 'Pending' },
-    approved: { bg: 'var(--sage-green)', color: 'white', label: 'Invited' },
-    claimed: { bg: 'var(--terracotta)', color: 'white', label: 'Signed Up' },
+  const styles: Record<string, { tone: BadgeTone; label: string }> = {
+    pending: { tone: 'warning', label: 'Pending' },
+    approved: { tone: 'success', label: 'Invited' },
+    claimed: { tone: 'brand', label: 'Signed Up' },
   };
 
   const s = styles[status] || styles.pending;
 
   return (
     <div className="flex items-center gap-2">
-      <span
-        className="px-2 py-0.5 rounded-full text-xs font-medium"
-        style={{ background: s.bg, color: s.color }}
-      >
-        {s.label}
-      </span>
+      <Badge tone={s.tone}>{s.label}</Badge>
       {date && (
-        <span className="text-xs" style={{ color: 'var(--warm-gray)' }}>
+        <span className="text-xs text-muted-foreground">
           {new Date(date).toLocaleDateString()}
         </span>
       )}

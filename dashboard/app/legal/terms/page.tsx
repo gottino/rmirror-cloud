@@ -7,19 +7,18 @@ export const metadata: Metadata = {
 
 export default function TermsOfServicePage() {
   return (
-    <article className="legal-prose" style={{ color: 'var(--warm-charcoal)' }}>
+    <article className="legal-prose text-foreground">
       <h1
-        className="text-3xl font-bold mb-2"
-        style={{ color: 'var(--warm-charcoal)' }}
+        className="text-3xl font-bold mb-2 text-foreground"
       >
         Terms of Service
       </h1>
-      <p className="mb-8" style={{ color: 'var(--warm-gray)', fontSize: '0.925rem' }}>
+      <p className="mb-8 text-muted-foreground text-body-sm">
         <strong>Effective Date:</strong> February 20, 2026 &middot;{' '}
         <strong>Last Updated:</strong> November 22, 2026
       </p>
 
-      <div className="space-y-6" style={{ lineHeight: '1.75', fontSize: '0.95rem' }}>
+      <div className="space-y-6 text-body-sm leading-[1.75]">
         <p>
           These Terms of Service (&ldquo;<strong>Terms</strong>&rdquo;) govern your access to and use of the rMirror Cloud
           service (&ldquo;<strong>Service</strong>&rdquo;) operated by rMirror Cloud (&ldquo;<strong>we</strong>,&rdquo;
@@ -82,7 +81,7 @@ export default function TermsOfServicePage() {
               <li>All activity that occurs under your account</li>
               <li>
                 Notifying us promptly at{' '}
-                <a href="mailto:support@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+                <a href="mailto:support@rmirror.io" className="text-primary">
                   support@rmirror.io
                 </a>{' '}
                 if you suspect unauthorized access
@@ -154,7 +153,7 @@ export default function TermsOfServicePage() {
               <strong>Note for EU/Swiss consumers:</strong> If you are a consumer in the EU or Switzerland, you may have
               a statutory right of withdrawal within 14 days of your initial subscription purchase, provided you have not
               fully used the Service during that period. To exercise this right, contact us at{' '}
-              <a href="mailto:support@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+              <a href="mailto:support@rmirror.io" className="text-primary">
                 support@rmirror.io
               </a>{' '}
               within 14 days of purchase.
@@ -288,7 +287,7 @@ export default function TermsOfServicePage() {
           <Subsection title="9.1 Privacy Policy">
             <p>
               Our collection and use of personal data is governed by our{' '}
-              <a href="/legal/privacy" style={{ color: 'var(--terracotta)' }}>
+              <a href="/legal/privacy" className="text-primary">
                 Privacy Policy
               </a>
               . By using the Service, you acknowledge you have read and understood the Privacy Policy.
@@ -312,7 +311,7 @@ export default function TermsOfServicePage() {
 
         <Section title="10. Disclaimer of Warranties">
           <Subsection title="10.1 &ldquo;As Is&rdquo; Service">
-            <p className="uppercase text-sm" style={{ fontWeight: 500 }}>
+            <p className="uppercase text-sm font-medium">
               The Service is provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis, without warranties
               of any kind, whether express, implied, or statutory. To the maximum extent permitted by applicable law, we
               disclaim all warranties, including but not limited to:
@@ -345,7 +344,7 @@ export default function TermsOfServicePage() {
 
         <Section title="11. Limitation of Liability">
           <Subsection title="11.1 Liability Cap">
-            <p className="uppercase text-sm" style={{ fontWeight: 500 }}>
+            <p className="uppercase text-sm font-medium">
               To the maximum extent permitted by applicable law, our total aggregate liability to you for all claims
               arising from or related to the Service shall not exceed the greater of:
             </p>
@@ -360,7 +359,7 @@ export default function TermsOfServicePage() {
           </Subsection>
 
           <Subsection title="11.2 Exclusion of Damages">
-            <p className="uppercase text-sm" style={{ fontWeight: 500 }}>
+            <p className="uppercase text-sm font-medium">
               To the maximum extent permitted by applicable law, we shall not be liable for any indirect, incidental,
               special, consequential, or punitive damages, including but not limited to:
             </p>
@@ -411,7 +410,7 @@ export default function TermsOfServicePage() {
           <Subsection title="13.1 Your Right to Terminate">
             <p>
               You may stop using the Service and delete your account at any time through the dashboard or by contacting{' '}
-              <a href="mailto:support@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+              <a href="mailto:support@rmirror.io" className="text-primary">
                 support@rmirror.io
               </a>
               . <strong>Account deletion is immediate and irreversible.</strong> Upon deletion, all Your Content
@@ -521,7 +520,7 @@ export default function TermsOfServicePage() {
                 href="https://ec.europa.eu/consumers/odr/"
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ color: 'var(--terracotta)' }}
+                className="text-primary"
               >
                 https://ec.europa.eu/consumers/odr/
               </a>
@@ -571,7 +570,7 @@ export default function TermsOfServicePage() {
           <Subsection title="16.6 Notices">
             <p>
               Notices to us should be sent to:{' '}
-              <a href="mailto:support@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+              <a href="mailto:support@rmirror.io" className="text-primary">
                 support@rmirror.io
               </a>
             </p>
@@ -592,23 +591,23 @@ export default function TermsOfServicePage() {
             Switzerland
             <br />
             Email:{' '}
-            <a href="mailto:support@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+            <a href="mailto:support@rmirror.io" className="text-primary">
               support@rmirror.io
             </a>
             <br />
             Privacy inquiries:{' '}
-            <a href="mailto:privacy@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+            <a href="mailto:privacy@rmirror.io" className="text-primary">
               privacy@rmirror.io
             </a>
             <br />
             Security issues:{' '}
-            <a href="mailto:security@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+            <a href="mailto:security@rmirror.io" className="text-primary">
               security@rmirror.io
             </a>
           </p>
         </Section>
 
-        <hr className="my-8" style={{ borderColor: 'var(--border)' }} />
+        <hr className="my-8 border-border" />
 
         <p>
           <strong>
@@ -617,7 +616,7 @@ export default function TermsOfServicePage() {
           </strong>
         </p>
 
-        <p className="text-sm" style={{ color: 'var(--warm-gray)' }}>
+        <p className="text-sm text-muted-foreground">
           <strong>Document Version History:</strong>
           <br />
           v1.0 (February 20, 2026): Initial version
@@ -631,8 +630,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <section className="space-y-4">
       <h2
-        className="text-xl font-semibold pt-4 border-t"
-        style={{ color: 'var(--warm-charcoal)', borderColor: 'var(--border)' }}
+        className="text-xl font-semibold pt-4 border-t text-foreground border-border"
       >
         {title}
       </h2>
@@ -644,7 +642,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Subsection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-2">
-      <h3 className="text-base font-medium" style={{ color: 'var(--warm-charcoal)' }}>
+      <h3 className="text-base font-medium text-foreground">
         {title}
       </h3>
       {children}

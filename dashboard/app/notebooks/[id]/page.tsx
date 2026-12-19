@@ -17,6 +17,15 @@ import { QuotaExceededModal } from '@/components/QuotaExceededModal';
 import { DeleteNotebookModal } from '@/components/DeleteNotebookModal';
 import { useQuota } from '@/lib/quota-context';
 import { Skeleton } from '@/components/Skeleton';
+import { Badge, Button, Modal, buttonClasses, type BadgeTone } from '@/components/ui';
+import { cn } from '@/lib/cn';
+
+const OCR_STATUS_TONE: Record<string, BadgeTone> = {
+  completed: 'success',
+  processing: 'warning',
+  pending_quota: 'warning',
+  failed: 'danger',
+};
 
 interface PageCardProps {
   page: Page;
@@ -82,53 +91,25 @@ const PageCard = memo(function PageCard({ page, getToken, copied, setCopiedPageI
       {hasPdf && !showPdf && (
         <>
           <div
-            className="absolute inset-0 rounded-lg"
-            style={{
-              backgroundColor: 'var(--card)',
-              border: '1px solid var(--border)',
-              transform: 'translateY(-4px) translateX(4px)',
-              zIndex: -2,
-              opacity: 0.4,
-            }}
+            className="absolute inset-0 rounded-lg bg-card border border-border opacity-40" style={{ transform: 'translateY(-4px) translateX(4px)', zIndex: -2 }}
           />
           <div
-            className="absolute inset-0 rounded-lg"
-            style={{
-              backgroundColor: 'var(--card)',
-              border: '1px solid var(--border)',
-              transform: 'translateY(-2px) translateX(2px)',
-              zIndex: -1,
-              opacity: 0.7,
-            }}
+            className="absolute inset-0 rounded-lg bg-card border border-border opacity-70" style={{ transform: 'translateY(-2px) translateX(2px)', zIndex: -1 }}
           />
         </>
       )}
 
       {/* Main card with flip animation */}
       <div
-        className={`relative rounded-lg transition-all duration-500 ease-in-out ${isTargetPage ? 'ring-2 ring-[var(--terracotta)]' : ''}`}
-        style={{
-          backgroundColor: 'var(--card)',
-          border: isTargetPage ? '1px solid var(--terracotta)' : '1px solid var(--border)',
-          transformStyle: 'preserve-3d',
-          transform: showPdf ? 'rotateY(180deg)' : 'rotateY(0deg)',
-          height: showPdf ? '800px' : 'auto',
-        }}
+        className={cn('relative rounded-lg transition-all duration-500 ease-in-out border bg-card', isTargetPage ? 'ring-2 ring-terracotta border-terracotta' : 'border-border')} style={{ transformStyle: 'preserve-3d', transform: showPdf ? 'rotateY(180deg)' : 'rotateY(0deg)', height: showPdf ? '800px' : 'auto' }}
       >
         {/* Front: Text content */}
         <div
-          className="rounded-lg"
-          style={{
-            backfaceVisibility: 'hidden',
-            backgroundColor: 'var(--card)',
-            position: showPdf ? 'absolute' : 'relative',
-            inset: showPdf ? '0' : 'auto',
-            overflow: showPdf ? 'auto' : 'visible',
-          }}
+          className="rounded-lg bg-card" style={{ backfaceVisibility: 'hidden', position: showPdf ? 'absolute' : 'relative', inset: showPdf ? '0' : 'auto', overflow: showPdf ? 'auto' : 'visible' }}
         >
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
-            <h3 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--warm-charcoal)' }}>
+            <h3 className="text-lg font-semibold text-foreground">
               Page {page.page_number}
             </h3>
 
@@ -136,8 +117,8 @@ const PageCard = memo(function PageCard({ page, getToken, copied, setCopiedPageI
               {hasPdf && (
                 <button
                   onClick={handleTogglePdf}
-                  className="p-2 rounded transition-colors hover:bg-[var(--soft-cream)]"
-                  style={{ color: 'var(--terracotta)' }}
+                  className="p-2 rounded transition-colors hover:bg-muted text-primary"
+                  aria-label="View PDF"
                   title="View PDF"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -149,12 +130,12 @@ const PageCard = memo(function PageCard({ page, getToken, copied, setCopiedPageI
               {page.ocr_status === 'completed' && page.ocr_text && (
                 <button
                   onClick={handleCopy}
-                  className="p-2 rounded transition-colors hover:bg-[var(--soft-cream)]"
-                  style={{ color: 'var(--warm-gray)' }}
+                  className="p-2 rounded transition-colors hover:bg-muted text-muted-foreground"
+                  aria-label="Copy markdown"
                   title="Copy markdown"
                 >
                   {copied ? (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: 'var(--sage-green)' }}>
+                    <svg className="w-5 h-5 text-success" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                     </svg>
                   ) : (
@@ -165,58 +146,30 @@ const PageCard = memo(function PageCard({ page, getToken, copied, setCopiedPageI
                 </button>
               )}
 
-              <span
-                className="px-3 py-1 rounded-full"
-                style={{
-                  fontSize: '0.875em',
-                  fontWeight: 500,
-                  backgroundColor: page.ocr_status === 'completed'
-                    ? 'var(--sage-green-lighter)'
-                    : page.ocr_status === 'processing'
-                    ? 'var(--amber-gold-lighter)'
-                    : page.ocr_status === 'failed'
-                    ? 'var(--destructive-lighter)'
-                    : page.ocr_status === 'pending_quota'
-                    ? 'var(--amber-gold-lighter)'
-                    : page.ocr_status === 'not_synced'
-                    ? 'var(--neutral-lighter)'
-                    : 'var(--soft-cream)',
-                  color: page.ocr_status === 'completed'
-                    ? 'var(--sage-green)'
-                    : page.ocr_status === 'processing'
-                    ? 'var(--amber-gold)'
-                    : page.ocr_status === 'failed'
-                    ? 'var(--destructive)'
-                    : page.ocr_status === 'pending_quota'
-                    ? 'var(--amber-gold)'
-                    : page.ocr_status === 'not_synced'
-                    ? 'var(--warm-gray)'
-                    : 'var(--warm-gray)'
-                }}
-              >
+              <Badge tone={OCR_STATUS_TONE[page.ocr_status] ?? 'neutral'}>
                 {page.ocr_status === 'pending_quota' ? 'Awaiting Quota' : page.ocr_status === 'pending_retry' ? 'OCR Pending' : page.ocr_status === 'not_synced' ? 'Not Synced' : page.ocr_status}
-              </span>
+              </Badge>
             </div>
           </div>
 
           {page.ocr_status === 'completed' && page.ocr_text ? (
-            <div className="prose prose-sm sm:prose max-w-none prose-headings:font-semibold prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-p:text-[var(--warm-charcoal)] prose-ul:text-[var(--warm-charcoal)] prose-ol:text-[var(--warm-charcoal)] prose-li:text-[var(--warm-charcoal)] prose-strong:text-[var(--warm-charcoal)] prose-a:text-[var(--terracotta)] hover:prose-a:opacity-80">
+            <div className="prose prose-sm sm:prose max-w-none prose-headings:font-semibold prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-p:text-foreground prose-ul:text-foreground prose-ol:text-foreground prose-li:text-foreground prose-strong:text-foreground prose-a:text-primary hover:prose-a:opacity-80">
               <ReactMarkdown>{page.ocr_text.replace(/^```\w*\n?/, '').replace(/\n?```$/, '').replace(/\n/g, '  \n')}</ReactMarkdown>
             </div>
           ) : page.ocr_status === 'failed' && page.ocr_error ? (
-            <div className="rounded p-4" style={{ backgroundColor: 'rgba(220, 38, 38, 0.1)', border: '1px solid rgba(220, 38, 38, 0.2)' }}>
-              <p style={{ color: 'var(--destructive)', fontWeight: 500, marginBottom: '0.5rem' }}>OCR Failed</p>
-              <p style={{ color: 'var(--destructive)', fontSize: '0.875em', opacity: 0.8 }}>{page.ocr_error}</p>
+            <div className="rounded p-4 bg-destructive-light border border-border">
+              <p className="text-destructive-text font-medium mb-2">OCR Failed</p>
+              <p className="text-destructive-text text-body-sm opacity-80">{page.ocr_error}</p>
             </div>
           ) : page.ocr_status === 'processing' ? (
-            <div className="rounded p-4 flex items-center" style={{ backgroundColor: 'rgba(212, 165, 116, 0.1)', border: '1px solid rgba(212, 165, 116, 0.2)' }}>
-              <div className="animate-spin rounded-full h-5 w-5 border-b-2 mr-3" style={{ borderColor: 'var(--amber-gold)' }}></div>
-              <p style={{ color: 'var(--amber-gold)', fontWeight: 500 }}>Processing OCR...</p>
+            <div className="rounded p-4 flex items-center bg-amber-gold-light border border-border">
+              <div className="animate-spin rounded-full h-5 w-5 border-b-2 mr-3 border-amber-gold"></div>
+              <p className="text-amber-deep font-medium">Processing OCR...</p>
             </div>
           ) : page.ocr_status === 'pending_quota' ? (
-            <div className="rounded p-6 text-center" style={{ backgroundColor: 'rgba(212, 165, 116, 0.1)', border: '1px solid rgba(212, 165, 116, 0.2)' }}>
-              <p style={{ color: 'var(--amber-gold)', fontWeight: 500, marginBottom: '0.75rem', fontSize: '1.125em' }}>OCR Pending - Quota Exhausted</p>
-              <p style={{ color: 'var(--warm-charcoal)', fontSize: '0.875em', marginBottom: '1rem', opacity: 0.9 }}>
+            <div className="rounded p-6 text-center bg-amber-gold-light border border-border">
+              <p className="text-amber-deep font-medium mb-3 text-lg">OCR Pending - Quota Exhausted</p>
+              <p className="text-foreground text-body-sm mb-4 opacity-90">
                 Your monthly OCR quota has been reached. This page will be automatically processed when your quota resets
                 {quota?.reset_at && (
                   <> on <strong>{new Date(quota.reset_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</strong></>
@@ -224,31 +177,26 @@ const PageCard = memo(function PageCard({ page, getToken, copied, setCopiedPageI
               </p>
               <a
                 href="/billing"
-                className="inline-block px-4 py-2 rounded-lg transition-colors font-medium"
-                style={{
-                  backgroundColor: 'var(--terracotta)',
-                  color: 'white',
-                  fontSize: '0.875em'
-                }}
+                className={buttonClasses('primary')}
               >
                 Upgrade to Pro
               </a>
             </div>
           ) : page.ocr_status === 'not_synced' ? (
-            <div className="rounded p-6 text-center" style={{ backgroundColor: 'rgba(156, 163, 175, 0.1)', border: '1px solid rgba(156, 163, 175, 0.2)' }}>
+            <div className="rounded p-6 text-center bg-neutral-light border border-border">
               <div className="flex items-center justify-center mb-3">
-                <svg className="w-8 h-8" style={{ color: 'var(--warm-gray)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-8 h-8 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
               </div>
-              <p style={{ color: 'var(--warm-gray)', fontWeight: 500, marginBottom: '0.5rem', fontSize: '1em' }}>Not synced yet</p>
-              <p style={{ color: 'var(--warm-gray)', fontSize: '0.875em', opacity: 0.8 }}>
+              <p className="text-muted-foreground font-medium mb-2">Not synced yet</p>
+              <p className="text-muted-foreground text-body-sm opacity-80">
                 This page is waiting to be uploaded from your reMarkable device.
               </p>
             </div>
           ) : (
-            <div className="rounded p-4" style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}>
-              <p style={{ color: 'var(--warm-gray)' }}>OCR pending</p>
+            <div className="rounded p-4 bg-muted border border-border">
+              <p className="text-muted-foreground">OCR pending</p>
             </div>
           )}
           </div>
@@ -257,22 +205,17 @@ const PageCard = memo(function PageCard({ page, getToken, copied, setCopiedPageI
         {/* Back: PDF viewer */}
         {hasPdf && (
           <div
-            className="absolute inset-0 p-6 rounded-lg flex flex-col"
-            style={{
-              backfaceVisibility: 'hidden',
-              transform: 'rotateY(180deg)',
-              backgroundColor: 'var(--card)',
-            }}
+            className="absolute inset-0 p-6 rounded-lg flex flex-col bg-card" style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
           >
             <div className="flex items-center justify-between mb-4">
-              <h3 style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--warm-charcoal)' }}>
+              <h3 className="text-lg font-semibold text-foreground">
                 Page {page.page_number} - PDF
               </h3>
 
               <button
                 onClick={handleTogglePdf}
-                className="p-2 rounded transition-colors hover:bg-[var(--soft-cream)]"
-                style={{ color: 'var(--terracotta)' }}
+                className="p-2 rounded transition-colors hover:bg-muted text-primary"
+                aria-label="Back to text"
                 title="Back to text"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -283,18 +226,17 @@ const PageCard = memo(function PageCard({ page, getToken, copied, setCopiedPageI
 
             {loadingPdf ? (
               <div className="flex-1 flex items-center justify-center">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2" style={{ borderColor: 'var(--terracotta)' }}></div>
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-terracotta"></div>
               </div>
             ) : pdfBlob ? (
               <iframe
                 src={pdfBlob}
-                className="w-full rounded"
-                style={{ border: '1px solid var(--border)', height: 'calc(100% - 4rem)' }}
+                className="w-full rounded border border-border" style={{ height: 'calc(100% - 4rem)' }}
                 title={`Page ${page.page_number} PDF`}
               />
             ) : (
               <div className="flex-1 flex items-center justify-center">
-                <p style={{ color: 'var(--warm-gray)' }}>Click to load PDF</p>
+                <p className="text-muted-foreground">Click to load PDF</p>
               </div>
             )}
           </div>
@@ -321,26 +263,23 @@ function SyncProgress({ totalPages, notSyncedCount }: SyncProgressProps) {
   if (notSyncedCount === 0) return null;
 
   return (
-    <div className="rounded-lg p-4 mb-6" style={{ backgroundColor: 'rgba(156, 163, 175, 0.1)', border: '1px solid rgba(156, 163, 175, 0.2)' }}>
+    <div className="rounded-lg p-4 mb-6 bg-neutral-light border border-border">
       <div className="flex items-center gap-3 mb-3">
-        <CloudUpload className="w-5 h-5" style={{ color: 'var(--warm-gray)' }} />
-        <span style={{ fontSize: '0.925em', fontWeight: 500, color: 'var(--warm-charcoal)' }}>
+        <CloudUpload className="w-5 h-5 text-muted-foreground" />
+        <span className="text-body-sm font-medium text-foreground">
           {notSyncedCount} {notSyncedCount === 1 ? 'page' : 'pages'} awaiting upload from your reMarkable
         </span>
       </div>
       <div className="flex items-center gap-4">
         {/* Progress bar */}
-        <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'rgba(156, 163, 175, 0.2)' }}>
+        <div className="flex-1 h-2 rounded-full overflow-hidden bg-border">
           <div
-            className="h-full rounded-full transition-all duration-500"
-            style={{
-              width: `${progressPercent}%`,
-              backgroundColor: progressPercent === 100 ? 'var(--sage-green)' : 'var(--terracotta)'
-            }}
+            className={cn('h-full rounded-full transition-all duration-500', progressPercent === 100 ? 'bg-sage-green' : 'bg-terracotta')}
+            style={{ width: `${progressPercent}%` }}
           />
         </div>
         {/* Progress text */}
-        <span style={{ fontSize: '0.875em', color: 'var(--warm-gray)', minWidth: '100px', textAlign: 'right' }}>
+        <span className="text-body-sm text-muted-foreground min-w-[100px] text-right">
           {syncedCount} / {totalPages} uploaded
         </span>
       </div>
@@ -585,7 +524,7 @@ function NotebookPageContent() {
 
   if (loading) {
     return (
-      <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--background)' }}>
+      <div className="flex h-screen overflow-hidden bg-background">
         <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         {sidebarOpen && (
           <div
@@ -595,35 +534,34 @@ function NotebookPageContent() {
         )}
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Skeleton header */}
-          <div className="bg-white px-6 lg:px-8 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div className="bg-card px-6 lg:px-8 py-4 border-b border-border">
             <div className="flex items-center gap-2">
-              <Skeleton style={{ width: '100px', height: '16px' }} />
-              <ChevronRight className="w-4 h-4" style={{ color: 'var(--border)' }} />
-              <Skeleton style={{ width: '180px', height: '16px' }} />
+              <Skeleton className="w-[100px] h-4" />
+              <ChevronRight className="w-4 h-4 text-border" />
+              <Skeleton className="w-[180px] h-4" />
             </div>
           </div>
           {/* Skeleton content */}
           <div className="flex-1 px-6 lg:px-8 py-8">
             <div className="max-w-4xl mx-auto">
-              <Skeleton className="mb-3" style={{ width: '300px', height: '32px' }} />
-              <Skeleton className="mb-8" style={{ width: '200px', height: '14px' }} />
+              <Skeleton className="mb-3 w-[300px] h-8" />
+              <Skeleton className="mb-8 w-[200px] h-3.5" />
               {/* Skeleton page cards */}
               <div className="space-y-6">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <div
                     key={i}
-                    className="rounded-lg p-6"
-                    style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}
+                    className="rounded-lg p-6 bg-card border border-border"
                   >
                     <div className="flex items-center justify-between mb-4">
-                      <Skeleton style={{ width: '80px', height: '20px' }} />
-                      <Skeleton style={{ width: '90px', height: '24px', borderRadius: '9999px' }} />
+                      <Skeleton className="w-20 h-5" />
+                      <Skeleton className="w-[90px] h-6 rounded-full" />
                     </div>
                     <div className="space-y-3">
-                      <Skeleton style={{ width: '100%', height: '14px' }} />
-                      <Skeleton style={{ width: '95%', height: '14px' }} />
-                      <Skeleton style={{ width: '85%', height: '14px' }} />
-                      <Skeleton style={{ width: '70%', height: '14px' }} />
+                      <Skeleton className="w-full h-3.5" />
+                      <Skeleton className="w-[95%] h-3.5" />
+                      <Skeleton className="w-[85%] h-3.5" />
+                      <Skeleton className="w-[70%] h-3.5" />
                     </div>
                   </div>
                 ))}
@@ -637,7 +575,7 @@ function NotebookPageContent() {
 
   if (error || !notebook) {
     return (
-      <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--background)' }}>
+      <div className="flex h-screen overflow-hidden bg-background">
         <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         {sidebarOpen && (
           <div
@@ -647,16 +585,12 @@ function NotebookPageContent() {
         )}
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="text-center max-w-md">
-            <div style={{ color: 'var(--destructive)', fontSize: '3rem', marginBottom: '1rem' }}>✗</div>
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: '0.5rem' }}>Error</h2>
-            <p style={{ color: 'var(--warm-gray)', marginBottom: '1.5rem' }}>{error || 'Notebook not found'}</p>
+            <div className="text-destructive-text text-5xl mb-4">✗</div>
+            <h2 className="text-2xl font-semibold mb-2">Error</h2>
+            <p className="text-muted-foreground mb-6">{error || 'Notebook not found'}</p>
             <Link
               href="/dashboard"
-              className="inline-block px-6 py-2 rounded-lg transition-colors"
-              style={{
-                backgroundColor: 'var(--primary)',
-                color: 'var(--primary-foreground)'
-              }}
+              className={buttonClasses('primary')}
             >
               ← Back to notebooks
             </Link>
@@ -671,7 +605,7 @@ function NotebookPageContent() {
   const notSyncedCount = notebook.page_counts?.not_synced_pages ?? 0;
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {/* Overlay for mobile */}
@@ -684,24 +618,25 @@ function NotebookPageContent() {
 
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Header */}
-        <header className="bg-white shadow-sm sticky top-0 z-30" style={{ borderBottom: '1px solid var(--border)' }}>
+        <header className="bg-card shadow-sm sticky top-0 z-30 border-b border-border">
           <div className="max-w-full mx-auto px-6 lg:px-8 py-4">
             <div className="flex items-center justify-between gap-4">
               {/* Hamburger menu button for mobile */}
               <button
+                aria-label="Open menu"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-2 hover:bg-gray-100 rounded-lg"
+                className="lg:hidden p-2 hover:bg-muted rounded-lg"
               >
                 <Menu className="w-5 h-5" />
               </button>
 
               {/* Breadcrumb navigation */}
-              <div className="flex items-center gap-2 flex-1" style={{ fontSize: '0.875em', color: 'var(--warm-gray)' }}>
-                <Link href="/dashboard" className="hover:text-[var(--terracotta)] transition-colors">
+              <div className="flex items-center gap-2 flex-1 text-body-sm text-muted-foreground">
+                <Link href="/dashboard" className="hover:text-primary transition-colors">
                   All Notebooks
                 </Link>
                 <ChevronRight className="w-4 h-4" />
-                <span style={{ color: 'var(--warm-charcoal)', fontWeight: 500 }} className="truncate">
+                <span className="truncate text-foreground font-medium">
                   {notebook.visible_name || notebook.title || 'Untitled'}
                 </span>
               </div>
@@ -711,14 +646,7 @@ function NotebookPageContent() {
                 <QuotaDisplay variant="compact" />
 
                 {isDevelopmentMode ? (
-                  <div style={{
-                    fontSize: '0.75em',
-                    color: 'var(--warm-gray)',
-                    padding: '0.5rem',
-                    backgroundColor: 'var(--soft-cream)',
-                    borderRadius: 'var(--radius)',
-                    border: '1px solid var(--border)'
-                  }}>
+                  <div className="text-muted-foreground p-2 bg-muted rounded-control border border-border text-caption">
                     DEV MODE
                   </div>
                 ) : (
@@ -735,12 +663,12 @@ function NotebookPageContent() {
             {/* Notebook header with metadata and actions */}
             <div className="mb-8">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
-                <h1 style={{ fontSize: '2.25rem', fontWeight: 600, color: 'var(--warm-charcoal)', margin: 0 }}>
+                <h1 className="font-semibold text-foreground m-0 text-[2.25rem]">
                   {notebook.visible_name || notebook.title || 'Untitled'}
                 </h1>
                 {/* In-notebook search */}
                 <div className="relative w-full md:w-64">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4" style={{ color: 'var(--warm-gray)' }} />
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <input
                     type="text"
                     placeholder="Search in this notebook..."
@@ -749,25 +677,18 @@ function NotebookPageContent() {
                       setNotebookSearchQuery(e.target.value);
                       handleNotebookSearch(e.target.value);
                     }}
-                    className="w-full pl-9 pr-8 py-2 rounded-lg"
-                    style={{
-                      border: '1px solid var(--border)',
-                      fontSize: '0.875em',
-                      backgroundColor: 'var(--card)',
-                      color: 'var(--foreground)'
-                    }}
+                    className="w-full pl-9 pr-8 py-2 rounded-lg border border-border text-body-sm bg-card text-foreground"
                   />
                   {notebookSearchLoading && (
                     <Loader2
-                      className="absolute right-8 top-1/2 transform -translate-y-1/2 w-4 h-4 animate-spin"
-                      style={{ color: 'var(--terracotta)' }}
+                      className="absolute right-8 top-1/2 transform -translate-y-1/2 w-4 h-4 animate-spin text-primary"
                     />
                   )}
                   {notebookSearchQuery && (
                     <button
+                      aria-label="Clear search"
                       onClick={clearNotebookSearch}
-                      className="absolute right-2 top-1/2 transform -translate-y-1/2"
-                      style={{ color: 'var(--warm-gray)' }}
+                      className="absolute right-2 top-1/2 transform -translate-y-1/2 text-muted-foreground"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -776,7 +697,7 @@ function NotebookPageContent() {
               </div>
 
               {/* Metadata row */}
-              <div className="flex flex-wrap items-center gap-6 mb-4" style={{ fontSize: '0.875em', color: 'var(--warm-gray)' }}>
+              <div className="flex flex-wrap items-center gap-6 mb-4 text-body-sm text-muted-foreground">
                 <div className="flex items-center gap-2">
                   <Calendar className="w-4 h-4" />
                   <span>
@@ -797,36 +718,21 @@ function NotebookPageContent() {
                   <strong>{totalPages}</strong> {totalPages === 1 ? 'page' : 'pages'}
                 </span>
                 <span>
-                  <strong style={{ textTransform: 'capitalize' }}>{notebook.document_type}</strong>
+                  <strong className="capitalize">{notebook.document_type}</strong>
                 </span>
               </div>
 
               {/* Action buttons */}
               <div className="flex gap-3">
                 <div className="relative" data-export-menu>
-                  <button
+                  <Button
+                    variant="primary"
                     onClick={() => setExportMenuOpen(!exportMenuOpen)}
                     disabled={exporting}
-                    className="px-4 py-2 rounded-lg transition-all flex items-center gap-2"
-                    style={{
-                      backgroundColor: 'var(--terracotta)',
-                      color: 'white',
-                      fontSize: '0.875em',
-                      fontWeight: 500,
-                      border: 'none',
-                      cursor: exporting ? 'not-allowed' : 'pointer',
-                      opacity: exporting ? 0.7 : 1,
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!exporting) e.currentTarget.style.opacity = '0.9';
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!exporting) e.currentTarget.style.opacity = '1';
-                    }}
                   >
                     {exporting ? (
                       <>
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
                         Exporting...
                       </>
                     ) : (
@@ -836,36 +742,29 @@ function NotebookPageContent() {
                         <ChevronDown className="w-4 h-4" />
                       </>
                     )}
-                  </button>
+                  </Button>
 
                   {/* Dropdown menu */}
                   {exportMenuOpen && !exporting && (
-                    <div
-                      className="absolute top-full left-0 mt-2 w-56 rounded-lg shadow-lg z-50"
-                      style={{
-                        backgroundColor: 'var(--card)',
-                        border: '1px solid var(--border)',
-                      }}
-                    >
+                    <div className="absolute top-full left-0 mt-2 w-56 rounded-lg shadow-lg z-50 bg-card border border-border">
                       <button
                         onClick={() => handleExport('markdown')}
-                        className="w-full px-4 py-3 flex items-start gap-3 text-left hover:bg-[var(--soft-cream)] transition-colors rounded-t-lg"
+                        className="w-full px-4 py-3 flex items-start gap-3 text-left hover:bg-muted transition-colors rounded-t-lg"
                       >
-                        <FileText className="w-5 h-5 mt-0.5" style={{ color: 'var(--terracotta)' }} />
+                        <FileText className="w-5 h-5 mt-0.5 text-primary" />
                         <div>
-                          <div style={{ fontWeight: 500, color: 'var(--warm-charcoal)' }}>Markdown</div>
-                          <div style={{ fontSize: '0.75em', color: 'var(--warm-gray)' }}>OCR text as .md file</div>
+                          <div className="font-medium text-foreground">Markdown</div>
+                          <div className="text-muted-foreground text-caption">OCR text as .md file</div>
                         </div>
                       </button>
                       <button
                         onClick={() => handleExport('pdf')}
-                        className="w-full px-4 py-3 flex items-start gap-3 text-left hover:bg-[var(--soft-cream)] transition-colors rounded-b-lg"
-                        style={{ borderTop: '1px solid var(--border)' }}
+                        className="w-full px-4 py-3 flex items-start gap-3 text-left hover:bg-muted transition-colors rounded-b-lg border-t border-border"
                       >
-                        <FileDown className="w-5 h-5 mt-0.5" style={{ color: 'var(--terracotta)' }} />
+                        <FileDown className="w-5 h-5 mt-0.5 text-primary" />
                         <div>
-                          <div style={{ fontWeight: 500, color: 'var(--warm-charcoal)' }}>PDF</div>
-                          <div style={{ fontSize: '0.75em', color: 'var(--warm-gray)' }}>Combined page PDFs</div>
+                          <div className="font-medium text-foreground">PDF</div>
+                          <div className="text-muted-foreground text-caption">Combined page PDFs</div>
                         </div>
                       </button>
                     </div>
@@ -873,29 +772,13 @@ function NotebookPageContent() {
                 </div>
 
                 {/* Delete button */}
-                <button
+                <Button
                   onClick={() => setDeleteModalOpen(true)}
-                  className="px-4 py-2 rounded-lg transition-all flex items-center gap-2"
-                  style={{
-                    backgroundColor: 'transparent',
-                    color: 'var(--warm-gray)',
-                    fontSize: '0.875em',
-                    fontWeight: 500,
-                    border: '1px solid var(--border)',
-                    cursor: 'pointer',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.color = 'var(--terracotta)';
-                    e.currentTarget.style.borderColor = 'var(--terracotta)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.color = 'var(--warm-gray)';
-                    e.currentTarget.style.borderColor = 'var(--border)';
-                  }}
+                  className="hover:border-terracotta hover:text-primary"
                 >
                   <Trash2 className="w-4 h-4" />
                   Delete
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -906,7 +789,7 @@ function NotebookPageContent() {
             {isNotebookSearchMode && notebookSearchResults ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <p style={{ fontSize: '0.925em', color: 'var(--warm-gray)' }}>
+                  <p className="text-body-sm text-muted-foreground">
                     {notebookSearchResults.total_results > 0 ? (
                       <>{notebookSearchResults.results[0]?.matched_pages.length || 0} matches in this notebook</>
                     ) : (
@@ -915,7 +798,7 @@ function NotebookPageContent() {
                   </p>
                   <button
                     onClick={clearNotebookSearch}
-                    style={{ fontSize: '0.875em', color: 'var(--terracotta)' }}
+                    className="text-body-sm text-primary"
                   >
                     Show all pages
                   </button>
@@ -927,16 +810,12 @@ function NotebookPageContent() {
                       clearNotebookSearch();
                       void goToPage(matchedPage.page_number);
                     }}
-                    className="block w-full text-left p-4 rounded-lg transition-all hover:border-[var(--terracotta)]"
-                    style={{
-                      backgroundColor: 'var(--card)',
-                      border: '1px solid var(--border)',
-                    }}
+                    className="block w-full text-left p-4 rounded-lg transition-all hover:border-terracotta bg-card border border-border"
                   >
-                    <div style={{ fontWeight: 500, color: 'var(--warm-charcoal)', marginBottom: '0.5rem' }}>
+                    <div className="font-medium text-foreground mb-2">
                       Page {matchedPage.page_number}
                     </div>
-                    <div style={{ fontSize: '0.875em', color: 'var(--warm-gray)' }}>
+                    <div className="text-body-sm text-muted-foreground">
                       {matchedPage.snippet.text}
                     </div>
                   </button>
@@ -948,21 +827,20 @@ function NotebookPageContent() {
                 {Array.from({ length: 2 }).map((_, i) => (
                   <div
                     key={i}
-                    className="rounded-lg p-6"
-                    style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}
+                    className="rounded-lg p-6 bg-card border border-border"
                   >
-                    <Skeleton className="mb-4" style={{ width: '80px', height: '20px' }} />
-                    <Skeleton className="mb-3" style={{ width: '100%', height: '14px' }} />
-                    <Skeleton style={{ width: '85%', height: '14px' }} />
+                    <Skeleton className="mb-4 w-20 h-5" />
+                    <Skeleton className="mb-3 w-full h-3.5" />
+                    <Skeleton className="w-[85%] h-3.5" />
                   </div>
                 ))}
               </div>
             ) : loadedPages.length === 0 && !pagesError ? (
-              <div className="text-center py-12 rounded-lg" style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }}>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '0.5rem' }}>
+              <div className="text-center py-12 rounded-lg bg-card border border-border">
+                <h3 className="text-xl font-semibold mb-2">
                   No pages found
                 </h3>
-                <p style={{ color: 'var(--warm-gray)' }}>
+                <p className="text-muted-foreground">
                   This notebook doesn't have any pages yet.
                 </p>
               </div>
@@ -985,29 +863,18 @@ function NotebookPageContent() {
                 {hasMorePages && (
                   <div ref={sentinelRef} className="flex flex-col items-center gap-2 py-4">
                     {pagesError && (
-                      <p role="alert" style={{ fontSize: '0.875em', color: 'var(--destructive)' }}>
+                      <p role="alert" className="text-body-sm text-destructive-text">
                         Could not load more pages: {pagesError}
                       </p>
                     )}
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => void loadMorePages()}
                       disabled={pagesLoading}
-                      className="px-4 py-2 rounded-lg transition-colors flex items-center gap-2"
-                      style={{
-                        border: '1px solid var(--border)',
-                        backgroundColor: 'var(--card)',
-                        color: 'var(--warm-charcoal)',
-                        fontSize: '0.875em',
-                        fontWeight: 500,
-                        cursor: pagesLoading ? 'not-allowed' : 'pointer',
-                        opacity: pagesLoading ? 0.7 : 1,
-                      }}
                     >
                       {pagesLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                       {pagesLoading ? 'Loading pages...' : pagesError ? 'Retry' : 'Load more pages'}
-                    </button>
-                    <p style={{ fontSize: '0.75em', color: 'var(--warm-gray)' }} aria-live="polite">
+                    </Button>
+                    <p className="text-muted-foreground text-caption" aria-live="polite">
                       Showing {loadedPages.length} of {totalPages} pages
                     </p>
                   </div>
@@ -1026,62 +893,28 @@ function NotebookPageContent() {
       />
 
       {/* Export Error Modal */}
-      {exportError && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.5)' }}
-          onClick={() => setExportError(null)}
-        >
-          <div
-            className="relative max-w-md w-full rounded-lg shadow-2xl p-6"
-            style={{ backgroundColor: 'var(--card)' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Icon */}
-            <div
-              className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4"
-              style={{ backgroundColor: 'rgba(220, 38, 38, 0.1)' }}
-            >
-              <svg className="w-6 h-6" style={{ color: 'var(--destructive)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <Modal
+        open={!!exportError}
+        onClose={() => setExportError(null)}
+        className="text-center"
+        title={
+          <>
+            <span className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4 bg-destructive-light">
+              <svg className="w-6 h-6 text-destructive-text" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
-            </div>
-
-            {/* Title */}
-            <h3 style={{
-              fontSize: '1.25rem',
-              fontWeight: 600,
-              color: 'var(--warm-charcoal)',
-              textAlign: 'center',
-              marginBottom: '0.5rem'
-            }}>
-              Export Failed
-            </h3>
-
-            {/* Message */}
-            <p style={{
-              fontSize: '0.925em',
-              color: 'var(--warm-gray)',
-              textAlign: 'center',
-              marginBottom: '1.5rem'
-            }}>
-              {exportError}
-            </p>
-
-            {/* Button */}
-            <button
-              onClick={() => setExportError(null)}
-              className="w-full px-4 py-2 rounded-lg transition-colors font-medium"
-              style={{
-                backgroundColor: 'var(--terracotta)',
-                color: 'white',
-              }}
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+            </span>
+            Export Failed
+          </>
+        }
+        actions={
+          <Button variant="primary" className="w-full" onClick={() => setExportError(null)}>
+            Close
+          </Button>
+        }
+      >
+        {exportError}
+      </Modal>
 
       {/* Delete Notebook Modal */}
       <DeleteNotebookModal
@@ -1103,10 +936,10 @@ function NotebookPageContent() {
 // Loading fallback for Suspense
 function NotebookLoading() {
   return (
-    <div className="flex h-screen items-center justify-center" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="flex h-screen items-center justify-center bg-background">
       <div className="text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto" style={{ borderColor: 'var(--terracotta)' }}></div>
-        <p className="mt-4" style={{ color: 'var(--warm-gray)' }}>Loading notebook...</p>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto border-terracotta"></div>
+        <p className="mt-4 text-muted-foreground">Loading notebook...</p>
       </div>
     </div>
   );
