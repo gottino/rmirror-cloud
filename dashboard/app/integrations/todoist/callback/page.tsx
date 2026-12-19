@@ -5,6 +5,7 @@ import { useApiToken } from '@/lib/useApiToken';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { todoistOAuthCallback } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
+import { Button } from '@/components/ui';
 
 function TodoistCallbackContent() {
   const getToken = useApiToken();
@@ -49,29 +50,19 @@ function TodoistCallbackContent() {
   }
 
   return (
-    <div
-      className="flex items-center justify-center min-h-screen"
-      style={{ backgroundColor: 'var(--soft-cream)' }}
-    >
-      <div
-        className="rounded-lg shadow-lg p-8 max-w-md w-full"
-        style={{ backgroundColor: 'white', border: '1px solid var(--border)' }}
-      >
+    <div className="flex items-center justify-center min-h-screen bg-muted">
+      <div className="rounded-lg shadow-lg p-8 max-w-md w-full bg-card border border-border">
         {status === 'loading' && (
           <>
             <div className="flex justify-center mb-4">
-              <div
-                className="animate-spin rounded-full h-12 w-12 border-b-2"
-                style={{ borderColor: 'var(--terracotta)' }}
-              ></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-terracotta"></div>
             </div>
             <h2
-              className="text-xl font-semibold text-center mb-2"
-              style={{ color: 'var(--warm-charcoal)' }}
+              className="text-xl font-semibold text-center mb-2 text-foreground"
             >
               Connecting to Todoist...
             </h2>
-            <p className="text-center" style={{ color: 'var(--warm-gray)' }}>
+            <p className="text-center text-muted-foreground">
               Please wait while we complete the authentication
             </p>
           </>
@@ -80,13 +71,10 @@ function TodoistCallbackContent() {
         {status === 'success' && (
           <>
             <div className="flex justify-center mb-4">
-              <div
-                className="rounded-full p-3"
-                style={{ backgroundColor: 'var(--sage-green-light, #e6f4ec)' }}
-              >
+              <div className="rounded-full p-3 bg-sage-green-light">
                 <svg
-                  className="w-12 h-12"
-                  style={{ color: 'var(--sage-green)' }}
+                  className="w-12 h-12 text-success"
+
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -101,12 +89,11 @@ function TodoistCallbackContent() {
               </div>
             </div>
             <h2
-              className="text-xl font-semibold text-center mb-2"
-              style={{ color: 'var(--sage-green)' }}
+              className="text-xl font-semibold text-center mb-2 text-success"
             >
               Successfully Connected!
             </h2>
-            <p className="text-center" style={{ color: 'var(--warm-gray)' }}>
+            <p className="text-center text-muted-foreground">
               Redirecting to project setup...
             </p>
           </>
@@ -115,13 +102,10 @@ function TodoistCallbackContent() {
         {status === 'error' && (
           <>
             <div className="flex justify-center mb-4">
-              <div
-                className="rounded-full p-3"
-                style={{ backgroundColor: 'var(--destructive-bg, #fef2f2)' }}
-              >
+              <div className="rounded-full p-3 bg-destructive-bg">
                 <svg
-                  className="w-12 h-12"
-                  style={{ color: 'var(--destructive)' }}
+                  className="w-12 h-12 text-destructive-text"
+
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -136,21 +120,20 @@ function TodoistCallbackContent() {
               </div>
             </div>
             <h2
-              className="text-xl font-semibold text-center mb-2"
-              style={{ color: 'var(--destructive)' }}
+              className="text-xl font-semibold text-center mb-2 text-destructive-text"
             >
               Connection Failed
             </h2>
-            <p className="text-center mb-4" style={{ color: 'var(--warm-gray)' }}>
+            <p className="text-center mb-4 text-muted-foreground">
               {error}
             </p>
-            <button
+            <Button
               onClick={() => router.push('/integrations')}
-              className="w-full px-4 py-2 rounded-md font-medium transition-colors"
-              style={{ backgroundColor: 'var(--warm-charcoal)', color: 'white' }}
+              variant="primary"
+              className="w-full"
             >
               Back to Integrations
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -162,23 +145,13 @@ export default function TodoistCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div
-          className="flex items-center justify-center min-h-screen"
-          style={{ backgroundColor: 'var(--soft-cream)' }}
-        >
-          <div
-            className="rounded-lg shadow-lg p-8 max-w-md w-full"
-            style={{ backgroundColor: 'white', border: '1px solid var(--border)' }}
-          >
+        <div className="flex items-center justify-center min-h-screen bg-muted">
+          <div className="rounded-lg shadow-lg p-8 max-w-md w-full bg-card border border-border">
             <div className="flex justify-center mb-4">
-              <div
-                className="animate-spin rounded-full h-12 w-12 border-b-2"
-                style={{ borderColor: 'var(--terracotta)' }}
-              ></div>
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-terracotta"></div>
             </div>
             <h2
-              className="text-xl font-semibold text-center mb-2"
-              style={{ color: 'var(--warm-charcoal)' }}
+              className="text-xl font-semibold text-center mb-2 text-foreground"
             >
               Loading...
             </h2>

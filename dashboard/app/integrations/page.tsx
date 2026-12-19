@@ -27,6 +27,8 @@ import {
 import { Copy, Check } from 'lucide-react';
 import { trackEvent } from '@/lib/analytics';
 import { timeAgo } from '@/lib/utils';
+import { cn } from '@/lib/cn';
+import { Badge, Button, Card, PageHeader } from '@/components/ui';
 
 export default function IntegrationsPage() {
   const { isLoaded, isSignedIn } = useAuth();
@@ -245,7 +247,7 @@ export default function IntegrationsPage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--background)' }}>
+    <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {/* Overlay for mobile */}
@@ -258,42 +260,28 @@ export default function IntegrationsPage() {
 
       <main className="flex-1 overflow-auto">
         {/* Header */}
-        <header className="sticky top-0 z-30 border-b bg-white px-6 py-4" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-2 hover:bg-gray-100 rounded-lg"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div>
-                <h1 className="text-2xl font-semibold" style={{ color: 'var(--warm-charcoal)' }}>
-                  Integrations
-                </h1>
-                <p className="text-sm" style={{ color: 'var(--warm-gray)' }}>
-                  Connect your rMirror notebooks and todos to external services
-                </p>
-              </div>
-            </div>
-            <UserMenu />
-          </div>
-        </header>
+        <PageHeader
+          title="Integrations"
+          subtitle="Connect your rMirror notebooks and todos to external services"
+          leading={
+            <button
+              aria-label="Open menu"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="lg:hidden p-2 hover:bg-muted rounded-lg"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          }
+          action={<UserMenu />}
+        />
 
         {/* Content */}
-        <div className="p-6" style={{ backgroundColor: 'var(--soft-cream)' }}>
+        <div className="p-6 bg-muted">
           <div className="max-w-4xl mx-auto"
 >
 
         {error && (
-          <div
-            className="px-4 py-3 rounded mb-6"
-            style={{
-              backgroundColor: 'var(--destructive-bg)',
-              border: '1px solid var(--destructive-border-solid)',
-              color: 'var(--destructive)',
-            }}
-          >
+          <div className="px-4 py-3 rounded mb-6 bg-destructive-bg border border-destructive-border-solid text-destructive-text">
             {error}
           </div>
         )}
@@ -301,20 +289,20 @@ export default function IntegrationsPage() {
         {/* Notebooks Section */}
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-4">Notebooks</h2>
-          <div className="bg-white rounded-lg shadow p-6">
+          <Card>
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--warm-charcoal)' }}>
+              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 bg-warm-charcoal">
                 <span className="text-white font-bold">N</span>
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-lg">Notion</h3>
                 {notionIntegration ? (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
+                    <p className="text-sm mb-3 text-muted-foreground">
                       Status: {notionIntegration.needs_reconnect ? (
-                        <span style={{ color: 'var(--destructive)', fontWeight: 500 }}>Reconnect needed</span>
+                        <span className="text-destructive-text font-medium">Reconnect needed</span>
                       ) : (
-                        <span style={{ color: 'var(--sage-green)', fontWeight: 500 }}>Connected</span>
+                        <span className="text-success font-medium">Connected</span>
                       )}
                       {notionIntegration.last_synced_at && (
                         <> &middot; Last synced {timeAgo(notionIntegration.last_synced_at)}</>
@@ -322,105 +310,96 @@ export default function IntegrationsPage() {
                     </p>
                     <div className="flex gap-2 flex-wrap">
                       {notionIntegration.needs_reconnect && (
-                        <button
+                        <Button
                           onClick={handleConnectNotion}
-                          className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                          style={{ backgroundColor: 'var(--warm-charcoal)', color: 'white' }}
+                          variant="primary"
                         >
                           Reconnect Notion
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button
                         onClick={() => router.push('/integrations/notion/setup?type=notebooks')}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                        variant="secondary"
                       >
                         Configure
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         onClick={() => handleTestConnection('notion')}
                         disabled={testing === 'notion'}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                        variant="secondary"
                       >
                         {testing === 'notion' ? 'Testing...' : 'Test Connection'}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         onClick={() => handleDisconnect('notion')}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--destructive-light)', color: 'var(--destructive)' }}
+                        variant="danger-soft"
                       >
                         Disconnect
-                      </button>
+                      </Button>
                     </div>
                     {testResult && testResult.target_name === 'notion' && (
-                      <p className="text-sm mt-2" style={{ color: testResult.success ? 'var(--sage-green)' : 'var(--destructive)' }}>
+                      <p className={cn('text-sm mt-2', testResult.success ? 'text-success' : 'text-destructive-text')}>
                         {testResult.message}
                       </p>
                     )}
                   </>
                 ) : (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
+                    <p className="text-sm mb-3 text-muted-foreground">
                       Sync your notebooks to Notion for easy access and collaboration
                     </p>
-                    <button
+                    <Button
                       onClick={handleConnectNotion}
-                      className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                      style={{ backgroundColor: 'var(--warm-charcoal)', color: 'white' }}
+                      variant="primary"
                     >
                       Connect Notion
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
             </div>
-          </div>
+          </Card>
         </div>
 
         {/* Knowledge Base Section */}
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-4">Knowledge Base</h2>
-          <div className="bg-white rounded-lg shadow p-6">
+          <Card>
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#7c3aed' }}>
+              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 bg-warm-charcoal">
                 <span className="text-white font-bold">O</span>
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-lg">Obsidian</h3>
                 {obsidianStatus?.enabled && obsidianApiKey ? (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
+                    <p className="text-sm mb-3 text-muted-foreground">
                       Copy your API key and paste it into the rMirror Obsidian plugin settings.
                     </p>
                     <div className="flex items-center gap-2 mb-3">
-                      <code
-                        className="flex-1 px-3 py-2 rounded text-sm font-mono break-all"
-                        style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
-                      >
+                      <code className="flex-1 px-3 py-2 rounded text-sm font-mono break-all bg-muted border border-border">
                         {obsidianApiKey}
                       </code>
                       <button
                         onClick={handleCopyApiKey}
-                        className="p-2 rounded-md transition-colors flex-shrink-0"
-                        style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                        className="p-2 rounded-md transition-colors flex-shrink-0 bg-muted border border-border"
                         title="Copy API key"
+                        aria-label="Copy API key"
                       >
-                        {obsidianCopied ? <Check className="w-4 h-4" style={{ color: 'var(--sage-green)' }} /> : <Copy className="w-4 h-4" />}
+                        {obsidianCopied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
                       </button>
                     </div>
-                    <button
+                    <Button
                       onClick={() => { setObsidianApiKey(null); }}
-                      className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                      style={{ backgroundColor: 'var(--warm-charcoal)', color: 'white' }}
+                      variant="primary"
                     >
                       Done
-                    </button>
+                    </Button>
                   </>
                 ) : obsidianStatus?.enabled ? (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
-                      Status: <span style={{ color: 'var(--sage-green)', fontWeight: 500 }}>Connected</span>
+                    <p className="text-sm mb-3 text-muted-foreground">
+                      Status: <span className="text-success font-medium">Connected</span>
                       {obsidianStatus.last_sync && (
                         <> &middot; Last synced {timeAgo(obsidianStatus.last_sync)}</>
                       )}
@@ -432,41 +411,38 @@ export default function IntegrationsPage() {
                       )}
                     </p>
                     <div className="flex gap-2 flex-wrap">
-                      <button
+                      <Button
                         onClick={handleRegenerateObsidianKey}
                         disabled={obsidianLoading}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                        variant="secondary"
                       >
                         {obsidianLoading ? 'Regenerating...' : 'Regenerate Key'}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         onClick={handleDisableObsidian}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--destructive-light)', color: 'var(--destructive)' }}
+                        variant="danger-soft"
                       >
                         Disconnect
-                      </button>
+                      </Button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
+                    <p className="text-sm mb-3 text-muted-foreground">
                       Sync your notebooks to Obsidian as Markdown files for local-first knowledge management
                     </p>
-                    <button
+                    <Button
                       onClick={handleEnableObsidian}
                       disabled={obsidianLoading}
-                      className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                      style={{ backgroundColor: 'var(--warm-charcoal)', color: 'white' }}
+                      variant="primary"
                     >
                       {obsidianLoading ? 'Connecting...' : 'Connect Obsidian'}
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
             </div>
-          </div>
+          </Card>
         </div>
 
         {/* Todos Section */}
@@ -474,66 +450,62 @@ export default function IntegrationsPage() {
           <h2 className="text-xl font-semibold mb-4">Todos</h2>
 
           {/* Notion Todos */}
-          <div className="bg-white rounded-lg shadow p-6 mb-4">
+          <Card className="mb-4">
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--warm-charcoal)' }}>
+              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 bg-warm-charcoal">
                 <span className="text-white font-bold">N</span>
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-lg">Notion Todos</h3>
                 {notionTodosIntegration ? (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
-                      Status: <span style={{ color: 'var(--sage-green)', fontWeight: 500 }}>Connected</span>
+                    <p className="text-sm mb-3 text-muted-foreground">
+                      Status: <span className="text-success font-medium">Connected</span>
                       {notionTodosIntegration.last_synced_at && (
                         <> &middot; Last synced {timeAgo(notionTodosIntegration.last_synced_at)}</>
                       )}
                     </p>
                     <div className="flex gap-2 flex-wrap">
-                      <button
+                      <Button
                         onClick={() => router.push('/integrations/notion/setup?type=todos')}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                        variant="secondary"
                       >
                         Configure
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         onClick={() => handleTestConnection('notion-todos')}
                         disabled={testing === 'notion-todos'}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                        variant="secondary"
                       >
                         {testing === 'notion-todos' ? 'Testing...' : 'Test Connection'}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         onClick={() => handleDisconnect('notion-todos')}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--destructive-light)', color: 'var(--destructive)' }}
+                        variant="danger-soft"
                       >
                         Disconnect
-                      </button>
+                      </Button>
                     </div>
                     {testResult && testResult.target_name === 'notion-todos' && (
-                      <p className="text-sm mt-2" style={{ color: testResult.success ? 'var(--sage-green)' : 'var(--destructive)' }}>
+                      <p className={cn('text-sm mt-2', testResult.success ? 'text-success' : 'text-destructive-text')}>
                         {testResult.message}
                       </p>
                     )}
                   </>
                 ) : (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
+                    <p className="text-sm mb-3 text-muted-foreground">
                       Sync extracted todos to a dedicated Notion database for task management
                     </p>
                     {notionIntegration ? (
-                      <button
+                      <Button
                         onClick={() => router.push('/integrations/notion/setup?type=todos')}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--warm-charcoal)', color: 'white' }}
+                        variant="primary"
                       >
                         Connect Notion Todos
-                      </button>
+                      </Button>
                     ) : (
-                      <p className="text-sm italic" style={{ color: 'var(--warm-gray)' }}>
+                      <p className="text-sm italic text-muted-foreground">
                         Connect Notion for notebooks first to enable todo sync
                       </p>
                     )}
@@ -541,20 +513,20 @@ export default function IntegrationsPage() {
                 )}
               </div>
             </div>
-          </div>
+          </Card>
 
           {/* Todoist */}
-          <div className="bg-white rounded-lg shadow p-6 mb-4">
+          <Card className="mb-4">
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--terracotta)' }}>
+              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 bg-terracotta">
                 <span className="text-white font-bold">T</span>
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-lg">Todoist</h3>
                 {todoistStatus?.connected ? (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
-                      Status: <span style={{ color: 'var(--sage-green)', fontWeight: 500 }}>Connected</span>
+                    <p className="text-sm mb-3 text-muted-foreground">
+                      Status: <span className="text-success font-medium">Connected</span>
                       {todoistStatus.project_name && (
                         <> &middot; Project: <strong>{todoistStatus.project_name}</strong></>
                       )}
@@ -566,67 +538,56 @@ export default function IntegrationsPage() {
                       )}
                     </p>
                     <div className="flex gap-2 flex-wrap">
-                      <button
+                      <Button
                         onClick={() => router.push('/integrations/todoist/setup')}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
+                        variant="secondary"
                       >
                         Change Project
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         onClick={handleDisconnectTodoist}
                         disabled={todoistLoading}
-                        className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                        style={{ backgroundColor: 'var(--destructive-light)', color: 'var(--destructive)' }}
+                        variant="danger-soft"
                       >
                         {todoistLoading ? 'Disconnecting...' : 'Disconnect'}
-                      </button>
+                      </Button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
+                    <p className="text-sm mb-3 text-muted-foreground">
                       {todoistStatus?.needs_reconnect
                         ? 'Your Todoist connection can no longer be read. Reconnect to resume syncing todos.'
                         : 'Sync todos to Todoist for powerful task management'}
                     </p>
-                    <button
+                    <Button
                       onClick={handleConnectTodoist}
                       disabled={todoistLoading}
-                      className="px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                      style={{ backgroundColor: 'var(--warm-charcoal)', color: 'white' }}
+                      variant="primary"
                     >
                       {todoistLoading ? 'Connecting...' : todoistStatus?.needs_reconnect ? 'Reconnect Todoist' : 'Connect Todoist'}
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
             </div>
-          </div>
+          </Card>
         </div>
 
         {/* Highlights Section (Coming Soon) */}
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-4">Highlights</h2>
-          <div
-            className="rounded-lg p-6"
-            style={{ backgroundColor: 'var(--soft-cream)', border: '1px dashed var(--border)' }}
-          >
+          <div className="rounded-lg p-6 bg-muted border border-dashed border-border">
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--amber-gold)' }}>
+              <div className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 bg-amber-gold">
                 <span className="text-white font-bold">R</span>
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-lg">Readwise</h3>
-                <p className="text-sm mb-3" style={{ color: 'var(--warm-gray)' }}>
+                <p className="text-sm mb-3 text-muted-foreground">
                   Sync highlights to Readwise for spaced repetition
                 </p>
-                <span
-                  className="inline-block px-3 py-1 rounded-full text-xs font-medium"
-                  style={{ backgroundColor: 'var(--amber-gold-light)', color: 'var(--amber-gold)' }}
-                >
-                  Coming Soon
-                </span>
+                <Badge tone="warning">Coming Soon</Badge>
               </div>
             </div>
           </div>

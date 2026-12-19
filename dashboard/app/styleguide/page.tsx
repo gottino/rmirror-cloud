@@ -141,6 +141,7 @@ export default function StyleguidePage() {
                 </Button>
                 <Button variant="ghost">Cancel</Button>
                 <Button variant="danger">Delete notebook</Button>
+                <Button variant="danger-soft">Disconnect</Button>
                 <Button variant="primary" disabled>
                   Disabled
                 </Button>

@@ -28,7 +28,9 @@ const fontSize = Object.fromEntries(
         px(style.fontSize),
         {
           lineHeight: String(style.lineHeight),
-          fontWeight: String(style.fontWeight),
+          // Regular-weight styles leave the weight alone, so text-body-sm inside
+          // bold text stays bold.
+          ...(style.fontWeight !== 400 ? { fontWeight: String(style.fontWeight) } : {}),
           ...(style.letterSpacing ? { letterSpacing: style.letterSpacing } : {}),
         },
       ],

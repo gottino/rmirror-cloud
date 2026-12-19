@@ -17,11 +17,13 @@ export interface ModalProps {
   actions?: ReactNode;
   /** False for a mandatory decision (accepting terms). Default true. */
   dismissible?: boolean;
+  /** `lg` for a dialog with more to read than one question. Default `md`. */
+  size?: 'md' | 'lg';
   className?: string;
 }
 
 /** A dialog over a dimmed page for one decision. */
-export function Modal({ open, onClose, title, children, actions, dismissible = true, className }: ModalProps) {
+export function Modal({ open, onClose, title, children, actions, dismissible = true, size = 'md', className }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -80,7 +82,8 @@ export function Modal({ open, onClose, title, children, actions, dismissible = t
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'max-h-[90vh] w-full max-w-md overflow-y-auto rounded-card bg-card p-6 text-card-foreground shadow-modal',
+          'max-h-[90vh] w-full overflow-y-auto rounded-card bg-card p-6 text-card-foreground shadow-modal',
+          size === 'lg' ? 'max-w-2xl' : 'max-w-md',
           className,
         )}
         onClick={(event) => event.stopPropagation()}

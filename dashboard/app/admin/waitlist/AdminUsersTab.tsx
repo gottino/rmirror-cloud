@@ -8,6 +8,8 @@ import {
   type AdminUsersResponse,
 } from '@/lib/api';
 import { timeAgo } from '@/lib/utils';
+import { Badge, Button, type BadgeTone } from '@/components/ui';
+import { cn } from '@/lib/cn';
 
 interface AdminUsersTabProps {
   getAuthToken: () => Promise<string | null>;
@@ -19,30 +21,27 @@ type SortDir = 'asc' | 'desc';
 function MilestoneCell({ date }: { date: string | null }) {
   if (!date) {
     return (
-      <span style={{ color: 'var(--warm-gray)', opacity: 0.4 }}>&mdash;</span>
+      <span className="text-muted-foreground opacity-40">&mdash;</span>
     );
   }
   return (
-    <span title={new Date(date).toLocaleString()} style={{ color: 'var(--sage-green)', fontSize: '0.8125rem' }}>
+    <span title={new Date(date).toLocaleString()} className="text-success text-caption">
       &#10003; {timeAgo(date)}
     </span>
   );
 }
 
 function TierBadge({ tier }: { tier: string }) {
-  const colors: Record<string, { bg: string; color: string }> = {
-    free: { bg: 'var(--soft-cream)', color: 'var(--warm-gray)' },
-    pro: { bg: 'var(--sage-green)', color: 'white' },
-    enterprise: { bg: 'var(--terracotta)', color: 'white' },
+  const tones: Record<string, { tone: BadgeTone; solid: boolean }> = {
+    free: { tone: 'neutral', solid: false },
+    pro: { tone: 'success', solid: true },
+    enterprise: { tone: 'brand', solid: true },
   };
-  const s = colors[tier] || colors.free;
+  const s = tones[tier] || tones.free;
   return (
-    <span
-      className="px-2 py-0.5 rounded-full text-xs font-medium capitalize"
-      style={{ background: s.bg, color: s.color, border: tier === 'free' ? '1px solid var(--border)' : 'none' }}
-    >
+    <Badge tone={s.tone} solid={s.solid} className="capitalize">
       {tier}
-    </span>
+    </Badge>
   );
 }
 
@@ -93,23 +92,22 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
       {data?.stats && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-8">
           {[
-            { label: 'Total Users', value: data.stats.total_users, icon: Users, color: 'var(--warm-charcoal)' },
-            { label: 'Agent DL\'d', value: data.stats.agent_downloaded, icon: Download, color: 'var(--amber-gold)' },
-            { label: 'Connected', value: data.stats.agent_connected, icon: Wifi, color: 'var(--sage-green)' },
-            { label: 'First Sync', value: data.stats.first_notebook_synced, icon: BookOpen, color: 'var(--sage-green)' },
-            { label: 'OCR Done', value: data.stats.first_ocr_completed, icon: FileText, color: 'var(--sage-green)' },
-            { label: 'Notion', value: data.stats.notion_connected, icon: () => <span style={{ fontSize: '1rem' }}>N</span>, color: 'var(--warm-charcoal)' },
+            { label: 'Total Users', value: data.stats.total_users, icon: Users, color: 'text-foreground' },
+            { label: 'Agent DL\'d', value: data.stats.agent_downloaded, icon: Download, color: 'text-amber-deep' },
+            { label: 'Connected', value: data.stats.agent_connected, icon: Wifi, color: 'text-success' },
+            { label: 'First Sync', value: data.stats.first_notebook_synced, icon: BookOpen, color: 'text-success' },
+            { label: 'OCR Done', value: data.stats.first_ocr_completed, icon: FileText, color: 'text-success' },
+            { label: 'Notion', value: data.stats.notion_connected, icon: () => <span className="text-base">N</span>, color: 'text-foreground' },
           ].map(({ label, value, icon: Icon, color }) => (
             <div
               key={label}
-              className="p-3 rounded-xl"
-              style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
+              className="p-3 rounded-xl bg-card border border-border"
             >
               <div className="flex items-center gap-1.5 mb-1">
-                <Icon className="w-3.5 h-3.5" style={{ color }} />
-                <span className="text-xs" style={{ color: 'var(--warm-gray)' }}>{label}</span>
+                <Icon className={cn('w-3.5 h-3.5', color)} />
+                <span className="text-xs text-muted-foreground">{label}</span>
               </div>
-              <span className="text-xl font-bold" style={{ color: 'var(--warm-charcoal)' }}>
+              <span className="text-xl font-bold text-foreground">
                 {value}
               </span>
             </div>
@@ -119,30 +117,24 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
 
       {/* Loading */}
       {loading && (
-        <div className="text-center py-12" style={{ color: 'var(--warm-gray)' }}>
+        <div className="text-center py-12 text-muted-foreground">
           Loading...
         </div>
       )}
 
       {/* Error */}
       {error && (
-        <div
-          className="p-4 rounded-lg mb-4"
-          style={{ background: 'var(--soft-cream)', border: '1px solid var(--terracotta)', color: 'var(--terracotta)' }}
-        >
+        <div className="p-4 rounded-lg mb-4 bg-muted border border-terracotta text-primary">
           {error}
         </div>
       )}
 
       {/* Table */}
       {data && !loading && (
-        <div
-          className="rounded-xl overflow-x-auto"
-          style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-        >
-          <table className="w-full" style={{ minWidth: '900px' }}>
+        <div className="rounded-xl overflow-x-auto bg-card border border-border">
+          <table className="w-full min-w-[900px]">
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)' }}>
+              <tr className="border-b border-border">
                 {[
                   { label: 'Email', field: 'email' as SortField, sortable: true },
                   { label: 'Signed up', field: 'created_at' as SortField, sortable: true },
@@ -159,14 +151,14 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
                 ].map(({ label, field, sortable }) => (
                   <th
                     key={label}
-                    className={`px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap ${sortable ? 'cursor-pointer select-none' : ''}`}
-                    style={{ color: 'var(--warm-gray)' }}
+                    className={`px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap ${sortable ? 'cursor-pointer select-none' : ''} text-muted-foreground`}
+
                     onClick={sortable && field ? () => toggleSort(field) : undefined}
                   >
                     <span className="flex items-center gap-1">
                       {label}
                       {sortable && field && sortBy === field && (
-                        <ArrowUpDown className="w-3 h-3" style={{ color: 'var(--terracotta)' }} />
+                        <ArrowUpDown className="w-3 h-3 text-primary" />
                       )}
                     </span>
                   </th>
@@ -177,12 +169,12 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
               {data.users.map((user) => (
                 <tr
                   key={user.id}
-                  style={{ borderBottom: '1px solid var(--border)' }}
+                  className="border-b border-border"
                 >
-                  <td className="px-3 py-2.5 text-sm" style={{ color: 'var(--warm-charcoal)' }}>
+                  <td className="px-3 py-2.5 text-sm text-foreground">
                     {user.email}
                   </td>
-                  <td className="px-3 py-2.5 text-sm whitespace-nowrap" style={{ color: 'var(--warm-gray)' }} title={new Date(user.created_at).toLocaleString()}>
+                  <td className="px-3 py-2.5 text-sm whitespace-nowrap text-muted-foreground" title={new Date(user.created_at).toLocaleString()}>
                     {timeAgo(user.created_at)}
                   </td>
                   <td className="px-3 py-2.5"><MilestoneCell date={user.agent_downloaded_at} /></td>
@@ -190,19 +182,19 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
                   <td className="px-3 py-2.5"><MilestoneCell date={user.first_notebook_synced_at} /></td>
                   <td className="px-3 py-2.5"><MilestoneCell date={user.first_ocr_completed_at} /></td>
                   <td className="px-3 py-2.5"><MilestoneCell date={user.notion_connected_at} /></td>
-                  <td className="px-3 py-2.5 text-sm text-center" style={{ color: 'var(--warm-charcoal)' }}>
+                  <td className="px-3 py-2.5 text-sm text-center text-foreground">
                     {user.notebook_count}
                   </td>
-                  <td className="px-3 py-2.5 text-sm text-center" style={{ color: 'var(--warm-charcoal)' }}>
+                  <td className="px-3 py-2.5 text-sm text-center text-foreground">
                     {user.page_count}
                   </td>
-                  <td className="px-3 py-2.5 text-sm whitespace-nowrap" style={{ color: 'var(--warm-gray)' }}>
+                  <td className="px-3 py-2.5 text-sm whitespace-nowrap text-muted-foreground">
                     {user.quota_used}/{user.quota_limit}
                   </td>
                   <td className="px-3 py-2.5">
                     <TierBadge tier={user.subscription_tier} />
                   </td>
-                  <td className="px-3 py-2.5 text-sm whitespace-nowrap" style={{ color: 'var(--warm-gray)' }} title={user.last_active_at ? new Date(user.last_active_at).toLocaleString() : ''}>
+                  <td className="px-3 py-2.5 text-sm whitespace-nowrap text-muted-foreground" title={user.last_active_at ? new Date(user.last_active_at).toLocaleString() : ''}>
                     {user.last_active_at ? timeAgo(user.last_active_at) : '\u2014'}
                   </td>
                 </tr>
@@ -211,10 +203,9 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
                 <tr>
                   <td
                     colSpan={12}
-                    className="px-4 py-12 text-center text-sm"
-                    style={{ color: 'var(--warm-gray)' }}
+                    className="px-4 py-12 text-center text-sm text-muted-foreground"
                   >
-                    <Users className="w-8 h-8 mx-auto mb-2" style={{ color: 'var(--border)' }} />
+                    <Users className="w-8 h-8 mx-auto mb-2 text-border" />
                     No users found
                   </td>
                 </tr>
@@ -227,36 +218,16 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
       {/* Pagination */}
       {totalPages > 1 && (
         <div className="flex items-center justify-between mt-4">
-          <span className="text-sm" style={{ color: 'var(--warm-gray)' }}>
+          <span className="text-sm text-muted-foreground">
             Showing {page * pageSize + 1}&ndash;{Math.min((page + 1) * pageSize, data?.total || 0)} of {data?.total}
           </span>
           <div className="flex gap-2">
-            <button
-              onClick={() => setPage(p => Math.max(0, p - 1))}
-              disabled={page === 0}
-              className="px-3 py-1.5 rounded-lg text-sm"
-              style={{
-                background: 'var(--card)',
-                color: page === 0 ? 'var(--warm-gray)' : 'var(--warm-charcoal)',
-                border: '1px solid var(--border)',
-                opacity: page === 0 ? 0.5 : 1,
-              }}
-            >
+            <Button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0}>
               Previous
-            </button>
-            <button
-              onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-              disabled={page >= totalPages - 1}
-              className="px-3 py-1.5 rounded-lg text-sm"
-              style={{
-                background: 'var(--card)',
-                color: page >= totalPages - 1 ? 'var(--warm-gray)' : 'var(--warm-charcoal)',
-                border: '1px solid var(--border)',
-                opacity: page >= totalPages - 1 ? 0.5 : 1,
-              }}
-            >
+            </Button>
+            <Button onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1}>
               Next
-            </button>
+            </Button>
           </div>
         </div>
       )}

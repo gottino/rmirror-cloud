@@ -6,6 +6,7 @@ import { useState, useCallback, Suspense } from 'react';
 import Image from 'next/image';
 import { validateCallbackUrl, buildAgentRedirectUrl } from '@/lib/agent-callback';
 import { ApiError, exchangeAgentToken } from '@/lib/api';
+import { Button } from '@/components/ui';
 
 const SIGN_IN_AGAIN = 'Open rMirror from your menu bar and select Sign in again.';
 
@@ -68,8 +69,8 @@ function AgentAuthBridgeInner() {
   // Loading state
   if (!isLoaded) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--background)]">
-        <div className="w-5 h-5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -77,11 +78,11 @@ function AgentAuthBridgeInner() {
   // No callback URL
   if (!callbackUrl) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--background)] p-5">
-        <div className="bg-[var(--card)] rounded-2xl p-10 max-w-md w-full shadow-lg border border-[var(--border)] text-center">
+      <div className="min-h-screen flex items-center justify-center bg-background p-5">
+        <div className="bg-card rounded-2xl p-10 max-w-md w-full shadow-lg border border-border text-center">
           <Image src="/rm-icon.png" alt="rMirror" width={56} height={56} className="mx-auto mb-4" />
-          <h1 className="text-2xl font-semibold text-[var(--foreground)] mb-3">rMirror for Mac</h1>
-          <p className="text-[var(--muted-foreground)]">
+          <h1 className="text-2xl font-semibold text-foreground mb-3">rMirror for Mac</h1>
+          <p className="text-muted-foreground">
             This page connects rMirror on your Mac to your account.
             Open rMirror from your menu bar and select Sign in.
           </p>
@@ -93,11 +94,11 @@ function AgentAuthBridgeInner() {
   // Invalid callback URL
   if (!validateCallbackUrl(callbackUrl)) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--background)] p-5">
-        <div className="bg-[var(--card)] rounded-2xl p-10 max-w-md w-full shadow-lg border border-[var(--border)] text-center">
+      <div className="min-h-screen flex items-center justify-center bg-background p-5">
+        <div className="bg-card rounded-2xl p-10 max-w-md w-full shadow-lg border border-border text-center">
           <div className="text-5xl mb-4">⚠️</div>
-          <h1 className="text-2xl font-semibold text-[var(--foreground)] mb-3">This link can&apos;t be used</h1>
-          <p className="text-[var(--muted-foreground)]">
+          <h1 className="text-2xl font-semibold text-foreground mb-3">This link can&apos;t be used</h1>
+          <p className="text-muted-foreground">
             This page only works with a sign-in link from rMirror on your Mac.
             Open rMirror from your menu bar and select Sign in again.
           </p>
@@ -110,11 +111,11 @@ function AgentAuthBridgeInner() {
   if (!isSignedIn) {
     const signInUrl = `/agent?callback=${encodeURIComponent(callbackUrl)}`;
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--background)] p-5 gap-6">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background p-5 gap-6">
         <div className="text-center">
           <Image src="/rm-icon.png" alt="rMirror" width={56} height={56} className="mx-auto mb-3" />
-          <h1 className="text-2xl font-semibold text-[var(--foreground)] mb-1">rMirror for Mac</h1>
-          <p className="text-[var(--muted-foreground)]">Sign in to connect your Mac</p>
+          <h1 className="text-2xl font-semibold text-foreground mb-1">rMirror for Mac</h1>
+          <p className="text-muted-foreground">Sign in to connect your Mac</p>
         </div>
         <SignIn
           forceRedirectUrl={signInUrl}
@@ -127,57 +128,62 @@ function AgentAuthBridgeInner() {
 
   // Signed in — show confirm / exchanging / error states
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[var(--background)] p-5">
-      <div className="bg-[var(--card)] rounded-2xl p-10 max-w-md w-full shadow-lg border border-[var(--border)]">
+    <div className="min-h-screen flex items-center justify-center bg-background p-5">
+      <div className="bg-card rounded-2xl p-10 max-w-md w-full shadow-lg border border-border">
         <div className="text-center mb-8">
           <Image src="/rm-icon.png" alt="rMirror" width={56} height={56} className="mx-auto mb-3" />
-          <h1 className="text-2xl font-semibold text-[var(--foreground)] mb-1">rMirror for Mac</h1>
-          <p className="text-[var(--muted-foreground)]">Connect rMirror on your Mac to your account</p>
+          <h1 className="text-2xl font-semibold text-foreground mb-1">rMirror for Mac</h1>
+          <p className="text-muted-foreground">Connect rMirror on your Mac to your account</p>
         </div>
 
         {state.phase === 'confirm' && (
           <>
-            <div className="bg-[var(--background)] rounded-xl p-5 mb-6 text-center">
-              <p className="text-sm text-[var(--muted-foreground)] mb-1">Continue as</p>
-              <p className="font-semibold text-[var(--foreground)]">{displayName}</p>
-              {email && <p className="text-sm text-[var(--muted-foreground)]">{email}</p>}
+            <div className="bg-background rounded-xl p-5 mb-6 text-center">
+              <p className="text-sm text-muted-foreground mb-1">Continue as</p>
+              <p className="font-semibold text-foreground">{displayName}</p>
+              {email && <p className="text-sm text-muted-foreground">{email}</p>}
             </div>
 
-            <button
+            <Button
               onClick={exchangeAndRedirect}
-              className="w-full py-3 px-4 rounded-lg font-medium text-white bg-[var(--primary)] hover:brightness-90 transition-all mb-3"
+              variant="primary"
+              size="lg"
+              className="w-full mb-3"
             >
               Continue
-            </button>
-            <button
+            </Button>
+            <Button
               onClick={() => signOut({ redirectUrl: `/agent?callback=${encodeURIComponent(callbackUrl)}` })}
-              className="w-full py-3 px-4 rounded-lg font-medium text-[var(--primary)] bg-transparent border border-[var(--primary)] hover:bg-[var(--terracotta-light)] transition-all"
+              variant="secondary"
+              className="w-full"
             >
               Use Different Account
-            </button>
+            </Button>
           </>
         )}
 
         {state.phase === 'exchanging' && (
           <div className="text-center">
-            <div className="flex items-center justify-center gap-3 bg-[var(--background)] rounded-xl p-5">
-              <div className="w-4 h-4 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
-              <p className="text-[var(--muted-foreground)]">{state.message}</p>
+            <div className="flex items-center justify-center gap-3 bg-background rounded-xl p-5">
+              <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              <p className="text-muted-foreground">{state.message}</p>
             </div>
           </div>
         )}
 
         {state.phase === 'error' && (
           <>
-            <div className="bg-[var(--destructive-bg)] border border-[var(--destructive-border-solid)] rounded-xl p-5 mb-6 text-center">
-              <p className="text-[var(--destructive)]">{state.message}</p>
+            <div className="bg-destructive-bg border border-destructive-border-solid rounded-xl p-5 mb-6 text-center">
+              <p className="text-destructive-text">{state.message}</p>
             </div>
-            <button
+            <Button
               onClick={() => { setState({ phase: 'confirm' }); }}
-              className="w-full py-3 px-4 rounded-lg font-medium text-white bg-[var(--primary)] hover:brightness-90 transition-all"
+              variant="primary"
+              size="lg"
+              className="w-full"
             >
               Try Again
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -188,8 +194,8 @@ function AgentAuthBridgeInner() {
 export default function AgentAuthBridgePage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[var(--background)]">
-        <div className="w-5 h-5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     }>
       <AgentAuthBridgeInner />

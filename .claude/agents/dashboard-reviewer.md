@@ -128,7 +128,7 @@ Review dashboard code for correctness, performance, accessibility, and adherence
 ### 5. UI/UX Consistency
 
 **Design System**:
-- [ ] Colours, radius and shadow come from token classes (`bg-primary`, `text-muted-foreground`, `rounded-card`), no new hex values or colour inline styles
+- [ ] Colours, radius and shadow come from token classes (`bg-primary`, `text-muted-foreground`, `rounded-card`), no new hex values or colour inline styles (`npm run lint:design` passes)
 - [ ] Buttons, cards, badges, inputs, modals and page headers use `components/ui`
 - [ ] One primary button per screen; statuses carry a word, not colour alone
 - [ ] Consistent spacing (Tailwind scale)

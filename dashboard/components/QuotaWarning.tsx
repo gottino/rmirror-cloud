@@ -6,6 +6,8 @@ import { QUOTA_THRESHOLDS } from '@/lib/constants';
 import { AlertTriangle, X } from 'lucide-react';
 import Link from 'next/link';
 import { trackEvent } from '@/lib/analytics';
+import { buttonClasses } from '@/components/ui';
+import { cn } from '@/lib/cn';
 
 interface QuotaWarningProps {
   onUpgradeClick?: () => void;
@@ -32,22 +34,20 @@ export function QuotaWarning({ onUpgradeClick }: QuotaWarningProps) {
 
   return (
     <div
-      className="px-6 lg:px-8 py-4"
-      style={{
-        backgroundColor: isExhausted ? 'var(--terracotta-light)' : 'var(--amber-gold-light)',
-        borderBottom: '1px solid',
-        borderColor: isExhausted ? 'var(--destructive)' : 'var(--amber-gold)'
-      }}
+      className={cn(
+        'px-6 lg:px-8 py-4 border-b',
+        isExhausted ? 'bg-terracotta-light border-destructive' : 'bg-amber-gold-light border-amber-gold'
+      )}
     >
       <div className="max-w-full mx-auto flex items-start gap-3">
-        <div style={{ color: isExhausted ? 'var(--destructive)' : 'var(--amber-gold)' }}>
+        <div className={isExhausted ? 'text-destructive-text' : 'text-amber-deep'}>
           <AlertTriangle className="w-5 h-5" />
         </div>
         <div className="flex-1">
-          <h4 style={{ fontSize: '0.925em', fontWeight: 600, color: 'var(--warm-charcoal)', marginBottom: '0.25rem' }}>
+          <h4 className="text-body-sm font-semibold text-foreground mb-1">
             {isExhausted ? 'Free Tier Quota Exhausted' : 'Approaching Quota Limit'}
           </h4>
-          <p style={{ fontSize: '0.875em', color: 'var(--warm-gray)', marginBottom: '0.5rem' }}>
+          <p className="text-body-sm text-muted-foreground mb-2">
             {isExhausted ? (
               <>
                 You&apos;ve used all {quota.limit} free pages this month. Your notebooks will continue syncing,
@@ -64,35 +64,23 @@ export function QuotaWarning({ onUpgradeClick }: QuotaWarningProps) {
           <div className="flex items-center gap-3">
             <Link
               href="/billing"
-              className="px-4 py-2 rounded-lg transition-colors"
-              style={{
-                backgroundColor: 'var(--primary)',
-                color: 'var(--primary-foreground)',
-                fontSize: '0.875em',
-                fontWeight: 500,
-                textDecoration: 'none',
-                display: 'inline-block'
-              }}
+              className={buttonClasses('primary')}
               onClick={onUpgradeClick}
             >
               {isExhausted ? 'View Upgrade Options' : 'Upgrade to Pro'}
             </Link>
             <Link
               href="/billing"
-              style={{
-                fontSize: '0.875em',
-                color: 'var(--terracotta)',
-                textDecoration: 'underline'
-              }}
+              className="text-body-sm text-primary underline"
             >
               View quota details
             </Link>
           </div>
         </div>
         <button
+          aria-label="Dismiss"
           onClick={() => setDismissed(true)}
-          className="p-1 rounded hover:bg-black/5 transition-colors"
-          style={{ color: 'var(--warm-gray)' }}
+          className="p-1 rounded hover:bg-black/5 transition-colors text-muted-foreground"
         >
           <X className="w-5 h-5" />
         </button>

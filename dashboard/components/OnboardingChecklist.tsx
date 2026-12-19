@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Check, Circle, Download, X, ExternalLink, ChevronDown } from 'lucide-react';
 import { trackEvent } from '@/lib/analytics';
+import { Button, buttonClasses } from '@/components/ui';
+import { cn } from '@/lib/cn';
 
 interface OnboardingStep {
   id: number;
@@ -28,27 +30,19 @@ interface OnboardingChecklistProps {
 function StepIcon({ completed, active }: { completed: boolean; active: boolean }) {
   if (completed) {
     return (
-      <div
-        className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300"
-        style={{ backgroundColor: 'var(--sage-green)' }}
-      >
-        <Check className="w-3.5 h-3.5" style={{ color: 'white' }} />
+      <div className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 bg-sage-green">
+        <Check className="w-3.5 h-3.5 text-white" />
       </div>
     );
   }
 
   return (
     <div
-      className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300"
-      style={{
-        border: `2px solid ${active ? 'var(--terracotta)' : 'var(--border)'}`,
-        backgroundColor: 'transparent',
-      }}
+      className={cn('w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 bg-transparent border-2', active ? 'border-terracotta' : 'border-border')}
     >
       {active && (
         <div
-          className="w-2 h-2 rounded-full"
-          style={{ backgroundColor: 'var(--terracotta)' }}
+          className="w-2 h-2 rounded-full bg-terracotta"
         />
       )}
     </div>
@@ -66,23 +60,7 @@ function StepAction({ action, onDownloadAgent }: {
     return (
       <Link
         href={action.href}
-        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg transition-all duration-200"
-        style={{
-          backgroundColor: 'transparent',
-          color: 'var(--terracotta)',
-          border: '1px solid var(--terracotta)',
-          fontSize: '0.875em',
-          fontWeight: 500,
-          textDecoration: 'none',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.backgroundColor = 'var(--terracotta)';
-          e.currentTarget.style.color = 'var(--primary-foreground)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.backgroundColor = 'transparent';
-          e.currentTarget.style.color = 'var(--terracotta)';
-        }}
+        className={buttonClasses('secondary', 'md', 'no-underline')}
       >
         {action.label}
         <ExternalLink className="w-3.5 h-3.5" />
@@ -93,36 +71,13 @@ function StepAction({ action, onDownloadAgent }: {
   // Download button style
   const isDownload = action.label.toLowerCase().includes('download');
   return (
-    <button
+    <Button
+      variant={isDownload ? 'primary' : 'secondary'}
       onClick={action.onClick ?? onDownloadAgent}
-      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg transition-all duration-200 cursor-pointer"
-      style={{
-        backgroundColor: isDownload ? 'var(--terracotta)' : 'transparent',
-        color: isDownload ? 'var(--primary-foreground)' : 'var(--terracotta)',
-        border: isDownload ? '1px solid var(--terracotta)' : '1px solid var(--terracotta)',
-        fontSize: '0.875em',
-        fontWeight: 500,
-      }}
-      onMouseEnter={(e) => {
-        if (!isDownload) {
-          e.currentTarget.style.backgroundColor = 'var(--terracotta)';
-          e.currentTarget.style.color = 'var(--primary-foreground)';
-        } else {
-          e.currentTarget.style.opacity = '0.9';
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!isDownload) {
-          e.currentTarget.style.backgroundColor = 'transparent';
-          e.currentTarget.style.color = 'var(--terracotta)';
-        } else {
-          e.currentTarget.style.opacity = '1';
-        }
-      }}
     >
       {isDownload && <Download className="w-3.5 h-3.5" />}
       {action.label}
-    </button>
+    </Button>
   );
 }
 
@@ -164,53 +119,24 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
   };
 
   return (
-    <div
-      className="rounded-xl overflow-hidden transition-all duration-300"
-      style={{
-        backgroundColor: 'var(--card)',
-        border: '1px solid var(--border)',
-        boxShadow: 'var(--shadow-md)',
-      }}
-    >
+    <div className="rounded-xl overflow-hidden transition-all duration-300 bg-card border border-border shadow-raised">
       {/* Header */}
-      <div
-        className="flex items-center justify-between px-6 py-4"
-        style={{ borderBottom: '1px solid var(--border)' }}
-      >
+      <div className="flex items-center justify-between px-6 py-4 border-b border-border">
         <div>
           <h3
-            style={{
-              fontSize: '1.125rem',
-              fontWeight: 600,
-              color: 'var(--warm-charcoal)',
-              margin: 0,
-              lineHeight: 1.3,
-            }}
+            className="text-lg font-semibold text-foreground m-0 leading-[1.3]"
           >
             Next Steps
           </h3>
           <p
-            style={{
-              fontSize: '0.8em',
-              color: 'var(--warm-gray)',
-              margin: '0.25rem 0 0 0',
-            }}
+            className="text-caption text-muted-foreground mt-1 mb-0"
           >
             Get the most out of your notebooks
           </p>
         </div>
         <button
           onClick={onDismiss}
-          className="p-1.5 rounded-lg transition-colors duration-200 cursor-pointer"
-          style={{ color: 'var(--warm-gray)' }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--soft-cream)';
-            e.currentTarget.style.color = 'var(--warm-charcoal)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-            e.currentTarget.style.color = 'var(--warm-gray)';
-          }}
+          className="p-1.5 rounded-lg transition-colors duration-200 cursor-pointer text-muted-foreground hover:bg-muted hover:text-foreground"
           aria-label="Dismiss onboarding checklist"
         >
           <X className="w-4 h-4" />
@@ -226,38 +152,18 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
           return (
             <div
               key={step.id}
-              className="transition-all duration-300"
-              style={{
-                borderBottom:
-                  index < steps.length - 1
-                    ? '1px solid var(--border)'
-                    : 'none',
-              }}
+              className={cn('transition-all duration-300', index < steps.length - 1 && 'border-b border-border')}
             >
               {/* Step row */}
               <button
                 onClick={() => toggleStep(step.id)}
-                className="w-full flex items-center gap-3 py-3.5 text-left cursor-pointer transition-opacity duration-200"
-                style={{ background: 'none', border: 'none', padding: '0.875rem 0' }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.opacity = '0.8';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.opacity = '1';
-                }}
+                className="w-full flex items-center gap-3 px-0 py-3.5 text-left cursor-pointer transition-opacity duration-200 bg-transparent border-0 hover:opacity-80"
               >
                 <StepIcon completed={step.completed} active={step.active} />
 
                 <div className="flex-1 min-w-0">
                   <span
-                    style={{
-                      fontSize: '0.925em',
-                      fontWeight: step.active && !step.completed ? 600 : 500,
-                      color: step.completed
-                        ? 'var(--warm-gray)'
-                        : 'var(--warm-charcoal)',
-                      textDecoration: step.completed ? 'none' : 'none',
-                    }}
+                    className={cn('text-body-sm', step.active && !step.completed ? 'font-semibold' : 'font-medium', step.completed ? 'text-muted-foreground' : 'text-foreground')}
                   >
                     {step.title}
                   </span>
@@ -265,12 +171,7 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
                   {/* Completed message inline */}
                   {step.completed && step.completedMessage && (
                     <span
-                      style={{
-                        fontSize: '0.8em',
-                        color: 'var(--sage-green)',
-                        marginLeft: '0.5rem',
-                        fontWeight: 500,
-                      }}
+                      className="text-caption text-success ml-2 font-medium"
                     >
                       {step.completedMessage}
                     </span>
@@ -279,12 +180,7 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
                   {/* Waiting message inline */}
                   {waitingMessage && (
                     <span
-                      style={{
-                        fontSize: '0.8em',
-                        color: 'var(--warm-gray)',
-                        marginLeft: '0.5rem',
-                        fontStyle: 'italic',
-                      }}
+                      className="text-caption text-muted-foreground ml-2 italic"
                     >
                       {waitingMessage}
                     </span>
@@ -292,33 +188,19 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
                 </div>
 
                 <ChevronDown
-                  className="w-4 h-4 flex-shrink-0 transition-transform duration-200"
-                  style={{
-                    color: 'var(--warm-gray)',
-                    transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                  }}
+                  className={cn('w-4 h-4 flex-shrink-0 transition-transform duration-200 text-muted-foreground', isExpanded && 'rotate-180')}
                 />
               </button>
 
               {/* Expanded content */}
               <div
-                className="overflow-hidden transition-all duration-300 ease-in-out"
-                style={{
-                  maxHeight: isExpanded ? '200px' : '0px',
-                  opacity: isExpanded ? 1 : 0,
-                }}
+                className={cn('overflow-hidden transition-all duration-300 ease-in-out', isExpanded ? 'max-h-[200px] opacity-100' : 'max-h-0 opacity-0')}
               >
                 <div
-                  className="pb-4 pl-9"
-                  style={{ marginTop: '-0.25rem' }}
+                  className="pb-4 pl-9 -mt-1"
                 >
                   <p
-                    style={{
-                      fontSize: '0.85em',
-                      color: 'var(--warm-gray)',
-                      margin: '0 0 0.75rem 0',
-                      lineHeight: 1.5,
-                    }}
+                    className="text-body-sm text-muted-foreground mt-0 mb-3"
                   >
                     {step.description}
                   </p>
@@ -334,13 +216,7 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
                   {/* Completed state in expanded view */}
                   {step.completed && step.completedMessage && (
                     <div
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md"
-                      style={{
-                        backgroundColor: 'rgba(122, 156, 137, 0.1)',
-                        color: 'var(--sage-green)',
-                        fontSize: '0.8em',
-                        fontWeight: 500,
-                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-caption text-success font-medium bg-sage-green-light"
                     >
                       <Check className="w-3.5 h-3.5" />
                       {step.completedMessage}
@@ -354,45 +230,25 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
       </div>
 
       {/* Progress bar */}
-      <div
-        className="px-6 py-4"
-        style={{ borderTop: '1px solid var(--border)' }}
-      >
+      <div className="px-6 py-4 border-t border-border">
         <div className="flex items-center justify-between mb-2">
           <span
-            style={{
-              fontSize: '0.8em',
-              fontWeight: 500,
-              color: 'var(--warm-charcoal)',
-            }}
+            className="text-caption font-medium text-foreground"
           >
             {completedCount}/{totalCount} complete
           </span>
           {completedCount === totalCount && (
             <span
-              style={{
-                fontSize: '0.75em',
-                fontWeight: 500,
-                color: 'var(--sage-green)',
-              }}
+              className="text-caption font-medium text-success"
             >
               All done!
             </span>
           )}
         </div>
-        <div
-          className="h-2 rounded-full overflow-hidden"
-          style={{ backgroundColor: 'var(--soft-cream)' }}
-        >
+        <div className="h-2 rounded-full overflow-hidden bg-muted">
           <div
-            className="h-full rounded-full transition-all duration-500 ease-out"
-            style={{
-              width: `${progressPercent}%`,
-              backgroundColor:
-                completedCount === totalCount
-                  ? 'var(--sage-green)'
-                  : 'var(--terracotta)',
-            }}
+            className={cn('h-full rounded-full transition-all duration-500 ease-out', completedCount === totalCount ? 'bg-sage-green' : 'bg-terracotta')}
+            style={{ width: `${progressPercent}%` }}
           />
         </div>
       </div>

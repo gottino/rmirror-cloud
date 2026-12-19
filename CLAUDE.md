@@ -331,7 +331,8 @@ Warm, Moleskine-inspired: cream paper, charcoal ink, one terracotta accent.
 - **Shared components**: `dashboard/components/ui` (Button, Card, Badge, Input, Modal, PageHeader). See them at `/styleguide` (signed-in only).
 - **Core colours**: terracotta `#c85a54` (large accents only), terracotta-deep `#b54a44` (`primary`: buttons, links, small text), warm charcoal `#2d2a2e`, warm gray `#6b6660` (secondary text), sage `#7a9c89` / sage-deep `#4a6455`, amber `#d4a574` / amber-deep `#8a5a1e`, soft cream `#faf8f5`.
 - **Rules**: use token classes (`bg-primary`, `text-muted-foreground`, `rounded-card`, `shadow-card`, `text-h2`), never hex values or `style={{ color }}`; one primary button per screen; a status is a word plus a colour, never colour alone.
-- Most pages still carry inline styles from before the tokens existed; new and touched code uses the tokens and `components/ui`.
+- **Enforced**: `npm run lint` in `dashboard/` also runs `design/check-styles.mjs`, which fails on hex/rgb literals, colour in inline styles, `element.style` hover handlers and Tailwind's stock palette (`text-gray-500`) in `app/` and `components/`. Inline styles are for dynamic layout values only (a progress width).
+- The landing page (`app/page.tsx`, `components/MacWindowFrame.tsx`) is exempt from that check until its redesign.
 - Emails (`backend/app/templates/email/`) and the agent's web pages still hardcode the old palette.
 
 ## Current Status (November 2026)

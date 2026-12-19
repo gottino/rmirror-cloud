@@ -7,29 +7,25 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <article className="legal-prose" style={{ color: 'var(--warm-charcoal)' }}>
+    <article className="legal-prose text-foreground">
       <h1
-        className="text-3xl font-bold mb-2"
-        style={{ color: 'var(--warm-charcoal)' }}
+        className="text-3xl font-bold mb-2 text-foreground"
       >
         Privacy Policy
       </h1>
-      <p className="mb-8" style={{ color: 'var(--warm-gray)', fontSize: '0.925rem' }}>
+      <p className="mb-8 text-muted-foreground text-body-sm">
         <strong>Effective Date:</strong> January 9, 2026 &middot;{' '}
         <strong>Last Updated:</strong> November 22, 2026
       </p>
 
-      <div className="space-y-6" style={{ lineHeight: '1.75', fontSize: '0.95rem' }}>
+      <div className="space-y-6 text-body-sm leading-[1.75]">
         <Section title="1. Introduction">
           <p>
             rMirror Cloud (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;) is committed to protecting your
             privacy and personal data. This Privacy Policy explains how we collect, use, disclose, and safeguard your
             information when you use our service for reMarkable tablet notebook synchronization and transcription.
           </p>
-          <div
-            className="p-4 rounded-lg my-4"
-            style={{ background: 'var(--soft-cream)', border: '1px solid var(--border)' }}
-          >
+          <div className="p-4 rounded-lg my-4 bg-muted border border-border">
             <p className="font-medium mb-1">Data Controller:</p>
             <p>
               Gabriele Ottino, operating as rMirror Cloud
@@ -37,7 +33,7 @@ export default function PrivacyPolicyPage() {
               Zurich, Switzerland
               <br />
               Email:{' '}
-              <a href="mailto:privacy@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+              <a href="mailto:privacy@rmirror.io" className="text-primary">
                 privacy@rmirror.io
               </a>
             </p>
@@ -183,7 +179,7 @@ export default function PrivacyPolicyPage() {
               safeguards="Google's data processing terms for the paid Gemini API; Swiss-US Data Privacy Framework participant; Standard Contractual Clauses (SCCs)"
               privacyUrl="https://policies.google.com/privacy"
             />
-            <p className="text-sm mt-2" style={{ color: 'var(--warm-gray)' }}>
+            <p className="text-sm mt-2 text-muted-foreground">
               We use the paid Gemini API. Google does not use the page images or the transcriptions to improve its
               products or train its models. Google keeps API inputs and outputs for up to 55 days, solely to detect and
               prevent abuse of its services and for legally required disclosures.
@@ -234,7 +230,7 @@ export default function PrivacyPolicyPage() {
             />
           </Subsection>
 
-          <p className="text-sm mt-4" style={{ color: 'var(--warm-gray)' }}>
+          <p className="text-sm mt-4 text-muted-foreground">
             All third-party processors are bound by Data Processing Agreements (DPAs) requiring compliance with GDPR
             and Swiss FADP standards.
           </p>
@@ -289,13 +285,13 @@ export default function PrivacyPolicyPage() {
           <div className="overflow-x-auto my-4">
             <table className="w-full text-sm border-collapse">
               <thead>
-                <tr style={{ borderBottom: '2px solid var(--border)' }}>
+                <tr className="border-b-2 border-border">
                   <th className="text-left py-2 pr-4 font-semibold">Data Type</th>
                   <th className="text-left py-2 pr-4 font-semibold">Retention Period</th>
                   <th className="text-left py-2 font-semibold">Justification</th>
                 </tr>
               </thead>
-              <tbody style={{ color: 'var(--warm-charcoal)' }}>
+              <tbody className="text-foreground">
                 <RetentionRow type="Account Information" period="Duration of account + 30 days after deletion" justification="Contractual necessity" />
                 <RetentionRow type="Notebook Content" period="Duration of account + 30 days after deletion" justification="Service delivery" />
                 <RetentionRow type="OCR Transcriptions" period="Duration of account + 30 days after deletion" justification="Service delivery" />
@@ -359,10 +355,10 @@ export default function PrivacyPolicyPage() {
           <Subsection title="9.3 Right to Erasure / Right to be Forgotten (Art. 32 FADP, Art. 17 GDPR)">
             <p>
               You can delete your account and all associated data at any time directly through the dashboard (see our{' '}
-              <a href="/legal/terms" style={{ color: 'var(--terracotta)' }}>Terms of Service</a>, Section 13.1).
+              <a href="/legal/terms" className="text-primary">Terms of Service</a>, Section 13.1).
               Deletion is immediate and irreversible. You may also request partial deletion of specific data (e.g.,
               individual notebooks) without deleting your account by contacting{' '}
-              <a href="mailto:privacy@rmirror.io" style={{ color: 'var(--terracotta)' }}>privacy@rmirror.io</a>.
+              <a href="mailto:privacy@rmirror.io" className="text-primary">privacy@rmirror.io</a>.
             </p>
           </Subsection>
 
@@ -394,7 +390,7 @@ export default function PrivacyPolicyPage() {
                   href="https://www.edoeb.admin.ch/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: 'var(--terracotta)' }}
+                  className="text-primary"
                 >
                   edoeb.admin.ch
                 </a>
@@ -406,7 +402,7 @@ export default function PrivacyPolicyPage() {
           <Subsection title="9.9 Exercising Your Rights">
             <p>
               To exercise any of these rights, contact us at:{' '}
-              <a href="mailto:privacy@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+              <a href="mailto:privacy@rmirror.io" className="text-primary">
                 privacy@rmirror.io
               </a>
             </p>
@@ -432,14 +428,14 @@ export default function PrivacyPolicyPage() {
             <div className="overflow-x-auto my-4">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr style={{ borderBottom: '2px solid var(--border)' }}>
+                  <tr className="border-b-2 border-border">
                     <th className="text-left py-2 pr-4 font-semibold">Cookie</th>
                     <th className="text-left py-2 pr-4 font-semibold">Provider</th>
                     <th className="text-left py-2 pr-4 font-semibold">Purpose</th>
                     <th className="text-left py-2 font-semibold">Duration</th>
                   </tr>
                 </thead>
-                <tbody style={{ color: 'var(--warm-charcoal)' }}>
+                <tbody className="text-foreground">
                   <CookieRow cookie="__session" provider="Clerk" purpose="Authentication session management" duration="Session / up to 7 days" />
                   <CookieRow cookie="__client_uat" provider="Clerk" purpose="Client-side authentication state" duration="Session" />
                   <CookieRow cookie="__clerk_db_jwt" provider="Clerk" purpose="Authentication token (development only)" duration="Session" />
@@ -471,7 +467,7 @@ export default function PrivacyPolicyPage() {
               diagnosing issues you report). The legal basis for this is{' '}
               <strong>legitimate interest</strong> (Art. 6(1)(f) GDPR). You can object to this processing by
               contacting{' '}
-              <a href="mailto:privacy@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+              <a href="mailto:privacy@rmirror.io" className="text-primary">
                 privacy@rmirror.io
               </a>
               .
@@ -516,10 +512,7 @@ export default function PrivacyPolicyPage() {
         </Section>
 
         <Section title="14. Data Controller Contact Information">
-          <div
-            className="p-4 rounded-lg"
-            style={{ background: 'var(--soft-cream)', border: '1px solid var(--border)' }}
-          >
+          <div className="p-4 rounded-lg bg-muted border border-border">
             <p className="font-medium mb-1">Data Controller:</p>
             <p>
               Gabriele Ottino, operating as rMirror Cloud
@@ -527,7 +520,7 @@ export default function PrivacyPolicyPage() {
               Zurich, Switzerland
               <br />
               Email:{' '}
-              <a href="mailto:privacy@rmirror.io" style={{ color: 'var(--terracotta)' }}>
+              <a href="mailto:privacy@rmirror.io" className="text-primary">
                 privacy@rmirror.io
               </a>
             </p>
@@ -544,7 +537,7 @@ export default function PrivacyPolicyPage() {
             Tel: +41 58 462 43 95
             <br />
             Email:{' '}
-            <a href="mailto:info@edoeb.admin.ch" style={{ color: 'var(--terracotta)' }}>
+            <a href="mailto:info@edoeb.admin.ch" className="text-primary">
               info@edoeb.admin.ch
             </a>
             <br />
@@ -553,7 +546,7 @@ export default function PrivacyPolicyPage() {
               href="https://www.edoeb.admin.ch/"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: 'var(--terracotta)' }}
+              className="text-primary"
             >
               edoeb.admin.ch
             </a>
@@ -568,12 +561,12 @@ export default function PrivacyPolicyPage() {
             <div className="overflow-x-auto my-4">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr style={{ borderBottom: '2px solid var(--border)' }}>
+                  <tr className="border-b-2 border-border">
                     <th className="text-left py-2 pr-4 font-semibold">Processing Activity</th>
                     <th className="text-left py-2 font-semibold">Legal Basis</th>
                   </tr>
                 </thead>
-                <tbody style={{ color: 'var(--warm-charcoal)' }}>
+                <tbody className="text-foreground">
                   <LegalBasisRow activity="Account creation and management" basis="Contract (Art. 6(1)(b))" />
                   <LegalBasisRow activity="Notebook sync and OCR" basis="Contract (Art. 6(1)(b))" />
                   <LegalBasisRow activity="Email notifications (service-related)" basis="Contract (Art. 6(1)(b)), Legitimate Interest (Art. 6(1)(f))" />
@@ -600,7 +593,7 @@ export default function PrivacyPolicyPage() {
           </Subsection>
         </Section>
 
-        <hr className="my-8" style={{ borderColor: 'var(--border)' }} />
+        <hr className="my-8 border-border" />
 
         <p>
           <strong>
@@ -616,8 +609,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <section className="space-y-4">
       <h2
-        className="text-xl font-semibold pt-4 border-t"
-        style={{ color: 'var(--warm-charcoal)', borderColor: 'var(--border)' }}
+        className="text-xl font-semibold pt-4 border-t text-foreground border-border"
       >
         {title}
       </h2>
@@ -629,7 +621,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Subsection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-2">
-      <h3 className="text-base font-medium" style={{ color: 'var(--warm-charcoal)' }}>
+      <h3 className="text-base font-medium text-foreground">
         {title}
       </h3>
       {children}
@@ -653,17 +645,14 @@ function ServiceProvider({
   privacyUrl: string;
 }) {
   return (
-    <div
-      className="p-4 rounded-lg text-sm space-y-1"
-      style={{ background: 'var(--soft-cream)', border: '1px solid var(--border)' }}
-    >
+    <div className="p-4 rounded-lg text-sm space-y-1 bg-muted border border-border">
       <p className="font-medium">{name}</p>
       <p><strong>Purpose:</strong> {purpose}</p>
       <p><strong>Data Shared:</strong> {dataShared}</p>
       <p><strong>Data Location:</strong> {dataLocation}</p>
       <p><strong>Safeguards:</strong> {safeguards}</p>
       <p>
-        <a href={privacyUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--terracotta)' }}>
+        <a href={privacyUrl} target="_blank" rel="noopener noreferrer" className="text-primary">
           Privacy Policy
         </a>
       </p>
@@ -681,7 +670,7 @@ function RetentionRow({
   justification: string;
 }) {
   return (
-    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+    <tr className="border-b border-border">
       <td className="py-2 pr-4">{type}</td>
       <td className="py-2 pr-4">{period}</td>
       <td className="py-2">{justification}</td>
@@ -701,8 +690,8 @@ function CookieRow({
   duration: string;
 }) {
   return (
-    <tr style={{ borderBottom: '1px solid var(--border)' }}>
-      <td className="py-2 pr-4"><code style={{ fontSize: '0.85em' }}>{cookie}</code></td>
+    <tr className="border-b border-border">
+      <td className="py-2 pr-4"><code className="text-caption">{cookie}</code></td>
       <td className="py-2 pr-4">{provider}</td>
       <td className="py-2 pr-4">{purpose}</td>
       <td className="py-2">{duration}</td>
@@ -712,7 +701,7 @@ function CookieRow({
 
 function LegalBasisRow({ activity, basis }: { activity: string; basis: string }) {
   return (
-    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+    <tr className="border-b border-border">
       <td className="py-2 pr-4">{activity}</td>
       <td className="py-2">{basis}</td>
     </tr>

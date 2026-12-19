@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { QuotaStatus } from '@/lib/api';
 import { ProTierInfoCard } from '@/components/ProTierInfoCard';
+import { CardInset, Modal } from '@/components/ui';
 
 interface QuotaExceededModalProps {
   isOpen: boolean;
@@ -12,21 +12,6 @@ interface QuotaExceededModalProps {
 }
 
 export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModalProps) {
-  // Close on Escape key
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden';
-    }
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'unset';
-    };
-  }, [isOpen, onClose]);
-
   if (!isOpen || !quota) return null;
 
   const formatResetDate = (dateStr: string) => {
@@ -35,85 +20,70 @@ export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModa
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(0, 0, 0, 0.5)' }}
-      onClick={onClose}
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      className="relative"
+      title={
+        <>
+          <span
+            aria-hidden="true"
+            className="w-12 h-12 rounded-full flex items-center justify-center mb-4 bg-terracotta-light text-2xl"
+          >
+            📊
+          </span>
+          Free Tier Limit Reached
+        </>
+      }
     >
-      <div
-        className="relative max-w-2xl w-full rounded-lg shadow-2xl overflow-hidden"
-        style={{ backgroundColor: 'var(--card)', maxHeight: '90vh', overflowY: 'auto' }}
-        onClick={(e) => e.stopPropagation()}
+      {/* Close button */}
+      <button
+        aria-label="Close"
+        onClick={onClose}
+        className="absolute top-4 right-4 p-2 rounded-lg hover:bg-black/5 transition-colors z-10 text-muted-foreground"
       >
-        {/* Close button */}
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-lg hover:bg-black/5 transition-colors z-10"
-          style={{ color: 'var(--warm-gray)' }}
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <X className="w-5 h-5" />
+      </button>
 
-        {/* Header */}
-        <div className="p-8 border-b" style={{ borderColor: 'var(--border)' }}>
-          <div
-            className="w-12 h-12 rounded-full flex items-center justify-center mb-4"
-            style={{ backgroundColor: 'var(--terracotta-light)' }}
+      <p className="text-base text-muted-foreground mb-6">
+        You&apos;ve used all {quota.limit} free pages this month
+      </p>
+
+      {/* Current status */}
+      <CardInset className="mb-6">
+        <p className="text-body-sm text-foreground mb-2">
+          <strong>What happens now:</strong>
+        </p>
+        <ul className="text-body-sm text-muted-foreground m-0 pl-5">
+          <li>✓ Your notebooks will continue syncing to the cloud</li>
+          <li>✓ PDFs remain available for viewing in the dashboard</li>
+          <li>✗ OCR transcription is paused</li>
+          <li>✗ Integrations (Notion, Readwise) are paused</li>
+        </ul>
+        <p className="text-body-sm text-muted-foreground mt-3 mb-0">
+          Your quota will reset on <strong>{formatResetDate(quota.reset_at)}</strong>
+        </p>
+      </CardInset>
+
+      {/* Pro tier preview */}
+      <ProTierInfoCard />
+
+      {/* Beta tester note */}
+      <CardInset className="mt-6">
+        <p className="text-body-sm text-foreground mb-1">
+          <strong>Beta tester who needs more pages?</strong>
+        </p>
+        <p className="text-body-sm text-muted-foreground m-0">
+          <a
+            href="mailto:support@rmirror.io"
+            className="text-primary underline"
           >
-            <div style={{ color: 'var(--terracotta)', fontSize: '1.5rem' }}>📊</div>
-          </div>
-          <h2 style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--warm-charcoal)', marginBottom: '0.5rem' }}>
-            Free Tier Limit Reached
-          </h2>
-          <p style={{ fontSize: '1rem', color: 'var(--warm-gray)' }}>
-            You&apos;ve used all {quota.limit} free pages this month
-          </p>
-        </div>
-
-        {/* Content */}
-        <div className="p-8">
-          {/* Current status */}
-          <div
-            className="p-4 rounded-lg mb-6"
-            style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
-          >
-            <p style={{ fontSize: '0.925em', color: 'var(--warm-charcoal)', marginBottom: '0.5rem' }}>
-              <strong>What happens now:</strong>
-            </p>
-            <ul style={{ fontSize: '0.875em', color: 'var(--warm-gray)', paddingLeft: '1.25rem', margin: 0 }}>
-              <li>✓ Your notebooks will continue syncing to the cloud</li>
-              <li>✓ PDFs remain available for viewing in the dashboard</li>
-              <li>✗ OCR transcription is paused</li>
-              <li>✗ Integrations (Notion, Readwise) are paused</li>
-            </ul>
-            <p style={{ fontSize: '0.875em', color: 'var(--warm-gray)', marginTop: '0.75rem', marginBottom: 0 }}>
-              Your quota will reset on <strong>{formatResetDate(quota.reset_at)}</strong>
-            </p>
-          </div>
-
-          {/* Pro tier preview */}
-          <ProTierInfoCard />
-
-          {/* Beta tester note */}
-          <div
-            className="mt-6 p-4 rounded-lg"
-            style={{ backgroundColor: 'var(--soft-cream)', border: '1px solid var(--border)' }}
-          >
-            <p style={{ fontSize: '0.875em', color: 'var(--warm-charcoal)', marginBottom: '0.25rem' }}>
-              <strong>Beta tester who needs more pages?</strong>
-            </p>
-            <p style={{ fontSize: '0.875em', color: 'var(--warm-gray)', margin: 0 }}>
-              <a
-                href="mailto:support@rmirror.io"
-                style={{ color: 'var(--terracotta)', textDecoration: 'underline' }}
-              >
-                Contact us
-              </a>
-              {' '}for early access to increased quota.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
+            Contact us
+          </a>
+          {' '}for early access to increased quota.
+        </p>
+      </CardInset>
+    </Modal>
   );
 }
