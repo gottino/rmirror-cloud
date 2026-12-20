@@ -88,6 +88,9 @@ describe('todos', () => {
     expect(next[1]).toBe(groups[1]);
     expect(shiftCounts({ open: 2, done: 1, pages: 1 }, true)).toEqual({ open: 1, done: 2, pages: 1 });
     expect(shiftCounts({ open: 2, done: 1, pages: 1 }, false)).toEqual({ open: 3, done: 0, pages: 1 });
+    // A rollback racing a refresh must not read "-1 open todos"
+    expect(shiftCounts({ open: 0, done: 0, pages: 1 }, true)).toEqual({ open: 0, done: 1, pages: 1 });
+    expect(shiftCounts({ open: 0, done: 0, pages: 1 }, false)).toEqual({ open: 1, done: 0, pages: 1 });
   });
 
   it('shows todos by tab', () => {

@@ -6,12 +6,24 @@ import { useQuota } from '@/lib/quota-context';
 import { QuotaDisplay } from '@/components/QuotaDisplay';
 import { AppShell } from '@/components/shell/AppShell';
 import { trackEvent } from '@/lib/analytics';
-import { formatQuotaDate, planLabel, quotaFigures, quotaState } from '@/lib/plan';
+import { formatQuotaDate, knownPlanLabel, quotaFigures, quotaState } from '@/lib/plan';
+import { getAccountDataSummary, type AccountDataSummary } from '@/lib/api';
+import { useApiQuery } from '@/lib/useApiQuery';
+import { useApiToken } from '@/lib/useApiToken';
 import { ProTierInfoCard } from '@/components/ProTierInfoCard';
 import { Badge, Card, PageHeader } from '@/components/ui';
 
 export default function BillingPage() {
   const { quota, loading } = useQuota();
+  const getToken = useApiToken();
+  // The tier comes from the account summary, so a Pro or Enterprise account never reads "Free plan"
+  const summary = useApiQuery<AccountDataSummary>('account-data-summary', async () => {
+    const token = await getToken();
+    if (!token) throw new Error('Failed to get authentication token');
+    return getAccountDataSummary(token);
+  });
+  const tier = summary.loading ? undefined : summary.data?.subscription ?? null;
+  const plan = knownPlanLabel(tier, quota, loading);
 
   useEffect(() => {
     trackEvent({ name: 'billing_page_viewed' });
@@ -46,9 +58,9 @@ export default function BillingPage() {
               <Card>
                 <div className="mb-4 flex items-start justify-between">
                   <div>
-                    <h2 className="mb-1 font-display text-2xl font-bold text-foreground">
-                      {planLabel(null, quota?.is_beta)} plan
-                    </h2>
+                    {plan && (
+                      <h2 className="mb-1 font-display text-2xl font-bold text-foreground">{plan} plan</h2>
+                    )}
                     <p className="text-body-sm text-muted-foreground">Your current plan</p>
                   </div>
                   <Badge tone="success">Active</Badge>

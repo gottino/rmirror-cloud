@@ -28,3 +28,15 @@ export function cardLead(node: Pick<NotebookTreeNode, 'latest_title' | 'preview'
   }
   return { title, text };
 }
+
+/**
+ * The page a `?page=` link asks for, in 1..totalPages: 0 or a negative number lands on page 1,
+ * a number past the end on the last page. Null for anything that is not a whole number, or an
+ * empty notebook, so no window is fetched in vain.
+ */
+export function targetPageNumber(param: string | null, totalPages: number | null): number | null {
+  if (param === null || !/^\s*-?\d+\s*$/.test(param)) return null;
+  if (totalPages !== null && totalPages < 1) return null;
+  const n = Math.max(1, parseInt(param, 10));
+  return totalPages !== null ? Math.min(n, totalPages) : n;
+}

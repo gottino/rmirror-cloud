@@ -66,9 +66,10 @@ export function applyTick(groups: TodoPageGroup[], id: number, completed: boolea
 }
 
 export function shiftCounts(counts: TodoCounts, completed: boolean): TodoCounts {
+  // Never below 0: a rollback racing a refresh could otherwise show "-1 open todos"
   return completed
-    ? { ...counts, open: counts.open - 1, done: counts.done + 1 }
-    : { ...counts, open: counts.open + 1, done: counts.done - 1 };
+    ? { ...counts, open: Math.max(0, counts.open - 1), done: counts.done + 1 }
+    : { ...counts, open: counts.open + 1, done: Math.max(0, counts.done - 1) };
 }
 
 /** The todos a group shows in a tab; todos ticked in this view stay in the open tab. */

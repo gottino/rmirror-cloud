@@ -8,6 +8,7 @@ import { Loader2, X } from 'lucide-react';
 import { getNotebook, getNotebookPages, getNotebooksTree, getIntegrations, getPagePdf, exportNotebook, QuotaExceededError, searchNotebooks, type NotebookWithPages, type QuotaStatus, type SearchResponse } from '@/lib/api';
 import { useNotebookPages, useLoadMoreSentinel, type FetchPagesWindow } from '@/lib/useNotebookPages';
 import { folderChainOf } from '@/lib/folders';
+import { targetPageNumber } from '@/lib/pageMeta';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { AppShell } from '@/components/shell/AppShell';
 import { QuotaExceededModal } from '@/components/QuotaExceededModal';
@@ -159,14 +160,13 @@ function NotebookPageContent() {
     if (found) setTimeout(() => scrollToPage(pageNumber), 100);
   }, [loadPagesUntil, scrollToPage]);
 
-  // Scroll to target page when navigating from search results (?page=N)
+  // Scroll to target page when navigating from search results (?page=N), clamped to the notebook
+  const knownTotal = notebook?.page_counts?.total_pages ?? null;
   useEffect(() => {
-    if (notebookId === null || !targetPage) return;
-    const pageNum = parseInt(targetPage, 10);
-    if (!isNaN(pageNum)) {
-      void goToPage(pageNum);
-    }
-  }, [notebookId, targetPage, goToPage]);
+    if (notebookId === null) return;
+    const pageNum = targetPageNumber(targetPage, knownTotal);
+    if (pageNum !== null) void goToPage(pageNum);
+  }, [notebookId, targetPage, knownTotal, goToPage]);
 
   // Handle export
   const handleExport = async (format: 'markdown' | 'pdf') => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planLabel, quotaFigures, quotaState, formatQuotaDate } from '../../lib/plan';
+import { planLabel, knownPlanLabel, quotaFigures, quotaState, formatQuotaDate } from '../../lib/plan';
 
 describe('planLabel', () => {
   it.each([
@@ -47,6 +47,24 @@ describe('quotaFigures', () => {
     expect(f.left).toBeNull();
     expect(f.percent).toBe(0);
     expect(f.unlimited).toBe(false);
+  });
+});
+
+describe('knownPlanLabel', () => {
+  it('is null until the tier is known', () => {
+    expect(knownPlanLabel(undefined, { is_beta: true }, false)).toBeNull();
+  });
+  it('names a paid tier without waiting for the quota', () => {
+    expect(knownPlanLabel('pro', null, true)).toBe('Pro');
+    expect(knownPlanLabel('enterprise', null, true)).toBe('Enterprise');
+  });
+  it('waits for the quota before choosing between Free and Beta', () => {
+    expect(knownPlanLabel('free', null, true)).toBeNull();
+    expect(knownPlanLabel('free', { is_beta: true }, false)).toBe('Beta');
+    expect(knownPlanLabel('free', { is_beta: false }, false)).toBe('Free');
+  });
+  it('falls back to the quota when the tier could not be loaded', () => {
+    expect(knownPlanLabel(null, { is_beta: true }, false)).toBe('Beta');
   });
 });
 

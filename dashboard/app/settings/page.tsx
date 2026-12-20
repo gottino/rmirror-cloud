@@ -8,7 +8,7 @@ import { AppShell } from '@/components/shell/AppShell';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { trackEvent } from '@/lib/analytics';
 import { useQuota } from '@/lib/quota-context';
-import { planLabel } from '@/lib/plan';
+import { knownPlanLabel } from '@/lib/plan';
 import { parseServerDate } from '@/lib/serverDate';
 import { formatDay } from '@/lib/dates';
 import { Button, Card, Input, Modal, PageHeader } from '@/components/ui';
@@ -19,7 +19,7 @@ export default function SettingsPage() {
   const getToken = useApiToken();
   const { user: clerkUser } = useUser();
   const router = useRouter();
-  const { quota } = useQuota();
+  const { quota, loading: quotaLoading } = useQuota();
   const [dataSummary, setDataSummary] = useState<AccountDataSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -153,7 +153,7 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between py-2">
                     <dt className="text-body-sm text-muted-foreground">Plan</dt>
                     <dd className="m-0 text-body-sm font-medium text-foreground">
-                      {planLabel(dataSummary?.subscription, quota?.is_beta)}
+                      {knownPlanLabel(loading ? undefined : dataSummary?.subscription ?? null, quota, quotaLoading)}
                     </dd>
                   </div>
                 </dl>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => {
@@ -10,6 +10,8 @@ const h = vi.hoisted(() => {
   waitlist: null as unknown,
   users: null as unknown,
   quota: null as unknown,
+  quotaLoading: false,
+  tier: 'free',
   loaded: true,
   userId: 'admin_1' as string | null,
   getAdminUsers: vi.fn(),
@@ -32,11 +34,11 @@ vi.mock('@/components/shell/AppShell', () => ({ AppShell: ({ children }: { child
 vi.mock('@/lib/useApiToken', () => ({ isDevAuthMode: () => false, useApiToken: () => h.getToken }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('@/lib/quota-context', () => ({
-  useQuota: () => ({ quota: h.quota, loading: false, error: null, refetch: async () => {} }),
+  useQuota: () => ({ quota: h.quota, loading: h.quotaLoading, error: null, refetch: async () => {} }),
 }));
 vi.mock('@/lib/api', () => ({
   getAccountDataSummary: vi.fn(async () => ({
-    notebooks: 3, pages: 20, files: 5, integrations: [], member_since: '2026-01-05T10:00:00', subscription: 'free',
+    notebooks: 3, pages: 20, files: 5, integrations: [], member_since: '2026-01-05T10:00:00', subscription: h.tier,
   })),
   exportAccountData: vi.fn(),
   deleteAccount: (...args: unknown[]) => h.deleteAccount(...args),
@@ -55,6 +57,8 @@ const betaQuota = { is_beta: true, used: 12, limit: 200, reset_at: '2027-01-01T0
 beforeEach(() => {
   vi.clearAllMocks();
   h.quota = betaQuota;
+  h.quotaLoading = false;
+  h.tier = 'free';
   h.loaded = true;
   h.userId = 'admin_1';
   h.getAdminUsers.mockImplementation(async () => h.users);
@@ -62,6 +66,21 @@ beforeEach(() => {
 });
 
 describe('Settings', () => {
+  it('shows Enterprise for an enterprise account', async () => {
+    h.tier = 'enterprise';
+    render(<SettingsPage />);
+    expect(await screen.findByText('Enterprise')).toBeInTheDocument();
+  });
+
+  it('shows no plan until the quota says whether the account is in the beta', async () => {
+    h.quota = null;
+    h.quotaLoading = true;
+    render(<SettingsPage />);
+    await screen.findByText('Plan');
+    expect(screen.queryByText('Free')).toBeNull();
+    expect(screen.queryByText('Beta')).toBeNull();
+  });
+
   it('shows the plan as "Beta"', async () => {
     render(<SettingsPage />);
     expect(await screen.findByText('Plan')).toBeInTheDocument();
@@ -99,9 +118,24 @@ describe('Settings', () => {
 });
 
 describe('Billing', () => {
-  it('heads the card "Beta plan" and has no launch date', () => {
+  it('heads the card with the plan of the account tier, for every tier', async () => {
+    h.tier = 'enterprise';
     render(<BillingPage />);
-    expect(screen.getByRole('heading', { name: 'Beta plan' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Enterprise plan' })).toBeInTheDocument();
+    expect(screen.queryByText(/Free plan|Beta plan/)).toBeNull();
+  });
+
+  it('names no plan while the quota is loading, so a beta user never reads "Free" first', async () => {
+    h.quota = null;
+    h.quotaLoading = true;
+    render(<BillingPage />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(screen.queryByText(/Free plan|Free\b/)).toBeNull();
+  });
+
+  it('heads the card "Beta plan" and has no launch date', async () => {
+    render(<BillingPage />);
+    expect(await screen.findByRole('heading', { name: 'Beta plan' })).toBeInTheDocument();
     expect(screen.queryByText(/Launching|March 2026/)).toBeNull();
     expect(screen.getByText('200 pages transcribed a month')).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
