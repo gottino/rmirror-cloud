@@ -21,9 +21,11 @@ Read-only SQL for production, to run after --apply:
 """
 
 import argparse
+import sys
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
@@ -61,18 +63,40 @@ def backfill_page_titles(db: Session, *, apply: bool, batch_size: int = 500) -> 
         if not pages:
             return report
         last_id = pages[-1].id
+        changes = []
         for page in pages:
             report.scanned += 1
             if apply_page_title(page):
                 report.changed += 1
+                changes.append((page.id, page.title, page.written_on))
             if page.title is not None:
                 report.titled += 1
             if page.written_on is not None:
                 report.dated += 1
         if apply:
+            # Write through Core with updated_at set to itself: the ORM would
+            # fire Page.updated_at's onupdate and make old pages look edited.
+            db.expire_all()  # drop the ORM-side edits; the Core update replaces them
+            for page_id, title, written_on in changes:
+                db.execute(
+                    update(Page)
+                    .where(Page.id == page_id)
+                    .values(title=title, written_on=written_on, updated_at=Page.updated_at)
+                    .execution_options(synchronize_session=False)
+                )
             db.commit()
         else:
             db.rollback()
+
+
+def _batch_size(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        number = 0
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be an integer of at least 1")
+    return number
 
 
 def _pct(part: int, whole: int) -> float:
@@ -82,12 +106,17 @@ def _pct(part: int, whole: int) -> float:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Backfill page titles and written dates.")
     parser.add_argument("--apply", action="store_true", help="write the changes (default: report only)")
-    parser.add_argument("--batch-size", type=int, default=500)
+    parser.add_argument("--batch-size", type=_batch_size, default=500)
     args = parser.parse_args(argv)
 
     db = SessionLocal()
     try:
         report = backfill_page_titles(db, apply=args.apply, batch_size=args.batch_size)
+    except SQLAlchemyError as exc:
+        # Print the class only: the message carries bound parameters (titles).
+        db.rollback()
+        print(f"backfill failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
     finally:
         db.close()
     print(

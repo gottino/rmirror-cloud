@@ -54,6 +54,46 @@ def test_removed_pages_are_included(db, seeded):
     db.query(Page).filter(Page.page_uuid == "p1").update({"removed_at": datetime.utcnow()})
     db.commit()
     assert backfill_page_titles(db, apply=True).changed == 1
+    db.expire_all()
+    titled = db.query(Page).filter(Page.title.isnot(None)).one()
+    assert titled.page_uuid == "p1"
+    assert titled.title == "Worktop samples"
+
+
+def test_apply_keeps_updated_at(db, seeded):
+    from datetime import datetime
+
+    old = datetime(2025, 1, 2, 3, 4, 5)
+    db.query(Page).update({"updated_at": old})
+    db.commit()
+    assert backfill_page_titles(db, apply=True).changed == 1
+    db.expire_all()
+    assert db.query(Page).filter(Page.title.isnot(None)).count() == 1
+    assert {p.updated_at for p in db.query(Page).all()} == {old}
+
+
+def test_main_reports_database_errors_without_details(capsys):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    secret = "Private heading"
+    with patch("app.jobs.backfill_page_titles.SessionLocal") as factory, patch(
+        "app.jobs.backfill_page_titles.backfill_page_titles",
+        side_effect=SQLAlchemyError(f"UPDATE pages SET title='{secret}'"),
+    ):
+        assert main(["--apply"]) == 1
+    captured = capsys.readouterr()
+    assert captured.err.strip() == "backfill failed: SQLAlchemyError"
+    assert secret not in captured.out + captured.err
+    factory.return_value.rollback.assert_called_once()
+    factory.return_value.close.assert_called_once()
+
+
+@pytest.mark.parametrize("value", ["0", "-5", "x"])
+def test_main_rejects_bad_batch_size(value, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--batch-size", value])
+    assert exit_info.value.code != 0
+    assert "batch-size" in capsys.readouterr().err
 
 
 def test_main_closes_its_session():
