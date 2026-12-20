@@ -46,9 +46,31 @@ describe('stripSnippet', () => {
 });
 
 describe('transcriptForDisplay', () => {
-  it('drops a first line that repeats the title exactly (markers and case aside)', () => {
+  it('drops a first heading that repeats the title (markers aside)', () => {
     expect(transcriptForDisplay('# Feedback notes\n\nBody text', 'Feedback notes')).toBe('Body text');
-    expect(transcriptForDisplay('\n  **FEEDBACK notes**  \nBody', 'Feedback notes')).toBe('Body');
+    expect(transcriptForDisplay('# **Call with _Marta_**\nBody', 'Call with Marta')).toBe('Body');
+  });
+
+  // The title is derived by backend/app/services/page_title.py#derive_title: the
+  // first heading (levels 1 to 3) that is not a date line, cleaned by _clean_heading
+  it('finds the title heading after the date line and rule, as the backend does', () => {
+    const text = '**Date: 16-11-2026**\n---\n## Worktop samples\nOak, oiled';
+    expect(transcriptForDisplay(text, 'Worktop samples')).toBe('**Date: 16-11-2026**\n---\nOak, oiled');
+  });
+
+  it('skips a date heading and matches a heading cleaned like the backend cleans it', () => {
+    const text = '## 20-11-2026\n### `Plan` ~~old~~ new, 21-11-2026 ##\nBody';
+    expect(transcriptForDisplay(text, 'Plan old new, 21-11-2026')).toBe('## 20-11-2026\nBody');
+  });
+
+  it('never drops a list item or task, even when its text is the title', () => {
+    expect(transcriptForDisplay('* Feedback notes\nBody', 'Feedback notes')).toBe('* Feedback notes\nBody');
+    expect(transcriptForDisplay('- [ ] Feedback notes\nBody', 'Feedback notes')).toBe('- [ ] Feedback notes\nBody');
+    expect(transcriptForDisplay('**Feedback notes**\nBody', 'Feedback notes')).toBe('**Feedback notes**\nBody');
+  });
+
+  it('keeps a heading deeper than level 3, which is never the title', () => {
+    expect(transcriptForDisplay('#### Feedback notes\nBody', 'Feedback notes')).toBe('#### Feedback notes\nBody');
   });
 
   it('keeps a first line that only resembles the title', () => {
@@ -58,6 +80,7 @@ describe('transcriptForDisplay', () => {
 
   it('keeps everything without a title', () => {
     expect(transcriptForDisplay('# Feedback notes\nBody', null)).toBe('# Feedback notes\nBody');
+    expect(transcriptForDisplay('**Date: 16-11-2026**\n# Feedback notes\nBody', '')).toBe('**Date: 16-11-2026**\n# Feedback notes\nBody');
   });
 
   it('drops a wrapping code fence', () => {
