@@ -1,15 +1,18 @@
 'use client';
 
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import { createElement, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import type { Page } from '@/lib/api';
 import { pageState } from '@/lib/pageState';
 import { useObjectUrl } from '@/lib/useObjectUrl';
 import { cn } from '@/lib/cn';
 import { SentTo } from '@/components/SentTo';
+import { transcriptForDisplay } from '@/lib/markdownText';
 
 export interface PageBodyProps {
   page: Pick<Page, 'id' | 'ocr_status' | 'ocr_text'> & {
+    /** The page's derived title; a first transcript line that repeats it is not shown again. */
+    title?: string | null;
     sent_to?: string[] | null;
     page_number?: number;
     /** A notebook page's PDF key; the original is offered only when set. */
@@ -21,6 +24,31 @@ export interface PageBodyProps {
   now?: Date;
   /** Fetches the page's PDF; called once, the first time "Original page" is used. Without it no original is offered. */
   loadPdf?: (pageId: number) => Promise<Blob>;
+  /** Level of the heading the body sits under (Stream entry 3, Stream sub-page 4, notebook page 2). */
+  headingLevel?: number;
+}
+
+/**
+ * Markdown headings inside a transcript are modest text below the entry's own heading, never an
+ * h1 or h2: `#` a strong line slightly larger than the body, lower levels strong body text.
+ */
+function transcriptHeadings(entryLevel: number): Components {
+  const heading = (depth: number) =>
+    function TranscriptHeading({ children }: { children?: ReactNode }) {
+      const level = Math.min(6, Math.max(3, entryLevel + depth));
+      const className = depth === 1
+        ? 'mb-1 mt-5 font-sans text-xl font-semibold leading-snug text-foreground'
+        : 'mb-1 mt-4 font-sans text-lg font-semibold leading-snug text-foreground';
+      return createElement(`h${level}`, { className }, children);
+    };
+  return {
+    h1: heading(1),
+    h2: heading(2),
+    h3: heading(3),
+    h4: heading(3),
+    h5: heading(3),
+    h6: heading(3),
+  };
 }
 
 const action = 'text-sm underline underline-offset-4 hover:text-muted-foreground disabled:no-underline';
@@ -54,7 +82,7 @@ function CopyButton({ source }: { source: string }) {
  * Everything under a page's heading: the transcript (or the line that stands in for it),
  * where it was sent, the actions and the original page. Shared by the notebook and the Stream.
  */
-export const PageBody = memo(function PageBody({ page, loadPdf, now }: PageBodyProps) {
+export const PageBody = memo(function PageBody({ page, loadPdf, now, headingLevel = 3 }: PageBodyProps) {
   const state = pageState(page, now);
   const [showPdf, setShowPdf] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
@@ -85,13 +113,16 @@ export const PageBody = memo(function PageBody({ page, loadPdf, now }: PageBodyP
     }
   }, [showPdf, loadPdf, page.id, setPdfBlob]);
 
+  // The stored text is what is copied; the screen drops a fence and a repeated title line
   const markdown = page.ocr_text ?? '';
+  const shown = transcriptForDisplay(markdown, page.title);
+  const components = useMemo(() => transcriptHeadings(headingLevel), [headingLevel]);
 
   return (
     <>
       {state.kind === 'text' ? (
-        <div className="prose prose-lg mt-3 max-w-none text-foreground prose-headings:font-display prose-headings:text-foreground prose-p:text-foreground prose-ul:text-foreground prose-ol:text-foreground prose-li:text-foreground prose-strong:text-foreground prose-a:text-foreground">
-          <ReactMarkdown>{markdown.replace(/^```\w*\n?/, '').replace(/\n?```$/, '').replace(/\n/g, '  \n')}</ReactMarkdown>
+        <div className="prose prose-lg mt-3 max-w-none text-foreground prose-p:text-foreground prose-ul:text-foreground prose-ol:text-foreground prose-li:text-foreground prose-strong:text-foreground prose-a:text-foreground">
+          <ReactMarkdown components={components}>{shown.replace(/\n/g, '  \n')}</ReactMarkdown>
         </div>
       ) : (
         <p className={cn('mt-1 text-sm', state.kind === 'busy' || state.kind === 'failed' ? 'text-status-wait' : 'text-muted-foreground')}>

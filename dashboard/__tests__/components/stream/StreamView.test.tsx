@@ -55,6 +55,27 @@ describe('StreamView', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Yesterday' })).toBeInTheDocument();
   });
 
+  it('keeps one h1 when transcripts contain markdown headings, and drops a repeated title line', async () => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 30).toISOString();
+    getRecentPages.mockResolvedValue(
+      response({
+        items: [
+          page({ arrived_at: today, title: 'Feedback notes', ocr_text: '# Feedback notes\n\n# Part one\nText' }),
+          page({ notebook_id: 2, notebook_name: 'Journal', arrived_at: today, ocr_text: '# Heading\n## Sub\nMore' }),
+        ],
+        today_count: 2,
+      })
+    );
+    const { container } = render(<StreamView folder={null} folderName={null} />);
+    await screen.findByRole('heading', { level: 1, name: '2 pages today.' });
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(container.querySelectorAll('article h1, article h2')).toHaveLength(0);
+    expect(screen.getByRole('heading', { level: 4, name: 'Part one' })).toBeInTheDocument();
+    // The title shows once, in the entry heading
+    expect(screen.getAllByText('Feedback notes')).toHaveLength(1);
+  });
+
   it('shows the quiet line when nothing came today', async () => {
     const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
     getRecentPages.mockResolvedValue(response({ items: [page({ arrived_at: old })], today_count: 0 }));

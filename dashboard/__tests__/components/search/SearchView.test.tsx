@@ -72,6 +72,18 @@ function props(over: Partial<SearchViewProps> = {}): SearchViewProps {
 
 beforeEach(() => vi.clearAllMocks());
 
+describe('snippets without markdown markers', () => {
+  it('strips markers and keeps the highlight on the matched word', () => {
+    const text = '# Handoff checklist **Date: 3 Dec** three oak samples';
+    const at = text.indexOf('oak');
+    render(<SearchView {...props({ results: [result({ matched_pages: [matched({ snippet: { text, highlights: [[at, at + 3]] } })] })] })} />);
+    expect(screen.getByText(/Handoff checklist Date: 3 Dec three/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/[#*]/);
+    const mark = Array.from(document.querySelectorAll('mark')).find((m) => m.closest('p'));
+    expect(mark).toHaveTextContent(/^oak$/);
+  });
+});
+
 describe('SearchView', () => {
   it('shows date tabs with the current one selected and a clear button', () => {
     render(<SearchView {...props({ range: 'month' })} />);

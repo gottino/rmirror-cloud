@@ -27,7 +27,7 @@ function SubPage({ page, now, first, loadPdf }: { page: RecentPage; now: Date; f
           <span className="text-sm font-normal text-muted-foreground">{formatWrittenOn(page.written_on, now)}</span>
         )}
       </h4>
-      <PageBody page={page} loadPdf={loadPdf} now={now} />
+      <PageBody page={page} loadPdf={loadPdf} now={now} headingLevel={4} />
     </section>
   );
 }
@@ -67,7 +67,7 @@ export function StreamEntry({ run, now = new Date(), loadPdf }: StreamEntryProps
           {meta && <span className="text-[14.5px] font-normal tracking-normal text-muted-foreground">{meta}</span>}
         </h3>
         {run.pages.length === 1 ? (
-          <PageBody page={first} loadPdf={loadPdf} now={now} />
+          <PageBody page={first} loadPdf={loadPdf} now={now} headingLevel={3} />
         ) : (
           run.pages.map((page, i) => <SubPage key={page.id} page={page} now={now} first={i === 0} loadPdf={loadPdf} />)
         )}

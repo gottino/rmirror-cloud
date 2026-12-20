@@ -16,6 +16,7 @@ import { NotebookHeader } from '@/components/notebook/NotebookHeader';
 import { NotSyncedNotice } from '@/components/notebook/NotSyncedNotice';
 import { NotebookPageEntry } from '@/components/notebook/NotebookPageEntry';
 import { Skeleton } from '@/components/Skeleton';
+import { Snippet } from '@/components/search/SearchHit';
 import { Button, Modal, buttonClasses } from '@/components/ui';
 
 function NotebookPageContent() {
@@ -344,7 +345,7 @@ function NotebookPageContent() {
                     className="block w-full border-b border-border py-3 text-left hover:bg-muted"
                   >
                     <span className="block font-display text-base font-bold text-foreground">Page {matchedPage.page_number}</span>
-                    <span className="block text-sm text-muted-foreground">{matchedPage.snippet.text}</span>
+                    <span className="block text-sm text-muted-foreground"><Snippet snippet={matchedPage.snippet} /></span>
                   </button>
                 ))}
               </div>

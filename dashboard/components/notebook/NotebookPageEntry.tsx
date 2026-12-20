@@ -27,7 +27,7 @@ export const NotebookPageEntry = memo(function NotebookPageEntry({ page, loadPdf
   return (
     <section id={`page-${page.page_number}`} className="scroll-mt-6 max-w-[720px] border-b border-border py-7">
       <PageHeading page={page} />
-      <PageBody page={page} loadPdf={loadPdf} />
+      <PageBody page={page} loadPdf={loadPdf} headingLevel={2} />
     </section>
   );
 });

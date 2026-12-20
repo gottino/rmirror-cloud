@@ -1,4 +1,5 @@
 import type { NotebookTreeNode, SyncProgress } from '@/lib/api';
+import { stripMarkers } from '@/lib/markdownText';
 
 export type LibraryView = 'stream' | 'cards' | 'list';
 
@@ -88,6 +89,8 @@ export function plainExcerpt(markdown: string | null): string {
         .replace(/(^|\W)(_{1,2})(?=\S)([^_]+?)\2(?!\w)/g, '$1$3')
         .replace(/`([^`]+)`/g, '$1')
     )
+    // Whatever a cut-off preview leaves unclosed (`**Date: …`, a heading run mid-line)
+    .map((line) => stripMarkers(line).text)
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim();

@@ -41,4 +41,39 @@ describe('PageBody', () => {
     rerender(<PageBody page={{ ...base, has_pdf: false }} loadPdf={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Original page' })).toBeNull();
   });
+
+  describe('markdown headings in a transcript', () => {
+    const md = '# Feedback notes\n\nIntro\n\n# Big part\n\n## Smaller part\n\n### Smallest';
+
+    it('never renders h1 or h2; levels start below the entry heading', () => {
+      const { container } = render(<PageBody page={{ ...base, ocr_text: md }} headingLevel={3} />);
+      expect(container.querySelectorAll('h1, h2, h3')).toHaveLength(0);
+      expect(screen.getByRole('heading', { level: 4, name: 'Big part' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 5, name: 'Smaller part' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 6, name: 'Smallest' })).toBeInTheDocument();
+    });
+
+    it('stays at h6 or below however deep the entry is', () => {
+      const { container } = render(<PageBody page={{ ...base, ocr_text: md }} headingLevel={5} />);
+      expect(container.querySelectorAll('h1, h2, h3, h4, h5')).toHaveLength(0);
+      expect(screen.getAllByRole('heading', { level: 6 }).length).toBeGreaterThan(0);
+    });
+
+    it('drops the first line when it repeats the page title, but copies the whole transcript', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+      render(<PageBody page={{ ...base, ocr_text: md, title: 'Feedback notes' }} headingLevel={3} />);
+      expect(screen.queryByText('Feedback notes')).toBeNull();
+      expect(screen.getByText('Intro')).toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy as Markdown' }));
+      });
+      expect(writeText).toHaveBeenCalledWith(md);
+    });
+
+    it('keeps a first line that differs from the title', () => {
+      render(<PageBody page={{ ...base, ocr_text: md, title: 'Feedback' }} headingLevel={3} />);
+      expect(screen.getByRole('heading', { name: 'Feedback notes' })).toBeInTheDocument();
+    });
+  });
 });

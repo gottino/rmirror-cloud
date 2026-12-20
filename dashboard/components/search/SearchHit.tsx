@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { SearchResult } from '@/lib/api';
 import { findRanges, folderOf, markRanges, PAGES_PER_HIT, type Segment } from '@/lib/searchView';
 import { formatWrittenOn } from '@/lib/pageMeta';
+import { stripSnippet } from '@/lib/markdownText';
 
 /** Text with its marked segments in <mark>; never HTML. */
 export function Marked({ segments }: { segments: Segment[] }) {
@@ -18,6 +19,12 @@ export function Marked({ segments }: { segments: Segment[] }) {
       )}
     </>
   );
+}
+
+/** A snippet without markdown markers, its highlights moved with the text. */
+export function Snippet({ snippet }: { snippet: { text: string; highlights: [number, number][] } }) {
+  const plain = stripSnippet(snippet);
+  return <Marked segments={markRanges(plain.text, plain.highlights)} />;
 }
 
 export const markQuery = (text: string, query: string) => markRanges(text, findRanges(text, query));
@@ -62,7 +69,7 @@ export function SearchHit({ result, query, now = new Date() }: SearchHitProps) {
             )}
           </b>
           <p className="text-[15.5px] leading-normal text-muted-foreground group-hover:text-foreground">
-            <Marked segments={markRanges(p.snippet.text, p.snippet.highlights)} />
+            <Snippet snippet={p.snippet} />
           </p>
         </Link>
       ))}

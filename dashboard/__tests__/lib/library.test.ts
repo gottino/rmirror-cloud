@@ -36,6 +36,15 @@ describe('plainExcerpt', () => {
   });
 });
 
+describe('plainExcerpt, truncated previews', () => {
+  it('drops markers a cut-off preview leaves unclosed, and a heading run on a later line', () => {
+    expect(plainExcerpt('# Handoff checklist **Date: 14 Nov 2026, notes on `oak...')).toBe(
+      'Handoff checklist Date: 14 Nov 2026, notes on oak...'
+    );
+    expect(plainExcerpt('Intro line ## Next part')).toBe('Intro line Next part');
+  });
+});
+
 describe('plainExcerpt, inline Markdown', () => {
   it('strips underscore emphasis, links and quote marks', () => {
     expect(plainExcerpt('> _Note_: see [the plan](https://x.y) __now__')).toBe('Note: see the plan now');
