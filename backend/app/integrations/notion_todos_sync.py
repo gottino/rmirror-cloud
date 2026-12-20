@@ -53,6 +53,11 @@ def _schema_cache_put(key: tuple, schema: Dict[str, Any]) -> None:
         _SCHEMA_CACHE[key] = (time.monotonic(), schema)
 
 
+def _schema_cache_evict(key: tuple) -> None:
+    with _SCHEMA_CACHE_LOCK:
+        _SCHEMA_CACHE.pop(key, None)
+
+
 def clear_schema_cache() -> None:
     with _SCHEMA_CACHE_LOCK:
         _SCHEMA_CACHE.clear()
@@ -93,6 +98,8 @@ class NotionTodosSyncTarget(SyncTarget):
         self.use_status_property = use_status_property
         self._schema: Optional[Dict[str, Any]] = None
         self.verify_ssl = verify_ssl
+        # Set by remote_states when the page cap cut the query short
+        self.truncated = False
 
         # Create httpx client with SSL verification control
         if not verify_ssl:
@@ -327,7 +334,11 @@ class NotionTodosSyncTarget(SyncTarget):
             return None
 
     def _page_done(
-        self, page: Dict[str, Any], changed_property_ids: list[str] | None = None
+        self,
+        page: Dict[str, Any],
+        changed_property_ids: list[str] | None = None,
+        *,
+        unknown_when_disagreeing: bool = False,
     ) -> bool | None:
         """Done-ness of a page as read: None when archived or trashed.
 
@@ -342,6 +353,10 @@ class NotionTodosSyncTarget(SyncTarget):
         status = self._status_done(page)
         if status is None or status == checkbox:
             return checkbox
+        if unknown_when_disagreeing:
+            # Only the page's last_edited_time is known here, which cannot say whether the
+            # checkbox or the status changed last: report nothing rather than guess.
+            return None
 
         changed = set(changed_property_ids or [])
         _, status_prop = self._status_property(page)
@@ -355,7 +370,7 @@ class NotionTodosSyncTarget(SyncTarget):
     async def remote_states(self, since: datetime) -> Dict[str, bool]:
         """Page id -> done, for pages of the database edited since ``since``.
 
-        A page whose done-ness is unknown (archived, trashed) is left out. A
+        A page whose done-ness is unknown (archived, trashed, or checkbox and status disagreeing) is left out. A
         failed query or schema fetch raises, so the caller never mistakes a
         failed read for "nothing changed".
         """
@@ -371,6 +386,7 @@ class NotionTodosSyncTarget(SyncTarget):
         }
         self._load_schema()  # raises when unreadable; cached for the pages below
         states: Dict[str, bool] = {}
+        self.truncated = False
         for _ in range(REMOTE_STATES_MAX_PAGES):
             # Same query endpoint (and version) the notebook target uses: the SDK's
             # data_sources.query() does not work with databases created through
@@ -389,13 +405,14 @@ class NotionTodosSyncTarget(SyncTarget):
             response.raise_for_status()
             data = response.json()
             for page in data.get("results", []):
-                done = self._page_done(page)
+                done = self._page_done(page, unknown_when_disagreeing=True)
                 if done is not None and page.get("id"):
                     states[page["id"]] = done
             if not data.get("has_more") or not data.get("next_cursor"):
                 return states
             body["start_cursor"] = data["next_cursor"]
-        raise RuntimeError("Notion database has too many recently edited pages to read in one run")
+        self.truncated = True  # the cap was reached: the caller applies what was read
+        return states
 
     async def check_duplicate(self, content_hash: str) -> Optional[str]:
         """
@@ -477,6 +494,10 @@ class NotionTodosSyncTarget(SyncTarget):
             )
 
         except Exception as e:
+            if getattr(e, "status", None) == 400:
+                # A validation error may mean the property options changed: read the schema again.
+                self._schema = None
+                _schema_cache_evict(_schema_cache_key(self.database_id, self.access_token))
             self.logger.error(f"Error updating todo: {e}")
             return SyncResult(status=SyncStatus.FAILED, error_message=str(e))
 

@@ -884,7 +884,7 @@ class TestRemoteStates:
     async def test_uses_the_done_rule_and_follows_the_cursor(self):
         fake = FakeNotion()
         p1 = self._page(fake, "p1", "In progress")
-        p2 = self._page(fake, "p2", "Done")
+        p2 = self._page(fake, "p2", "Done", completed=True)
         p3 = self._page(fake, "p3", None, completed=True, has_status=False)
         with patch(
             "app.integrations.notion_todos_sync.httpx.post",
@@ -903,8 +903,8 @@ class TestRemoteStates:
     @pytest.mark.asyncio
     async def test_archived_pages_are_left_out(self):
         fake = FakeNotion()
-        gone = self._page(fake, "gone", "Done", in_trash=True)
-        ok = self._page(fake, "ok", "Done")
+        gone = self._page(fake, "gone", "Done", completed=True, in_trash=True)
+        ok = self._page(fake, "ok", "Done", completed=True)
         with patch("app.integrations.notion_todos_sync.httpx.post", return_value=_query_response([gone, ok])):
             states = await make_target(fake).remote_states(datetime(2026, 12, 20, 10, 0, 0))
         assert states == {"ok": True}
@@ -915,3 +915,46 @@ class TestRemoteStates:
         with patch("app.integrations.notion_todos_sync.httpx.post", return_value=_query_response([], status_code=429)):
             with pytest.raises(Exception):
                 await make_target(fake).remote_states(datetime(2026, 12, 20, 10, 0, 0))
+
+    @pytest.mark.asyncio
+    async def test_a_page_whose_checkbox_and_status_disagree_is_left_out(self):
+        fake = FakeNotion()
+        disagree = self._page(fake, "d", "In progress", completed=True)
+        agree = self._page(fake, "a", "Done", completed=True)
+        with patch("app.integrations.notion_todos_sync.httpx.post", return_value=_query_response([disagree, agree])):
+            states = await make_target(fake).remote_states(datetime(2026, 12, 20, 10, 0, 0))
+        assert states == {"a": True}
+
+    @pytest.mark.asyncio
+    async def test_reaching_the_page_cap_returns_what_was_read_and_flags_it(self):
+        import app.integrations.notion_todos_sync as mod
+
+        fake = FakeNotion()
+        page = self._page(fake, "p", "Done", completed=True)
+        with patch.object(mod, "REMOTE_STATES_MAX_PAGES", 2), patch(
+            "app.integrations.notion_todos_sync.httpx.post",
+            return_value=_query_response([page], True, "more"),
+        ):
+            target = make_target(fake)
+            states = await target.remote_states(datetime(2026, 12, 20, 10, 0, 0))
+        assert states == {"p": True} and target.truncated is True
+
+
+class TestValidationErrorEvictsSchema:
+    @pytest.mark.asyncio
+    async def test_a_400_from_update_evicts_the_cached_schema(self):
+        fake = FakeNotion()
+        fake.page(status="In progress", completed=False)
+        target = make_target(fake)
+        await target.update_item("page-1", todo_item(completed=True))
+        assert fake.client.data_sources.retrieve.call_count == 1
+
+        class Validation(Exception):
+            status = 400
+
+        fake.client.pages.update.side_effect = Validation("validation_error")
+        result = await target.update_item("page-1", todo_item(completed=True))
+        assert not result.success
+        fake.client.pages.update.side_effect = None
+        await make_target(fake).update_item("page-1", todo_item(completed=True))
+        assert fake.client.data_sources.retrieve.call_count == 2

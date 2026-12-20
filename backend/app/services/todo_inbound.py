@@ -64,6 +64,17 @@ def _merged_metadata(record: SyncRecord, completed: bool) -> str:
     return json.dumps(meta)
 
 
+def record_is_in_sync(record: SyncRecord, todo: Todo, notebook_uuid: str | None) -> bool:
+    """True when the target's record shows the todo as it is now (success, same fingerprint).
+
+    False means rMirror holds a change this target has not received yet
+    (pending, retrying or failed): the outbound sync owns it.
+    """
+    return record.status == "success" and record.content_hash == fingerprint_todo(
+        todo.text, todo.completed, notebook_uuid, todo.page_number, todo.date_extracted
+    )
+
+
 def apply_remote_completed(
     db: Session, record: SyncRecord, completed: bool, *, requeue_sender: bool = False
 ) -> bool:
@@ -91,9 +102,7 @@ def apply_remote_completed(
     notebook_uuid = (
         db.query(Notebook.notebook_uuid).filter(Notebook.id == todo.notebook_id).scalar()
     )
-    was_in_sync = record.status == "success" and record.content_hash == fingerprint_todo(
-        todo.text, todo.completed, notebook_uuid, todo.page_number, todo.date_extracted
-    )
+    was_in_sync = record_is_in_sync(record, todo, notebook_uuid)
     todo.completed = completed
     queue_sender = requeue_sender or not was_in_sync
     record.metadata_json = _merged_metadata(record, completed)

@@ -3,8 +3,9 @@
 Reads the remote done / open states from Todoist and Notion and applies every
 one that differs, through ``todo_inbound.apply_remote_completed`` (the only
 place a remote state is applied). A todo the remote side does not report (deleted,
-moved, archived, unreadable) is left alone, and so is a todo with a push still
-queued: its local state is newer than the remote one.
+moved, archived, unreadable) is left alone, and so is a todo whose record for
+that target is not in sync (a push is pending, retrying or failed): rMirror's
+state is newer than the remote one and the outbound sync owns it.
 """
 
 import asyncio
@@ -12,12 +13,14 @@ import logging
 from datetime import datetime, timedelta
 from typing import Callable
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.integrations.registry import TODO, create_target
-from app.models.sync_record import IntegrationConfig, SyncQueue
+from app.models.notebook import Notebook
+from app.models.sync_record import IntegrationConfig, SyncRecord
 from app.models.todo import Todo
-from app.services.todo_inbound import apply_remote_completed, find_todo_record
+from app.services.todo_inbound import _id_variants, apply_remote_completed, record_is_in_sync
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +32,8 @@ RECONCILE_TARGETS = ("todoist", "notion-todos")
 LOOKBACK = timedelta(hours=2)
 # Pause between users: be gentle with the provider APIs.
 PAUSE_BETWEEN_USERS_SECONDS = 0.5
+# Ids per IN (...) query (SQLite allows 999 variables; an id has up to 3 variants)
+LOOKUP_CHUNK = 250
 
 
 def _load_target(db: Session, user_id: int, target_name: str):
@@ -50,44 +55,72 @@ def _load_target(db: Session, user_id: int, target_name: str):
     return create_target(target_name, values)
 
 
-def _has_unsent_change(db: Session, todo_id: int) -> bool:
-    return (
-        db.query(SyncQueue.id)
-        .filter(
-            SyncQueue.item_type == TODO,
-            SyncQueue.item_id == str(todo_id),
-            SyncQueue.status.in_(("pending", "processing")),
-        )
-        .first()
-        is not None
-    )
+def _chunks(items: list, size: int = LOOKUP_CHUNK):
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
 
 
-async def reconcile_todo_states(db: Session, user_id: int, target_name: str, since: datetime) -> int:
-    """Apply every remote state that differs. Returns how many todos changed.
+def _apply_states(db: Session, user_id: int, target_name: str, states: dict[str, bool]) -> int:
+    """Apply the remote states that differ; blocking database work (run it off the event loop).
 
-    Raises whatever the target raises when it cannot read the remote states
-    (rate limit included); the caller ends that user's run.
+    Records and todos are looked up in batches, not per task. A state is applied
+    only when this target's record is in sync with the todo as it is now: if it
+    is not (a push is pending, retrying or failed), rMirror holds a change the
+    target has not received, and the outbound sync owns it.
     """
-    target = _load_target(db, user_id, target_name)
-    if target is None:
-        return 0
-    states = await target.remote_states(since)
+    wanted: dict[str, str] = {}  # lower-case id variant -> the id as the remote reported it
+    for external_id in states:
+        for variant in _id_variants(external_id):
+            wanted.setdefault(variant, external_id)
+
+    records: dict[str, SyncRecord] = {}  # remote id -> the preferred record
+    variants = list(wanted)
+    for chunk in _chunks(variants):
+        rows = (
+            db.query(SyncRecord)
+            .filter(
+                SyncRecord.target_name == target_name,
+                SyncRecord.item_type == TODO,
+                SyncRecord.user_id == user_id,
+                func.lower(SyncRecord.external_id).in_(chunk),
+            )
+            .all()
+        )
+        for record in rows:
+            external_id = wanted.get((record.external_id or "").lower())
+            if external_id is None:
+                continue
+            best = records.get(external_id)
+            # same preference as find_todo_record: a successful record, then the lowest id
+            if best is None or (record.status != "success", record.id) < (best.status != "success", best.id):
+                records[external_id] = record
+
+    todo_ids = []
+    for record in records.values():
+        try:
+            todo_ids.append(int(record.item_id))
+        except (TypeError, ValueError):
+            pass
+    todos: dict[int, Todo] = {}
+    for chunk in _chunks(todo_ids):
+        for todo in db.query(Todo).filter(Todo.id.in_(chunk), Todo.user_id == user_id).all():
+            todos[todo.id] = todo
+    notebook_ids = list({t.notebook_id for t in todos.values()})
+    notebook_uuids: dict[int, str] = {}
+    for chunk in _chunks(notebook_ids):
+        for nb_id, nb_uuid in db.query(Notebook.id, Notebook.notebook_uuid).filter(Notebook.id.in_(chunk)):
+            notebook_uuids[nb_id] = nb_uuid
 
     changed = 0
     for external_id, completed in states.items():
+        record = records.get(external_id)
+        if record is None:
+            continue
         try:
-            record = find_todo_record(db, target_name, external_id)
-            if record is None or record.user_id != user_id:
-                continue
-            try:
-                todo_id = int(record.item_id)
-            except (TypeError, ValueError):
-                continue
-            todo = db.query(Todo).filter(Todo.id == todo_id).first()
+            todo = todos.get(int(record.item_id))
             if todo is None or bool(todo.completed) == completed:
                 continue
-            if _has_unsent_change(db, todo_id):
+            if not record_is_in_sync(record, todo, notebook_uuids.get(todo.notebook_id)):
                 continue
             if apply_remote_completed(db, record, completed):
                 changed += 1
@@ -95,6 +128,24 @@ async def reconcile_todo_states(db: Session, user_id: int, target_name: str, sin
             db.rollback()
             logger.error("Todo reconcile could not apply one %s state: %s", target_name, type(exc).__name__)
     return changed
+
+
+async def reconcile_todo_states(db: Session, user_id: int, target_name: str, since: datetime) -> int:
+    """Apply every remote state that differs. Returns how many todos changed.
+
+    Raises whatever the target raises when it cannot read the remote states
+    (rate limit included); the caller ends that user's run. Database work runs
+    on a worker thread, the provider read on the event loop / its own thread.
+    """
+    target = await asyncio.to_thread(_load_target, db, user_id, target_name)
+    if target is None:
+        return 0
+    states = await target.remote_states(since)
+    if getattr(target, "truncated", False) is True:
+        logger.warning("Todo reconcile read a truncated list for user %s (%s)", user_id, target_name)
+    if not states:
+        return 0
+    return await asyncio.to_thread(_apply_states, db, user_id, target_name, states)
 
 
 async def reconcile_all_todo_targets(
@@ -107,6 +158,7 @@ async def reconcile_all_todo_targets(
     Each user runs in its own session and its own try/except: a failure (a 429
     included) ends that user's run for this pass and never the others.
     """
+    # utcnow() is naive but is UTC; the targets treat a naive datetime as UTC.
     now = now or datetime.utcnow()
     since = now - LOOKBACK
 

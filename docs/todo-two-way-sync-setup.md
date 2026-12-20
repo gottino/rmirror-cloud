@@ -24,6 +24,8 @@ client secret, which rMirror already uses for the Todoist connection
 
 ## Notion
 
+Both admin routes below need an admin session (sign in as an admin first).
+
 1. As an admin, call `GET /v1/admin/notion-webhook-setup-url`. It returns only
    the path and query (`/v1/webhooks/notion?setup=...`); the `setup` value is
    valid for 30 minutes. Put the API host in front of it: `https://rmirror.io`

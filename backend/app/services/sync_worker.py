@@ -386,6 +386,7 @@ class SyncWorker:
         # Hourly todo-status reconcile; the first run is an hour after start-up
         # (not at start-up, so a deploy does not hit Todoist / Notion at once).
         self._last_todo_reconcile: float = time.time()
+        self._reconcile_task: Optional[asyncio.Task] = None
         # The loop the worker runs on, set in start(): wake() may be called from threads
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         # Round-robin cursor (last user id handled) for retroactive OCR
@@ -444,6 +445,13 @@ class SyncWorker:
 
         self.running = False
         self._loop = None
+        if self._reconcile_task is not None:
+            self._reconcile_task.cancel()
+            try:
+                await self._reconcile_task
+            except asyncio.CancelledError:
+                pass
+            self._reconcile_task = None
         if self._task:
             self._task.cancel()
             try:
@@ -707,22 +715,30 @@ class SyncWorker:
             db.close()
 
     async def _reconcile_todo_states(self):
-        """Read todo states from Todoist and Notion and apply the ones a webhook missed, about hourly.
+        """Start the hourly todo-status reconcile as its own task; never waits for it.
 
-        With several uvicorn processes only one runs it at a time (a PostgreSQL
-        advisory lock; SQLite needs none). The timestamp is set before the run,
-        so a failing run is not retried before the next hour.
+        It can take minutes with many users, and the poll loop must keep
+        pushing queued items meanwhile. At most one run exists per worker; the
+        timestamp is set when a run starts, so a failing run is not retried
+        before the next hour.
         """
-        from app.jobs.process_pending_pages import advisory_claim
-        from app.services.todo_reconcile import (
-            TODO_RECONCILE_INTERVAL_SECONDS,
-            TODO_RECONCILE_LOCK_CLASS,
-            reconcile_all_todo_targets,
-        )
+        from app.services.todo_reconcile import TODO_RECONCILE_INTERVAL_SECONDS
 
+        if self._reconcile_task is not None and not self._reconcile_task.done():
+            return
         if (time.time() - self._last_todo_reconcile) < TODO_RECONCILE_INTERVAL_SECONDS:
             return
         self._last_todo_reconcile = time.time()
+        self._reconcile_task = asyncio.create_task(self._run_todo_reconcile())
+
+    async def _run_todo_reconcile(self):
+        """Body of the reconcile task: with several uvicorn processes only one runs it at a time
+        (a PostgreSQL advisory lock taken and released here; SQLite needs none)."""
+        from app.jobs.process_pending_pages import advisory_claim
+        from app.services.todo_reconcile import (
+            TODO_RECONCILE_LOCK_CLASS,
+            reconcile_all_todo_targets,
+        )
 
         db: Session = SessionLocal()
         try:
@@ -732,8 +748,9 @@ class SyncWorker:
                 changed = await reconcile_all_todo_targets(SessionLocal)
                 if changed:
                     logger.info("Todo reconcile applied %d remote state change(s)", changed)
+        except asyncio.CancelledError:
+            raise
         except Exception as e:
-            db.rollback()
             logger.error(f"Error reconciling todo states: {type(e).__name__}")
         finally:
             db.close()

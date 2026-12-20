@@ -313,3 +313,16 @@ class TestRemoteStates:
         with patch("httpx.AsyncClient", return_value=client):
             with pytest.raises(Exception):
                 await sync_target.remote_states(datetime(2026, 12, 20, 10, 0, 0))
+
+    @pytest.mark.asyncio
+    async def test_open_list_cut_short_reports_only_open_tasks(self, sync_target):
+        import app.integrations.todoist_sync as mod
+
+        client = self._client_with_gets(
+            _response(body={"results": [{"id": "a"}], "next_cursor": "more"}),
+            _response(body={"items": [{"id": "b"}]}),
+        )
+        with patch.object(mod, "STATES_MAX_PAGES", 1), patch("httpx.AsyncClient", return_value=client):
+            states = await sync_target.remote_states(datetime(2026, 12, 20, 10, 0, 0))
+        # "b" may have been reopened (its open entry was not read): never report it completed
+        assert states == {"a": False} and sync_target.truncated is True

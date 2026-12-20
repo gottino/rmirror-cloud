@@ -30,6 +30,8 @@ class TodoistSyncTarget(SyncTarget):
         super().__init__("todoist")
         self.access_token = access_token
         self.project_id = project_id
+        # Set by remote_states when a size cap cut a list short
+        self.truncated = False
 
     def _headers(self) -> Dict[str, str]:
         return {
@@ -226,6 +228,7 @@ class TodoistSyncTarget(SyncTarget):
         until = datetime.now(timezone.utc)
         fmt = "%Y-%m-%dT%H:%M:%SZ"
         states: Dict[str, bool] = {}
+        self.truncated = False
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             completed_ids: list[str] = []
@@ -236,6 +239,7 @@ class TodoistSyncTarget(SyncTarget):
             ):
                 if task.get("id") is not None:
                     states[str(task["id"])] = False
+            open_truncated = self.truncated
             async for task in self._paged(
                 client,
                 f"{TODOIST_API_URL}/tasks/completed/by_completion_date",
@@ -250,6 +254,10 @@ class TodoistSyncTarget(SyncTarget):
                 if task_id is not None:
                     completed_ids.append(str(task_id))
 
+        if open_truncated:
+            # Open tasks beyond the cap were not read, so a "completed" entry could be a
+            # task that was reopened since: report only what is known to be open.
+            return states
         for task_id in completed_ids:
             states.setdefault(task_id, True)
         return states
@@ -269,7 +277,7 @@ class TodoistSyncTarget(SyncTarget):
             cursor = body.get("next_cursor")
             if not cursor:
                 return
-        raise RuntimeError("Todoist list has too many pages to read in one run")
+        self.truncated = True  # the cap was reached: the caller applies what was read
 
     async def delete_item(self, external_id: str) -> SyncResult:
         """Delete a Todoist task."""
