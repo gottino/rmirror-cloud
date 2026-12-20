@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { getTodosByPage, updateTodo, type TodoCounts, type TodoStatus } from '@/lib/api';
 import { TABS, todosLead } from '@/lib/todos';
 import { useTodos, type FetchTodos, type SaveTick } from '@/lib/useTodos';
-import { publishOpenTodoCount } from '@/lib/useTodoCounts';
+import { publishOpenTodoCount, useCountOwner } from '@/lib/useTodoCounts';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { TodoGroupEntry } from '@/components/todos/TodoGroupEntry';
@@ -76,10 +76,11 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
   const shownCounts = counts ?? lastCounts.current;
 
   // Tell the sidebar the exact number whenever it changes
+  const owner = useCountOwner();
   const open = counts?.open ?? null;
   useEffect(() => {
-    if (open !== null) publishOpenTodoCount(folder, open);
-  }, [open, folder]);
+    if (open !== null) publishOpenTodoCount(folder, open, owner);
+  }, [open, folder, owner]);
 
   // One polite announcement per tick; the failed-save line is an alert of its own
   const [announcement, setAnnouncement] = useState('');
