@@ -319,6 +319,20 @@ class TestSQLiteSearchBackend:
         assert response.total_results >= 1
         assert any(r.notebook_uuid == notebook.notebook_uuid for r in response.results)
 
+    def test_unknown_folder_returns_no_results(self, db: Session, search_user: User, notebook_with_pages):
+        """A folder uuid this user does not have matches nothing and does not raise."""
+        response = search_service.search(
+            db=db,
+            user_id=search_user.id,
+            query="Meeting",
+            skip=0,
+            limit=20,
+            parent_uuid="no-such-folder",
+        )
+
+        assert response.total_results == 0
+        assert response.results == []
+
     def test_finds_pages_by_content(self, db: Session, search_user: User, notebook_with_pages):
         """Should find pages by OCR content."""
         notebook, _ = notebook_with_pages

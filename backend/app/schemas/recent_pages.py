@@ -7,7 +7,10 @@ from pydantic import BaseModel, field_serializer
 
 def _utc_z(value: datetime) -> str:
     aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-    return aware.strftime("%Y-%m-%dT%H:%M:%S.%f").rstrip("0").rstrip(".") + "Z"
+    text = aware.strftime("%Y-%m-%dT%H:%M:%S")
+    if aware.microsecond:
+        text += f".{aware.microsecond:06d}".rstrip("0")
+    return text + "Z"
 
 
 class RecentPage(BaseModel):

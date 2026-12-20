@@ -9,7 +9,7 @@ runs however many pages or notebooks there are.
 
 import base64
 import binascii
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import ColumnElement, and_, case, false, func, or_, select
 from sqlalchemy.orm import Session
@@ -28,6 +28,15 @@ FIRST_SYNC_WINDOW = timedelta(hours=24)
 
 _ARRIVED = func.coalesce(Page.ocr_completed_at, Page.updated_at)
 
+# A page is listed once, in the notebook that owns it. notebook_pages is unique on
+# (notebook_id, page_id) only, so without the notebook_id match a page mapped into a
+# second notebook would come back twice and break the cursor.
+_PAGE_IN_OWN_NOTEBOOK = and_(NotebookPage.page_id == Page.id, NotebookPage.notebook_id == Page.notebook_id)
+
+_MIN_CURSOR_YEAR = 1970
+_MAX_CURSOR_YEAR = 9999
+_MAX_PAGE_ID = 2**31 - 1
+
 
 class InvalidCursor(ValueError):  # noqa: N818 - named by the API contract
     pass
@@ -41,10 +50,16 @@ def encode_cursor(arrived_at: datetime, page_id: int) -> str:
 def decode_cursor(cursor: str) -> tuple[datetime, int]:
     try:
         raw = base64.urlsafe_b64decode(cursor.encode()).decode()
-        stamp, page_id = raw.split("|")
-        return datetime.fromisoformat(stamp), int(page_id)
-    except (ValueError, UnicodeError, binascii.Error) as exc:
+        stamp, page_id_text = raw.split("|")
+        arrived_at = datetime.fromisoformat(stamp)
+        page_id = int(page_id_text)
+        if arrived_at.tzinfo is not None:
+            arrived_at = arrived_at.astimezone(UTC).replace(tzinfo=None)
+    except (ValueError, OverflowError, UnicodeError, binascii.Error) as exc:
         raise InvalidCursor("Invalid cursor") from exc
+    if not 1 <= page_id <= _MAX_PAGE_ID or not _MIN_CURSOR_YEAR <= arrived_at.year <= _MAX_CURSOR_YEAR:
+        raise InvalidCursor("Invalid cursor")
+    return arrived_at, page_id
 
 
 def folder_notebook_filter(db: Session, user_id: int, folder_uuid: str) -> ColumnElement[bool]:
@@ -78,7 +93,7 @@ def _pages_from() -> Select:
     return (
         select()
         .select_from(Page)
-        .join(NotebookPage, NotebookPage.page_id == Page.id)
+        .join(NotebookPage, _PAGE_IN_OWN_NOTEBOOK)
         .join(Notebook, Notebook.id == NotebookPage.notebook_id)
     )
 
@@ -183,7 +198,7 @@ def recent_pages(
             arrived.label("arrived"),
         )
         .select_from(Page)
-        .join(NotebookPage, NotebookPage.page_id == Page.id)
+        .join(NotebookPage, _PAGE_IN_OWN_NOTEBOOK)
         .join(Notebook, Notebook.id == NotebookPage.notebook_id)
         .where(*scope)
     )
@@ -230,14 +245,16 @@ def recent_pages(
         today_count = db.execute(
             select(func.count())
             .select_from(Page)
-            .join(NotebookPage, NotebookPage.page_id == Page.id)
+            .join(NotebookPage, _PAGE_IN_OWN_NOTEBOOK)
             .join(Notebook, Notebook.id == NotebookPage.notebook_id)
             .where(*scope, arrived >= today_start)
         ).scalar_one()
 
     first_sync = None
     if sync_window is not None and next_cursor is None:
-        first_sync = _first_sync_summary(db, user_id, scope, sync_window)
+        summary = _first_sync_summary(db, user_id, scope, sync_window)
+        # A folder that holds none of the first-sync pages has nothing to summarise.
+        first_sync = summary if summary.pages else None
 
     return RecentPagesResponse(
         items=items, next_cursor=next_cursor, today_count=today_count, first_sync=first_sync

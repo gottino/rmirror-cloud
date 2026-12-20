@@ -94,7 +94,10 @@ def get_recent_pages(
     folder: str | None = None,
     today_start: datetime | None = None,
 ):
-    """The user's pages across notebooks, newest arrival first (the Stream)."""
+    """The user's pages across notebooks, newest arrival first (the Stream).
+
+    A ``today_start`` without a timezone is read as UTC.
+    """
     if today_start is not None and today_start.tzinfo is not None:
         today_start = today_start.astimezone(UTC).replace(tzinfo=None)
     try:

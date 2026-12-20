@@ -365,3 +365,87 @@ def test_first_sync_ignores_other_users_pages(client_user, db):
     body = client.get(URL).json()
     assert body["first_sync"] is None
     assert [i["id"] for i in body["items"]] == [mine.id]
+
+
+def test_arrived_at_with_fractional_seconds_is_utc_with_z(client_user, db):
+    client, user = client_user
+    _page(db, _notebook(db, user, "A"), 1, datetime(2026, 12, 18, 18, 42, 3, 120000))
+    _page(db, _notebook(db, user, "B"), 1, datetime(2026, 12, 18, 18, 42, 3, 123456))
+    db.commit()
+    stamps = [i["arrived_at"] for i in client.get(URL).json()["items"]]
+    assert stamps == ["2026-12-18T18:42:03.123456Z", "2026-12-18T18:42:03.12Z"]
+
+
+def _cursor(text):
+    import base64
+
+    return base64.urlsafe_b64encode(text.encode()).decode()
+
+
+def test_tampered_cursors_are_400(client_user, db):
+    client, _ = client_user
+    for bad in (
+        "2026-12-18T10:00:00|99999999999999999999",
+        "2026-12-18T10:00:00|0",
+        "2026-12-18T10:00:00|-5",
+        "0001-01-01T00:00:00|5",
+        "0001-01-01T00:00:00+14:00|5",
+        "2026-12-18T10:00:00|2147483648",
+    ):
+        resp = client.get(URL, params={"cursor": _cursor(bad)})
+        assert resp.status_code == 400, bad
+        assert resp.json()["detail"] == "Invalid cursor"
+
+
+def test_cursor_with_offset_is_the_same_instant_in_utc(client_user, db):
+    client, user = client_user
+    nb = _notebook(db, user, "A")
+    older = _page(db, nb, 1, datetime(2026, 12, 18, 9, 0))
+    _page(db, nb, 2, datetime(2026, 12, 18, 11, 0))
+    db.commit()
+    # 11:00 at +01:00 is 10:00 UTC: only the 09:00 page is older.
+    resp = client.get(URL, params={"cursor": _cursor("2026-12-18T11:00:00+01:00|2147483647")})
+    assert resp.status_code == 200
+    assert [i["id"] for i in resp.json()["items"]] == [older.id]
+
+
+def test_page_mapped_into_a_second_notebook_is_listed_once(client_user, db):
+    client, user = client_user
+    home = _notebook(db, user, "Home")
+    other = _notebook(db, user, "Other")
+    page = _page(db, home, 1, datetime(2026, 12, 18, 9, 0))
+    db.add(NotebookPage(notebook_id=other.id, page_id=page.id, page_number=1))
+    db.commit()
+    items = client.get(URL, params={"today_start": "2026-12-01T00:00:00Z"}).json()
+    assert [(i["id"], i["notebook_name"]) for i in items["items"]] == [(page.id, "Home")]
+    assert items["today_count"] == 1
+
+
+def test_summary_is_null_when_the_folder_holds_none_of_the_first_sync(client_user, db):
+    client, user = client_user
+    house = _notebook(db, user, "House", document_type="folder", full_path="House")
+    _notebook(db, user, "Kitchen", parent=house, full_path="House/Kitchen")
+    a = _notebook(db, user, "A", full_path="A")
+    for n in range(31):
+        _page(db, a, n + 1, DAY1 + timedelta(minutes=n))
+    db.commit()
+    assert client.get(URL).json()["first_sync"]["pages"] == 31
+    body = client.get(URL, params={"folder": house.notebook_uuid}).json()
+    assert body["items"] == []
+    assert body["first_sync"] is None
+
+
+def test_page_at_exactly_24_hours_is_in_the_summary_not_the_feed(client_user, db):
+    client, user = client_user
+    nb = _notebook(db, user, "A")
+    for n in range(30):
+        _page(db, nb, n + 1, DAY1 + timedelta(minutes=n))
+    edge = _page(db, nb, 31, DAY1 + timedelta(hours=24))
+    after = _page(db, nb, 32, DAY1 + timedelta(hours=24, seconds=1))
+    db.commit()
+    body = client.get(URL).json()
+    assert body["first_sync"]["pages"] == 31
+    assert body["first_sync"]["ended_at"] == "2026-12-02T09:00:00Z"
+    ids = [i["id"] for i in body["items"]]
+    assert ids == [after.id]
+    assert edge.id not in ids
