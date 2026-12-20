@@ -961,3 +961,74 @@ export async function deleteAccount(token: string, confirmation: string): Promis
     fallbackMessage: 'Deletion failed',
   });
 }
+
+// ==================== Todos ====================
+
+export type TodoStatus = 'open' | 'done' | 'all';
+
+export interface PageTodo {
+  id: number;
+  text: string;
+  completed: boolean;
+}
+
+export interface TodoPageGroup {
+  notebook_id: number;
+  notebook_uuid: string;
+  notebook_name: string;
+  full_path: string | null;
+  page_id: number;
+  page_number: number | null;
+  title: string | null;
+  written_on: string | null;
+  last_todo_at: string;
+  todos: PageTodo[];
+  sent_to: string[];
+}
+
+export interface TodoCounts {
+  open: number;
+  done: number;
+  pages: number;
+}
+
+export interface TodosByPageResponse {
+  groups: TodoPageGroup[];
+  counts: TodoCounts;
+  next_cursor: string | null;
+}
+
+/**
+ * Fetch the user's todos grouped by the page they were written on, newest page first
+ */
+export async function getTodosByPage(
+  token: string,
+  options: { status: TodoStatus; folder?: string | null; limit?: number; cursor?: string | null },
+  signal?: AbortSignal
+): Promise<TodosByPageResponse> {
+  return apiFetch<TodosByPageResponse>('/todos/by-page', {
+    token,
+    signal,
+    query: {
+      status: options.status,
+      folder: options.folder,
+      limit: options.limit,
+      cursor: options.cursor,
+    },
+  });
+}
+
+/**
+ * Tick or untick a todo
+ */
+export async function updateTodo(
+  token: string,
+  id: number,
+  patch: { completed: boolean }
+): Promise<{ id: number; completed: boolean }> {
+  return apiFetch<{ id: number; completed: boolean }>(`/todos/${id}`, {
+    token,
+    method: 'PATCH',
+    body: patch,
+  });
+}
