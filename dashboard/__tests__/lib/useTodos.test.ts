@@ -431,6 +431,29 @@ describe('useTodos', () => {
       await flush();
       expect(sent(r.save)).toEqual([[1, true], [1, false]]);
     });
+
+    it('does not guess a todo missing from a capped window on the All tab: the queued save goes out', async () => {
+      const r = rig('all');
+      await flush();
+      act(() => r.result.current.tick(1, true));
+      await timeOut();
+      // Equal to the stale confirmed value (open), while the server may hold it done
+      act(() => r.result.current.tick(1, false));
+      await act(async () => r.refreshed.resolve(response([group(9, [{ id: 9 }])], 'next', { open: 3, done: 1, pages: 2 })));
+      await flush();
+      expect(sent(r.save)).toEqual([[1, true], [1, false]]);
+    });
+
+    it('treats a todo missing from a full All window as unknown: the queued save goes out', async () => {
+      const r = rig('all');
+      await flush();
+      act(() => r.result.current.tick(1, true));
+      await timeOut();
+      act(() => r.result.current.tick(1, false));
+      await act(async () => r.refreshed.resolve(response([group(9, [{ id: 9 }])], null, { open: 1, done: 0, pages: 1 })));
+      await flush();
+      expect(sent(r.save)).toEqual([[1, true], [1, false]]);
+    });
   });
 
   describe('the confirmed tick', () => {

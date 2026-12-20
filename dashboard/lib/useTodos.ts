@@ -301,13 +301,14 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         for (const [id, entry] of holds.current) {
           const found = serverTodos.get(id);
           // A tab only lists the todos in its state: absent from Open means done, from Done open.
-          // With more pages than the window held that guess may be wrong: then it is unknown.
-          if (!found && res.next_cursor !== null && tab !== 'all') {
+          // With more pages than the window held that guess may be wrong: then it is unknown. All
+          // lists both states, so absent there means beyond the window or removed: unknown too.
+          if (!found && (res.next_cursor !== null || tab === 'all')) {
             entry.unknownState = true;
             if (entry.pending > 0) finals.push([id, entry.latest]);
             continue;
           }
-          const serverState = found ? found.completed : tab === 'open' ? true : tab === 'done' ? false : entry.confirmed;
+          const serverState = found ? found.completed : tab === 'open';
           entry.confirmed = serverState;
           entry.unknownState = false;
           const queued = entry.pending > 0;
