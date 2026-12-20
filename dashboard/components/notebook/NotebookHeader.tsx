@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, FileDown, FileText } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, ScreenTitle } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { SentTo } from '@/components/SentTo';
 import { parseServerDate } from '@/lib/serverDate';
@@ -69,9 +69,9 @@ export function NotebookHeader({ name, folders, totalPages, lastSyncedAt, create
       </nav>
 
       <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-        <h1 className="min-w-0 break-words font-display text-4xl font-bold leading-none tracking-tight text-foreground sm:text-5xl">
+        <ScreenTitle className="min-w-0 break-words">
           {name}
-        </h1>
+        </ScreenTitle>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Button onClick={onSearch} aria-expanded={searchOpen}>Search in this notebook</Button>
           <div className="relative" data-export-menu>

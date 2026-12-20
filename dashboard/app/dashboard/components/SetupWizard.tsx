@@ -40,7 +40,7 @@ import {
   type WizardProgress,
   type WizardStep,
 } from '@/lib/setupWizard';
-import { Button, buttonClasses } from '@/components/ui';
+import { Button, ScreenTitle, buttonClasses } from '@/components/ui';
 import { cn } from '@/lib/cn';
 
 interface SetupWizardProps {
@@ -253,9 +253,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                 <Monitor className="w-8 h-8 text-foreground" aria-hidden="true" />
               )}
             </div>
-            <h1 className="text-2xl font-bold mb-3 text-foreground">
+            <ScreenTitle className="mb-3">
               {agentConnected ? 'Mac connected' : 'Install rMirror for Mac'}
-            </h1>
+            </ScreenTitle>
             <p className={cn('text-base mb-6', agentConnected ? 'text-status-sent' : 'text-muted-foreground')}>
               {agentConnected
                 ? 'rMirror is running and connected to your account.'
@@ -406,9 +406,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 bg-muted">
               <FolderOpen className="w-8 h-8 text-foreground" aria-hidden="true" />
             </div>
-            <h1 className="text-2xl font-bold mb-3 text-foreground">
+            <ScreenTitle className="mb-3">
               Sync your first notebooks
-            </h1>
+            </ScreenTitle>
             <p className="text-base mb-6 text-muted-foreground">
               In the rMirror window on your Mac, press the button under the suggested notebooks. It reads like
               &quot;Sync 3 notebooks (23 pages)&quot;. Can&apos;t see the window? Click the rMirror icon in the
@@ -507,9 +507,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 bg-status-sent-bg">
               <CheckCircle className="w-8 h-8 text-status-sent" aria-hidden="true" />
             </div>
-            <h1 className="text-2xl font-bold mb-3 text-foreground">
+            <ScreenTitle className="mb-3">
               You&apos;re all set
-            </h1>
+            </ScreenTitle>
             <p className="text-base mb-8 text-muted-foreground">
               <strong className="text-foreground">{arrived.name}</strong> has arrived.{' '}
               {arrived.pendingQuotaPages > 0

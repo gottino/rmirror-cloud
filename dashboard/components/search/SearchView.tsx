@@ -6,6 +6,7 @@ import { RANGES, searchLead, splitResults, type SearchRange } from '@/lib/search
 import { cn } from '@/lib/cn';
 import { SearchHit } from './SearchHit';
 import { NameMatches } from './NameMatches';
+import { ScreenTitle } from '@/components/ui';
 
 export interface SearchViewProps {
   results: SearchResult[];
@@ -74,9 +75,9 @@ export function SearchView({
       </div>
 
       <div className="mb-2">
-        <h1 className="mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]">
+        <ScreenTitle className="mb-2">
           {lead.headline}
-        </h1>
+        </ScreenTitle>
         <p className="mb-2 text-base text-muted-foreground sm:text-lg">{lead.line}</p>
       </div>
 

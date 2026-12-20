@@ -21,7 +21,7 @@ import { trackEvent } from '@/lib/analytics';
 import { shouldShowSetupWizard } from '@/lib/setupWizard';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
-import { LoadError } from '@/components/ui';
+import { LoadError, SCREEN_TITLE_CLASS, ScreenTitle } from '@/components/ui';
 import { parseRange, rangeStart, type SearchRange } from '@/lib/searchView';
 import { groupByDate, homeContent, parseView, type LibraryView } from '@/lib/library';
 import { LibraryTabs } from '@/components/library/LibraryTabs';
@@ -33,8 +33,7 @@ const SEARCH_PAGE_SIZE = 20;
 const OWN_WRITE_TIMEOUT_MS = 2000;
 
 // The same type as the h1 of SearchView, so the lead does not jump between states
-const searchLeadClass =
-  'mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]';
+const searchLeadClass = `mb-2 ${SCREEN_TITLE_CLASS}`;
 
 function DashboardContent() {
   const { isSignedIn, isLoaded } = useAuth();
@@ -481,10 +480,10 @@ function DashboardContent() {
 
               {content !== 'stream' && (
                 <div className="mb-6">
-                  <h1 className="m-0 mb-1 font-display text-[30px] font-bold leading-none tracking-tight">
+                  <ScreenTitle className="mb-1">
                     {filteredNotebooks.length === 1 ? '1 notebook' : `${filteredNotebooks.length} notebooks`}
                     {currentFolderPath.length > 0 ? ` in ${folderName}.` : '.'}
-                  </h1>
+                  </ScreenTitle>
                 </div>
               )}
 

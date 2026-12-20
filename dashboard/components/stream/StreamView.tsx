@@ -9,7 +9,7 @@ import { groupStream, lead, startOfLocalDay } from '@/lib/stream';
 import { Skeleton } from '@/components/Skeleton';
 import { StreamEntry } from '@/components/stream/StreamEntry';
 import { FirstSyncRows } from '@/components/stream/FirstSyncRows';
-import { LoadError } from '@/components/ui';
+import { LoadError, ScreenTitle } from '@/components/ui';
 
 export function StreamView({ folder, folderName }: { folder: string | null; folderName: string | null }) {
   const getToken = useApiToken();
@@ -80,9 +80,9 @@ export function StreamView({ folder, folderName }: { folder: string | null; fold
   return (
     <div className="max-w-[860px]">
       <div>
-        <h1 className="mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]">
+        <ScreenTitle className="mb-2">
           {head.headline}
-        </h1>
+        </ScreenTitle>
         {head.line && <p className="mb-2 text-[16.5px] text-muted-foreground sm:text-lg">{head.line}</p>}
       </div>
 

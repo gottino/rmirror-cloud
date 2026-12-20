@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, ScreenTitle } from '@/components/ui';
 import { trackEvent } from '@/lib/analytics';
 import { invalidateConnections } from '@/lib/useConnections';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
@@ -87,9 +87,9 @@ export function OAuthCallback({
       <div className="max-w-md text-center">
         {failed ? (
           <>
-            <h1 className="mb-2 font-display text-[28px] font-bold leading-tight tracking-[-0.03em] text-foreground">
+            <ScreenTitle className="mb-2">
               Couldn’t connect to {NAME[service]}.
-            </h1>
+            </ScreenTitle>
             <p className="mb-6 text-body-sm text-muted-foreground">Nothing was changed. You can try again from Connections.</p>
             <Button variant="primary" onClick={() => router.push('/integrations')}>
               Back to Connections

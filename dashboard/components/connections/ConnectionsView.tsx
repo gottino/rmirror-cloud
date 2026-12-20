@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, LoadError } from '@/components/ui';
+import { Button, LoadError, ScreenTitle } from '@/components/ui';
 import { Skeleton } from '@/components/Skeleton';
 import {
   createNotionDatabase,
@@ -426,9 +426,9 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
           <button type="button" onClick={() => void refresh()} className={textButton}>Try again</button>
         </p>
       )}
-      <h1 className="mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]">
+      <ScreenTitle className="mb-2">
         {lead.headline}
-      </h1>
+      </ScreenTitle>
       <p className="mb-2 text-[16.5px] text-muted-foreground sm:text-lg">{lead.line}</p>
 
       <h2 className={group}>Pages <span className="ml-2 font-normal">Sent as soon as they are transcribed</span></h2>

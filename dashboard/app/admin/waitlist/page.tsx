@@ -14,7 +14,7 @@ import {
 } from '@/lib/api';
 import { AppShell } from '@/components/shell/AppShell';
 import AdminUsersTab from './AdminUsersTab';
-import { Badge, Button, LoadError, PageHeader, buttonClasses, type BadgeTone } from '@/components/ui';
+import { Badge, Button, LoadError, PageHeader, ScreenTitle, buttonClasses, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { parseServerDate } from '@/lib/serverDate';
 import { formatDay } from '@/lib/dates';
@@ -169,9 +169,9 @@ export default function AdminPage() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
           <AlertCircle className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
-          <h1 className="mb-2 font-display text-xl font-bold text-foreground">
+          <ScreenTitle className="mb-2">
             Access denied
-          </h1>
+          </ScreenTitle>
           <p className="text-muted-foreground">Admin access required.</p>
           <Link
             href="/dashboard"

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { ScreenTitle } from './ScreenTitle';
 
 export interface PageHeaderProps {
   title: ReactNode;
@@ -20,7 +21,7 @@ export function PageHeader({ title, subtitle, leading, action, className }: Page
         <div className="flex min-w-0 items-center gap-4">
           {leading}
           <div className="min-w-0">
-            <h1 className="font-display text-[30px] font-bold leading-none tracking-tight text-foreground">{title}</h1>
+            <ScreenTitle>{title}</ScreenTitle>
             {subtitle && <p className="mt-2 text-body-sm text-muted-foreground">{subtitle}</p>}
           </div>
         </div>

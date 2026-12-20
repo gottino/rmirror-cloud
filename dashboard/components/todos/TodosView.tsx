@@ -10,7 +10,7 @@ import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { TodoGroupEntry } from '@/components/todos/TodoGroupEntry';
 import { cn } from '@/lib/cn';
-import { LoadError } from '@/components/ui';
+import { LoadError, ScreenTitle } from '@/components/ui';
 
 const parseShow = (value: string | null): TodoStatus => (value === 'done' || value === 'all' ? value : 'open');
 
@@ -156,9 +156,9 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
     <div className="max-w-[860px]">
       {live}
       {tabs}
-      <h1 className="mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]">
+      <ScreenTitle className="mb-2">
         {lead.headline}
-      </h1>
+      </ScreenTitle>
       {lead.line && <p className="mb-2 text-[16.5px] text-muted-foreground sm:text-lg">{lead.line}</p>}
 
       {tickError && (
