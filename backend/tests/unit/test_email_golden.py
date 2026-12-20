@@ -198,3 +198,13 @@ def test_subject_says_transcription_not_ocr(case, sent):
 def test_first_sync_processing_callout_is_neutral_not_the_sent_green():
     text = (TEMPLATE_DIR / "first_sync_celebration.html").read_text(encoding="utf-8")
     assert "t_status_sent" not in text
+
+
+@pytest.mark.parametrize("template", sorted(p.name for p in TEMPLATE_DIR.glob("*.html")))
+def test_template_makes_no_launch_date_claim(template):
+    text = (TEMPLATE_DIR / template).read_text(encoding="utf-8")
+    assert "launching" not in text.lower()
+    assert not re.search(
+        r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d\d",
+        text,
+    )
