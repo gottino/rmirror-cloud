@@ -19,6 +19,8 @@ export interface AppShellProps {
   busy?: boolean;
 }
 
+const WIDE_QUERY = '(min-width: 1024px)';
+
 const iconButton = 'grid h-11 w-11 place-items-center rounded-control text-foreground hover:bg-secondary';
 
 /** Padding and scrolling of every signed-in page; pages bring no `<main>` or outer padding of their own. */
@@ -39,6 +41,22 @@ export function AppShell({ children, filter, search, mainRef, busy }: AppShellPr
 
   const close = useCallback(() => setOpen(false), []);
 
+  // From 1024 px the sidebar is part of the page, not a drawer: close the drawer
+  // when the window grows (a tablet rotated with the menu open) and never make
+  // the page inert at that width
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia(WIDE_QUERY);
+    setWide(query.matches);
+    const onChange = (e: { matches: boolean }) => {
+      setWide(e.matches);
+      if (e.matches) setOpen(false);
+    };
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -49,9 +67,10 @@ export function AppShell({ children, filter, search, mainRef, busy }: AppShellPr
   // Move focus into the drawer when it opens and back to the menu button when it closes
   useEffect(() => {
     if (open) (wantSearch.current ? searchRef.current : closeRef.current)?.focus();
-    else if (wasOpen.current) menuRef.current?.focus();
+    else if (wasOpen.current && !wide) menuRef.current?.focus();
     wasOpen.current = open;
     wantSearch.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- focus follows `open` only
   }, [open]);
 
   // The drawer is hidden until it opens, so focus waits for the effect above
@@ -61,7 +80,7 @@ export function AppShell({ children, filter, search, mainRef, busy }: AppShellPr
   };
 
   // React 18 does not know `inert`; an empty string sets the attribute
-  const inert = open ? ({ inert: '' } as Record<string, string>) : {};
+  const inert = open && !wide ? ({ inert: '' } as Record<string, string>) : {};
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background lg:flex-row">

@@ -92,7 +92,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
 
   return (
     <>
-      <Link href={withFolder('/dashboard')} onClick={onNavigate} className="px-2.5 text-foreground">
+      <Link href="/dashboard" onClick={onNavigate} className="px-2.5 text-foreground">
         <Wordmark />
       </Link>
 

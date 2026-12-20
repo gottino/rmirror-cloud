@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, within, cleanup, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
@@ -390,10 +390,48 @@ describe('AppShell', () => {
     expect(menu).toHaveFocus();
   });
 
-  it('carries the current folder on the Todos link and the home link', () => {
+  describe('at 1024 px and wider', () => {
+    type Listener = (e: { matches: boolean }) => void;
+    let wide = false;
+    let listeners: Listener[] = [];
+    beforeEach(() => {
+      wide = false;
+      listeners = [];
+      window.matchMedia = vi.fn((query: string) => ({
+        get matches() { return query === '(min-width: 1024px)' && wide; },
+        media: query,
+        addEventListener: (_: string, l: Listener) => { listeners.push(l); },
+        removeEventListener: (_: string, l: Listener) => { listeners = listeners.filter((x) => x !== l); },
+      })) as unknown as typeof window.matchMedia;
+    });
+    afterEach(() => {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    });
+    const resize = (to: boolean) => act(() => { wide = to; listeners.forEach((l) => l({ matches: to })); });
+
+    it('closes the drawer when the window grows to 1024 px, so the page is usable again', () => {
+      renderShell();
+      fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+      const content = screen.getByRole('main').parentElement!;
+      expect(content).toHaveAttribute('inert');
+      resize(true);
+      expect(content).not.toHaveAttribute('inert');
+      expect(screen.getByRole('button', { name: 'Open menu' })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByTestId('scrim')).toBeNull();
+    });
+
+    it('never makes the page inert at that width', () => {
+      wide = true;
+      renderShell();
+      fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+      expect(screen.getByRole('main').parentElement).not.toHaveAttribute('inert');
+    });
+  });
+
+  it('carries the current folder on the Todos link; the wordmark goes to all notebooks', () => {
     renderShell(['house', 'renovation']);
     expect(screen.getByRole('link', { name: /^Todos/ })).toHaveAttribute('href', '/todos?folder=renovation');
-    expect(screen.getByRole('link', { name: 'rMirror' })).toHaveAttribute('href', '/dashboard?folder=renovation');
+    expect(screen.getByRole('link', { name: 'rMirror' })).toHaveAttribute('href', '/dashboard');
   });
 
   it('keeps the folder out of the links at the top level', () => {
