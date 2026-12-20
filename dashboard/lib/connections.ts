@@ -1,0 +1,206 @@
+import type { IntegrationConfig, ObsidianStatusResponse, TodoistStatus } from '@/lib/api';
+
+export type ConnectionKey = 'notion' | 'obsidian' | 'todoist' | 'ntodos';
+export type ConnectionPhase = 'off' | 'half' | 'on' | 'broken';
+
+export interface ConnectionsData {
+  integrations: IntegrationConfig[];
+  obsidian: ObsidianStatusResponse | null;
+  todoist: TodoistStatus | null;
+}
+
+export interface ConnectionState {
+  key: ConnectionKey;
+  phase: ConnectionPhase;
+  lastSent: string | null;
+}
+
+export type Panel =
+  | 'notion.db'
+  | 'notion.off'
+  | 'obsidian.key'
+  | 'obsidian.renew'
+  | 'obsidian.off'
+  | 'todoist.project'
+  | 'todoist.off'
+  | 'ntodos.db'
+  | 'ntodos.off';
+
+type States = Record<ConnectionKey, ConnectionState>;
+type Name = 'Notion' | 'Obsidian' | 'Todoist';
+
+export const TARGET: Record<ConnectionKey, string> = {
+  notion: 'notion',
+  obsidian: 'obsidian',
+  todoist: 'todoist',
+  ntodos: 'notion-todos',
+};
+
+const NAME: Record<ConnectionKey, Name> = {
+  notion: 'Notion',
+  obsidian: 'Obsidian',
+  todoist: 'Todoist',
+  ntodos: 'Notion',
+};
+
+function notionLike(data: ConnectionsData, key: 'notion' | 'ntodos'): ConnectionState {
+  const entry = data.integrations.find((i) => i.target_name === TARGET[key]);
+  if (!entry) return { key, phase: 'off', lastSent: null };
+  const phase: ConnectionPhase = entry.needs_reconnect ? 'broken' : entry.is_enabled ? 'on' : 'half';
+  return { key, phase, lastSent: entry.last_synced_at };
+}
+
+export function connectionStates(data: ConnectionsData): States {
+  const { obsidian, todoist } = data;
+  const obsidianState: ConnectionState = {
+    key: 'obsidian',
+    phase: obsidian?.enabled ? 'on' : 'off',
+    lastSent: obsidian?.enabled ? obsidian.last_sync : null,
+  };
+  let todoistPhase: ConnectionPhase = 'off';
+  if (todoist?.needs_reconnect) todoistPhase = 'broken';
+  else if (todoist?.connected) todoistPhase = todoist.project_id ? 'on' : 'half';
+  return {
+    notion: notionLike(data, 'notion'),
+    obsidian: obsidianState,
+    todoist: { key: 'todoist', phase: todoistPhase, lastSent: todoist ? todoist.last_sync : null },
+    ntodos: notionLike(data, 'ntodos'),
+  };
+}
+
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+function targets(s: States) {
+  const pages: Name[] = [];
+  if (s.notion.phase === 'on') pages.push('Notion');
+  if (s.obsidian.phase === 'on') pages.push('Obsidian');
+  const todos: Name[] = [];
+  if (s.todoist.phase === 'on') todos.push('Todoist');
+  if (s.ntodos.phase === 'on') todos.push('Notion');
+  return { pages, todos };
+}
+
+export function connectionsLead(s: States): { headline: string; line: string } {
+  const { pages, todos } = targets(s);
+  const broken: Name[] = [];
+  for (const key of ['notion', 'obsidian', 'todoist', 'ntodos'] as ConnectionKey[]) {
+    if (s[key].phase === 'broken' && !broken.includes(NAME[key])) broken.push(NAME[key]);
+  }
+  if (broken.length > 0) {
+    const headline = `${joinNames(broken)} ${broken.length > 1 ? 'need' : 'needs'} reconnecting.`;
+    let line = pages.length > 0 ? `Pages still go to ${joinNames(pages)}.` : 'Pages stay here for now.';
+    if (todos.length > 0) line += ` Todos still go to ${joinNames(todos)}.`;
+    return { headline, line };
+  }
+  if (pages.length > 0) {
+    return {
+      headline: `Pages go to ${joinNames(pages)}.`,
+      line: todos.length > 0 ? `Todos go to ${joinNames(todos)}.` : 'Todos stay here.',
+    };
+  }
+  if (todos.length > 0) {
+    return { headline: 'Pages stay here.', line: `Todos go to ${joinNames(todos)}.` };
+  }
+  return {
+    headline: 'Your pages stay here.',
+    line: 'Connect an app and each page is sent there as soon as it is transcribed.',
+  };
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function startOfDay(d: Date): number {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+export function when(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const seconds = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 1000));
+  if (seconds < 60) return 'a few moments ago';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${plural(minutes, 'minute', 'minutes')} ago`;
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000);
+  if (days <= 0) return `${plural(Math.floor(minutes / 60), 'hour', 'hours')} ago`;
+  if (days <= 6) return `on ${new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(d)}`;
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' };
+  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+  return `on ${new Intl.DateTimeFormat('en-GB', opts).format(d)}`;
+}
+
+export function rowStatus(
+  key: ConnectionKey,
+  s: States,
+  data: ConnectionsData,
+  now: Date = new Date(),
+): { tone: 'ok' | 'problem' | 'soft'; label: string | null; facts: string | null } {
+  const { phase, lastSent } = s[key];
+  if (phase === 'off') return { tone: 'soft', label: null, facts: null };
+  if (phase === 'half') {
+    const what = key === 'todoist' ? 'project' : 'database';
+    return { tone: 'soft', label: null, facts: `Not finished: choose a ${what}` };
+  }
+  const label = phase === 'on' ? 'Connected' : 'Not sending';
+  const tone = phase === 'on' ? 'ok' : 'problem';
+  const at = lastSent ? when(lastSent, now) : null;
+
+  if (key === 'notion') {
+    if (phase === 'broken') return { tone, label, facts: at ? `Last page sent ${at}` : null };
+    return { tone, label, facts: at ? `Last page sent ${at}` : 'Nothing sent yet' };
+  }
+  if (key === 'ntodos') {
+    if (phase === 'broken') {
+      return { tone, label, facts: s.notion.phase === 'broken' ? 'Reconnect Notion above' : null };
+    }
+    return { tone, label, facts: at ? `Last todo sent ${at}` : 'Nothing sent yet' };
+  }
+  if (key === 'obsidian') {
+    const o = data.obsidian;
+    if (!o || !o.last_sync) {
+      return { tone: 'soft', label: null, facts: 'Waiting for the plugin to fetch your pages for the first time' };
+    }
+    const facts = [`${plural(o.total_notebooks_synced, 'notebook', 'notebooks')} in your vault`];
+    if (o.pending_notebooks > 0) facts.push(`${o.pending_notebooks} on the way`);
+    facts.push(`last fetched ${when(o.last_sync, now)}`);
+    return { tone, label, facts: facts.join(', ') };
+  }
+  // todoist
+  if (phase === 'broken') return { tone, label, facts: null };
+  const t = data.todoist;
+  if (!t || t.todos_synced === 0) return { tone, label, facts: 'Nothing sent yet' };
+  const facts = [`${plural(t.todos_synced, 'todo', 'todos')} sent`];
+  if (t.last_sync) facts.push(`last one ${when(t.last_sync, now)}`);
+  return { tone, label, facts: facts.join(', ') };
+}
+
+export function sidebarPlaces(s: States): { name: Name; reconnect: boolean }[] {
+  const out: { name: Name; reconnect: boolean }[] = [];
+  const rows: [Name, ConnectionKey][] = [
+    ['Notion', 'notion'],
+    ['Obsidian', 'obsidian'],
+    ['Todoist', 'todoist'],
+  ];
+  for (const [name, key] of rows) {
+    const phase = s[key].phase;
+    if (phase === 'on' || phase === 'broken') out.push({ name, reconnect: phase === 'broken' });
+  }
+  return out;
+}
+
+export function connectedCount(s: States): number {
+  return (Object.keys(s) as ConnectionKey[]).filter((k) => s[k].phase === 'on' || s[k].phase === 'broken').length;
+}
+
+export function panelForPick(pick: string | null, s: States): Panel | null {
+  const map: Record<string, [ConnectionKey, Panel]> = {
+    notion: ['notion', 'notion.db'],
+    'notion-todos': ['ntodos', 'ntodos.db'],
+    todoist: ['todoist', 'todoist.project'],
+  };
+  const hit = pick ? map[pick] : undefined;
+  if (!hit) return null;
+  const phase = s[hit[0]].phase;
+  return phase === 'on' || phase === 'half' ? hit[1] : null;
+}
