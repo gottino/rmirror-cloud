@@ -3,8 +3,6 @@
  */
 
 export const QUOTA_THRESHOLDS = {
-  /** Warning state begins (amber) */
-  WARNING: 67,
   /** Warning banner becomes visible */
   WARNING_VISIBLE: 80,
 } as const;

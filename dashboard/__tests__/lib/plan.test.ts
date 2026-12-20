@@ -55,9 +55,27 @@ describe('formatQuotaDate', () => {
     expect(formatQuotaDate('2026-02-01T12:00:00', { timeZone: 'UTC' })).toBe('Feb 1, 2026');
   });
 
+  it('reads a naive midnight string as UTC, not as local time', () => {
+    // Read as local time in Europe/Zurich this would be Jan 31 in UTC.
+    expect(formatQuotaDate('2026-02-01T00:00:00', { timeZone: 'UTC' })).toBe('Feb 1, 2026');
+  });
+
   it('returns null for a missing or broken date', () => {
     expect(formatQuotaDate(undefined)).toBeNull();
     expect(formatQuotaDate('nonsense')).toBeNull();
+  });
+});
+
+describe('numeric strings from JSON', () => {
+  it('are read as numbers in figures and state', () => {
+    expect(quotaFigures({ used: '35', limit: '30' })).toMatchObject({ used: 35, limit: 30, left: 0 });
+    expect(quotaState({ used: '35', limit: '30' })).toBe('used-up');
+    expect(quotaState({ used: 3, limit: '-1' })).toBe('unlimited');
+  });
+
+  it('leave anything else unknown', () => {
+    expect(quotaFigures({ used: 'abc', limit: '' })).toMatchObject({ used: 0, limit: null });
+    expect(quotaState({ used: 'x', limit: 'y' })).toBe('unknown');
   });
 });
 

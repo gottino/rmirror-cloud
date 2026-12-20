@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QuotaWarning } from '../../components/QuotaWarning';
+import { formatQuotaDate } from '../../lib/plan';
 
 // Mock the quota context
 vi.mock('@/lib/quota-context', () => ({
@@ -73,7 +74,9 @@ describe('QuotaWarning', () => {
     render(<QuotaWarning />);
 
     expect(screen.getByText('This month’s pages are used up')).toBeInTheDocument();
-    expect(screen.getByText(/New pages still sync and wait\. They are transcribed and sent on from Feb 1, 2026\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(`New pages still sync and wait. They are transcribed and sent on from ${formatQuotaDate('2026-02-01T12:00:00Z')}.`),
+    ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/OCR/);
   });
 

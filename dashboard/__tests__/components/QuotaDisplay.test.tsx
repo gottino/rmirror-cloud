@@ -224,4 +224,36 @@ describe('QuotaDisplay', () => {
     expect((container.querySelector('.h-full') as HTMLElement).style.width).toBe('99%');
     expect(screen.getByText('1 left')).toBeInTheDocument();
   });
+
+  it('opens the dialog at the limit with the flag false, as with the flag true', () => {
+    const onQuotaExceeded = vi.fn();
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ used: 30, percentage_used: 100, is_exhausted: false }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    render(<QuotaDisplay onQuotaExceeded={onQuotaExceeded} />);
+    expect(onQuotaExceeded).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['unlimited with the flag set', { limit: -1, used: 40, is_exhausted: true }],
+    ['unknown limit', { limit: 0, used: 0, percentage_used: NaN }],
+  ])('does not open the dialog for %s', (_n, o) => {
+    const onQuotaExceeded = vi.fn();
+    mockUseQuota.mockReturnValue({ quota: mockQuota(o) as any, loading: false, error: null, refetch: vi.fn() });
+    render(<QuotaDisplay onQuotaExceeded={onQuotaExceeded} />);
+    expect(onQuotaExceeded).not.toHaveBeenCalled();
+  });
+
+  it('shows an unknown limit neutrally: no Available, no bar, no figures', () => {
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ limit: 0, used: 0, percentage_used: NaN }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    const { container } = render(<QuotaDisplay variant="full" />);
+    expect(screen.queryByText('Available')).toBeNull();
+    expect(container.querySelector('.h-2')).toBeNull();
+    expect(container.querySelector('.text-status-sent')).toBeNull();
+    expect(container.textContent).not.toMatch(/\d/);
+  });
 });

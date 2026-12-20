@@ -15,7 +15,7 @@ interface QuotaDisplayProps {
 
 export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisplayProps) {
   const { quota, loading } = useQuota();
-  const isExhausted = !!quota?.is_exhausted;
+  const isExhausted = !!quota && quotaState(quota) === 'used-up';
   const callbackRef = useRef(onQuotaExceeded);
   callbackRef.current = onQuotaExceeded;
 
@@ -40,15 +40,17 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
   const state = quotaState(quota);
   const percentage = figures.percent;
 
-  const healthy = state === 'ok' || state === 'unlimited' || state === 'unknown';
-  const tone = healthy
-    ? { text: 'text-status-sent', bar: 'bg-status-sent' }
-    : { text: 'text-status-wait', bar: 'bg-status-wait' };
+  const healthy = state === 'ok' || state === 'unlimited';
+  const neutral = state === 'unknown';
+  const tone = neutral
+    ? { text: 'text-muted-foreground', bar: 'bg-muted-foreground' }
+    : healthy
+      ? { text: 'text-status-sent', bar: 'bg-status-sent' }
+      : { text: 'text-status-wait', bar: 'bg-status-wait' };
 
-  const icon =
-    healthy ? <CheckCircle className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />;
+  const icon = neutral ? null : healthy ? <CheckCircle className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />;
 
-  const statusText = state === 'used-up' ? 'Used up' : state === 'near' ? 'Almost used up' : 'Available';
+  const statusText = state === 'used-up' ? 'Used up' : state === 'near' ? 'Almost used up' : neutral ? '' : 'Available';
 
   const resetDate = formatQuotaDate(quota.reset_at);
   const ofLimit = figures.limit !== null ? ` / ${figures.limit}` : '';
@@ -56,13 +58,17 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
   if (variant === 'compact') {
     return (
       <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted border border-border text-body-sm">
-        <div className={tone.text}>{icon}</div>
-        <div className="flex items-center gap-1">
-          <span className="font-semibold text-foreground">{figures.used}</span>
-          <span className="text-muted-foreground">
-            {figures.limit !== null ? `/ ${figures.limit} pages transcribed` : 'pages transcribed'}
-          </span>
-        </div>
+        {icon && <div className={tone.text}>{icon}</div>}
+        {neutral ? (
+          <span className="text-muted-foreground">Pages transcribed</span>
+        ) : (
+          <div className="flex items-center gap-1">
+            <span className="font-semibold text-foreground">{figures.used}</span>
+            <span className="text-muted-foreground">
+              {figures.limit !== null ? `/ ${figures.limit} pages transcribed` : 'pages transcribed'}
+            </span>
+          </div>
+        )}
       </div>
     );
   }
@@ -72,7 +78,7 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <div className={tone.text}>{icon}</div>
+          {icon && <div className={tone.text}>{icon}</div>}
           <h3 className="text-body-sm font-semibold text-foreground m-0">Pages transcribed</h3>
         </div>
         <span className={cn('text-caption font-medium', tone.text)}>{statusText}</span>
@@ -91,6 +97,7 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
       )}
 
       {/* Stats */}
+      {!neutral && (
       <div className="flex items-center justify-between">
         <div>
           <div className="text-2xl font-semibold text-foreground">
@@ -107,6 +114,7 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
           {resetDate && <div className="text-caption text-muted-foreground mt-1">Resets {resetDate}</div>}
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -26,7 +26,7 @@ export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModa
       onClose={onClose}
       size="lg"
       className="relative"
-      title="This month’s pages are used up"
+      title={state === 'used-up' ? 'This month’s pages are used up' : 'Pages and transcription'}
       actions={
         <Link href="/billing" className={buttonClasses('secondary')} onClick={onClose}>
           See plans
@@ -42,7 +42,7 @@ export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModa
         <X className="w-5 h-5" />
       </button>
 
-      {figures.limit !== null && state !== 'unlimited' && (
+      {figures.limit !== null && (
         <p className="text-base text-muted-foreground mb-6">
           {figures.used} of {figures.limit} pages transcribed this month.
         </p>

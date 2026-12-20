@@ -27,12 +27,23 @@ export interface QuotaFigures {
   percent: number;
 }
 
+/** A finite number, or a finite numeric string read as one; anything else is null. */
+function toNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
 /** Safe numbers from a quota object: no NaN, no negatives, no division by zero. */
-export function quotaFigures(quota: { used?: number; limit?: number }): QuotaFigures {
-  const used = Number.isFinite(quota.used) ? Math.max(0, quota.used as number) : 0;
-  const rawLimit = quota.limit;
+export function quotaFigures(quota: { used?: number | string; limit?: number | string }): QuotaFigures {
+  const rawUsed = toNumber(quota.used);
+  const used = rawUsed === null ? 0 : Math.max(0, rawUsed);
+  const rawLimit = toNumber(quota.limit);
   const unlimited = rawLimit === -1;
-  const limit = typeof rawLimit === 'number' && Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : null;
+  const limit = rawLimit !== null && rawLimit > 0 ? rawLimit : null;
   if (limit === null) return { used, limit: null, left: null, unlimited, percent: 0 };
   return {
     used,
@@ -63,14 +74,14 @@ export type QuotaState = 'ok' | 'near' | 'used-up' | 'unlimited' | 'unknown';
  * usable limit.
  */
 export function quotaState(quota: {
-  used?: number;
-  limit?: number;
+  used?: number | string;
+  limit?: number | string;
   is_exhausted?: boolean;
   is_near_limit?: boolean;
   percentage_used?: number;
 }): QuotaState {
-  if (quota.limit === -1) return 'unlimited';
   const f = quotaFigures(quota);
+  if (f.unlimited) return 'unlimited';
   if (quota.is_exhausted || (f.limit !== null && f.used >= f.limit)) return 'used-up';
   if (f.limit === null) return 'unknown';
   const pct = Number.isFinite(quota.percentage_used) ? (quota.percentage_used as number) : f.percent;
