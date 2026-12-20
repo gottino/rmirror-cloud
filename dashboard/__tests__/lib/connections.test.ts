@@ -176,3 +176,32 @@ describe('connections', () => {
     expect(joinNames(['A', 'B', 'C'])).toBe('A, B and C');
   });
 });
+
+describe('unknown connections', () => {
+  const base = { integrations: [], obsidian: null, todoist: null };
+  const unknownData = { ...base, unknown: ['obsidian' as const, 'todoist' as const] };
+
+  it('marks a connection whose status request failed as unknown, not off', () => {
+    const s = connectionStates(unknownData);
+    expect(s.obsidian.phase).toBe('unknown');
+    expect(s.todoist.phase).toBe('unknown');
+    expect(connectionStates(base).obsidian.phase).toBe('off');
+  });
+
+  it('gives an unknown row a plain line with no tone, label or action', () => {
+    const data = unknownData;
+    const s = connectionStates(data);
+    expect(rowStatus('obsidian', s, data)).toEqual({ tone: 'soft', label: null, facts: 'Couldn’t check this connection.' });
+  });
+
+  it('leaves unknown out of counts and the sidebar list', () => {
+    const s = connectionStates({ ...unknownData, integrations: [{ target_name: 'notion', is_enabled: true, needs_reconnect: false, last_synced_at: null } as never] });
+    expect(connectedCount(s)).toBe(1);
+    expect(sidebarPlaces(s)).toEqual([{ name: 'Notion', reconnect: false }]);
+  });
+
+  it('does not claim "Your pages stay here" when something is unknown', () => {
+    const lead = connectionsLead(connectionStates(unknownData));
+    expect(lead.headline).toBe('Couldn’t check every connection.');
+  });
+});

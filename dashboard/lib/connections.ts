@@ -2,7 +2,8 @@ import { parseServerDate } from '@/lib/serverDate';
 import type { IntegrationConfig, ObsidianStatusResponse, TodoistStatus } from '@/lib/api';
 
 export type ConnectionKey = 'notion' | 'obsidian' | 'todoist' | 'ntodos';
-export type ConnectionPhase = 'off' | 'half' | 'on' | 'broken';
+/** `unknown`: the status request failed, so we cannot say whether it is connected. */
+export type ConnectionPhase = 'off' | 'half' | 'on' | 'broken' | 'unknown';
 
 /**
  * `null` for `obsidian` / `todoist` means "not connected", never "request failed or
@@ -12,6 +13,8 @@ export interface ConnectionsData {
   integrations: IntegrationConfig[];
   obsidian: ObsidianStatusResponse | null;
   todoist: TodoistStatus | null;
+  /** Connections whose status request failed; their `null` above means "unknown", not "off". */
+  unknown?: ConnectionKey[];
 }
 
 export interface ConnectionState {
@@ -59,11 +62,12 @@ export function connectionStates(data: ConnectionsData): States {
   const { obsidian, todoist } = data;
   const obsidianState: ConnectionState = {
     key: 'obsidian',
-    phase: obsidian?.enabled ? 'on' : 'off',
+    phase: data.unknown?.includes('obsidian') ? 'unknown' : obsidian?.enabled ? 'on' : 'off',
     lastSent: obsidian?.enabled ? obsidian.last_sync : null,
   };
   let todoistPhase: ConnectionPhase = 'off';
-  if (todoist?.needs_reconnect) todoistPhase = 'broken';
+  if (data.unknown?.includes('todoist')) todoistPhase = 'unknown';
+  else if (todoist?.needs_reconnect) todoistPhase = 'broken';
   else if (todoist?.connected) todoistPhase = todoist.project_id ? 'on' : 'half';
   return {
     notion: notionLike(data, 'notion'),
@@ -71,6 +75,10 @@ export function connectionStates(data: ConnectionsData): States {
     todoist: { key: 'todoist', phase: todoistPhase, lastSent: todoist ? todoist.last_sync : null },
     ntodos: notionLike(data, 'ntodos'),
   };
+}
+
+export function hasUnknown(s: States): boolean {
+  return (Object.keys(s) as ConnectionKey[]).some((k) => s[k].phase === 'unknown');
 }
 
 export function joinNames(names: string[]): string {
@@ -103,11 +111,16 @@ export function connectionsLead(s: States): { headline: string; line: string } {
   if (pages.length > 0) {
     return {
       headline: `Pages go to ${joinNames(pages)}.`,
-      line: todos.length > 0 ? `Todos go to ${joinNames(todos)}.` : 'Todos stay here.',
+      line: todos.length > 0
+        ? `Todos go to ${joinNames(todos)}.`
+        : hasUnknown(s) ? 'Couldn’t check every connection.' : 'Todos stay here.',
     };
   }
   if (todos.length > 0) {
     return { headline: 'Pages stay here.', line: `Todos go to ${joinNames(todos)}.` };
+  }
+  if (hasUnknown(s)) {
+    return { headline: 'Couldn’t check every connection.', line: 'Try again in a moment.' };
   }
   return {
     headline: 'Your pages stay here.',
@@ -145,6 +158,7 @@ export function rowStatus(
 ): { tone: 'ok' | 'problem' | 'soft'; label: string | null; facts: string | null } {
   const { phase, lastSent } = s[key];
   if (phase === 'off') return { tone: 'soft', label: null, facts: null };
+  if (phase === 'unknown') return { tone: 'soft', label: null, facts: 'Couldn’t check this connection.' };
   if (phase === 'half') {
     const what = key === 'todoist' ? 'project' : 'database';
     return { tone: 'soft', label: null, facts: `Not finished: choose a ${what}` };

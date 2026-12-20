@@ -10,7 +10,7 @@ import { folderFilter } from '@/lib/folders';
 import { useQuota } from '@/lib/quota-context';
 import { useAgentStatus } from '@/lib/useAgentStatus';
 import { useConnections } from '@/lib/useConnections';
-import { connectedCount, sidebarPlaces } from '@/lib/connections';
+import { connectedCount, hasUnknown, sidebarPlaces } from '@/lib/connections';
 import { describeAgentActivity } from '@/lib/agentActivity';
 import { isDevAuthMode } from '@/lib/useApiToken';
 import { SETUP_WIZARD_HREF } from '@/components/AgentStatusPanel';
@@ -51,7 +51,8 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
   const signedIn = !!(isDevelopmentMode || isSignedIn);
   const agentStatus = useAgentStatus({ enabled: signedIn, pollMs: 60000 });
   const { states: connections } = useConnections(signedIn);
-  const places = connections ? sidebarPlaces(connections) : null;
+  // With any connection unknown, say nothing rather than "Nothing connected yet".
+  const places = connections && !hasUnknown(connections) ? sidebarPlaces(connections) : null;
   const connectionCount = connections ? connectedCount(connections) : 0;
 
   const model = useMemo(
@@ -187,8 +188,8 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
       <div className="mt-auto px-2.5 text-[13px]">
         {places && (
           <div className="mb-4">
-            <h3 className="mb-1.5 text-[13px] font-normal text-muted-foreground">Where your pages go</h3>
-            <ul className="flex flex-col gap-1">
+            <h3 id="where-pages-go" className="mb-1.5 text-[13px] font-normal text-muted-foreground">Where your pages go</h3>
+            <ul aria-labelledby="where-pages-go" className="flex flex-col gap-1">
               {places.length === 0 ? (
                 <li className="text-muted-foreground">Nothing connected yet</li>
               ) : (
@@ -199,7 +200,8 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
                       <Link
                         href="/integrations"
                         onClick={onNavigate}
-                        className="font-semibold text-status-wait underline underline-offset-[3px]"
+                        aria-label={`Reconnect ${name}`}
+                        className="font-bold text-status-wait underline underline-offset-[3px]"
                       >
                         Reconnect
                       </Link>

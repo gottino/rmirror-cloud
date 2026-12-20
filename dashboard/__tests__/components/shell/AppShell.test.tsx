@@ -75,7 +75,7 @@ describe('AppShell', () => {
     connections.value = { data: null, states: null, loading: false, error: null, reload: async () => {} };
   });
 
-  const phases = (p: Partial<Record<'notion' | 'obsidian' | 'todoist' | 'ntodos', 'off' | 'half' | 'on' | 'broken'>>) => {
+  const phases = (p: Partial<Record<'notion' | 'obsidian' | 'todoist' | 'ntodos', 'off' | 'half' | 'on' | 'broken' | 'unknown'>>) => {
     const all = { notion: 'off', obsidian: 'off', todoist: 'off', ntodos: 'off', ...p } as Record<string, string>;
     connections.value = {
       ...connections.value,
@@ -194,9 +194,11 @@ describe('AppShell', () => {
     const items = within(nav).getAllByRole('listitem');
     expect(items).toHaveLength(2);
     expect(within(items[0]).getByText('Notion')).toBeInTheDocument();
-    const reconnect = within(items[0]).getByRole('link', { name: 'Reconnect' });
+    const reconnect = within(items[0]).getByRole('link', { name: 'Reconnect Notion' });
     expect(reconnect).toHaveAttribute('href', '/integrations');
     expect(reconnect.className).toContain('text-status-wait');
+    expect(reconnect.className).toContain('font-bold');
+    expect(within(nav).getByRole('list', { name: 'Where your pages go' })).toBeInTheDocument();
     expect(within(items[1]).getByText('Obsidian')).toBeInTheDocument();
     expect(within(items[1]).getByText('Up to date')).toBeInTheDocument();
     expect(within(items[1]).getByText('Up to date').className).not.toContain('text-status-sent');
@@ -218,6 +220,13 @@ describe('AppShell', () => {
     connections.value = { ...connections.value, error: 'boom' } as never;
     renderShell();
     expect(screen.queryByText('Where your pages go')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing about where pages go while any connection is unknown', () => {
+    phases({ notion: 'on', obsidian: 'unknown' });
+    renderShell();
+    expect(screen.queryByText('Where your pages go')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nothing connected yet')).not.toBeInTheDocument();
   });
 
   it('shows the number of connections', () => {

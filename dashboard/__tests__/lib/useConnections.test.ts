@@ -7,17 +7,23 @@ const api = vi.hoisted(() => ({
   getTodoistStatus: vi.fn(),
 }));
 vi.mock('../../lib/api', () => api);
+const auth = vi.hoisted(() => ({ userId: 'user_1' as string | null }));
+vi.mock('@clerk/nextjs', () => ({
+  useAuth: () => ({ getToken: async () => 'tok', isSignedIn: !!auth.userId, isLoaded: true, userId: auth.userId }),
+}));
 
-import { useConnections, invalidateConnections, CONNECTIONS_TTL_MS } from '../../lib/useConnections';
+import { useConnections, invalidateConnections, CONNECTIONS_TTL_MS, CONNECTIONS_RETRY_MS } from '../../lib/useConnections';
 
 const notion = { target_name: 'notion', is_enabled: true, needs_reconnect: false, last_synced_at: null };
 const obsidian = { enabled: true, last_sync: null, total_notebooks_synced: 0, pending_notebooks: 0 };
 
 describe('useConnections', () => {
   beforeEach(() => {
+    auth.userId = 'user_1';
     invalidateConnections();
     vi.resetAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     api.getIntegrations.mockResolvedValue([notion]);
     api.getObsidianStatus.mockResolvedValue(obsidian);
     api.getTodoistStatus.mockResolvedValue({ connected: false, needs_reconnect: false, project_id: null, last_sync: null });
@@ -50,15 +56,92 @@ describe('useConnections', () => {
     await waitFor(() => expect(on.result.current.loading).toBe(false));
   });
 
-  it('treats a failing Obsidian or Todoist status as not connected', async () => {
-    api.getObsidianStatus.mockRejectedValue(new Error('404'));
-    api.getTodoistStatus.mockRejectedValue(new Error('404'));
+  it('treats a failing Obsidian or Todoist status as unknown, never as not connected', async () => {
+    api.getObsidianStatus.mockRejectedValue(Object.assign(new Error('x'), { status: 500 }));
+    api.getTodoistStatus.mockRejectedValue(new Error('network'));
     const { result } = renderHook(() => useConnections());
     await waitFor(() => expect(result.current.data).not.toBeNull());
-    expect(result.current.data?.obsidian).toBeNull();
-    expect(result.current.data?.todoist).toBeNull();
     expect(result.current.error).toBeNull();
+    expect(result.current.states?.obsidian.phase).toBe('unknown');
+    expect(result.current.states?.todoist.phase).toBe('unknown');
+    expect(result.current.states?.notion.phase).toBe('on');
+  });
+
+  it('warns once per failed status request with the service and status code only', async () => {
+    api.getObsidianStatus.mockRejectedValue(Object.assign(new Error('secret detail'), { status: 503 }));
+    const { result } = renderHook(() => useConnections());
+    await waitFor(() => expect(result.current.data).not.toBeNull());
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith('Obsidian status request failed', 503);
+  });
+
+  it('a user who never connected is off, not unknown', async () => {
+    api.getObsidianStatus.mockResolvedValue({ ...obsidian, enabled: false });
+    const { result } = renderHook(() => useConnections());
+    await waitFor(() => expect(result.current.data).not.toBeNull());
     expect(result.current.states?.obsidian.phase).toBe('off');
+    expect(result.current.states?.todoist.phase).toBe('off');
+  });
+
+  it('retries an unknown round after 5 seconds, three times at most', async () => {
+    vi.useFakeTimers();
+    api.getTodoistStatus.mockRejectedValue(new Error('down'));
+    const { result } = renderHook(() => useConnections());
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(api.getTodoistStatus).toHaveBeenCalledTimes(1);
+    for (let i = 2; i <= 4; i++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTIONS_RETRY_MS); });
+      expect(api.getTodoistStatus).toHaveBeenCalledTimes(i);
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTIONS_RETRY_MS * 3); });
+    expect(api.getTodoistStatus).toHaveBeenCalledTimes(4);
+    expect(result.current.states?.todoist.phase).toBe('unknown');
+  });
+
+  it('an unknown round is not fresh: the next mount asks again', async () => {
+    api.getObsidianStatus.mockRejectedValueOnce(new Error('down'));
+    const first = renderHook(() => useConnections());
+    await waitFor(() => expect(first.result.current.states?.obsidian.phase).toBe('unknown'));
+    first.unmount();
+    const second = renderHook(() => useConnections());
+    await waitFor(() => expect(second.result.current.states?.obsidian.phase).toBe('on'));
+    expect(api.getIntegrations).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears the error when a new request starts, so loading and error are never both set', async () => {
+    api.getIntegrations.mockRejectedValueOnce(new Error('boom'));
+    const { result } = renderHook(() => useConnections());
+    await waitFor(() => expect(result.current.error).toBe('boom'));
+    let release!: (v: unknown[]) => void;
+    api.getIntegrations.mockReturnValue(new Promise((r) => { release = r; }));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.reload(); });
+    expect(result.current.error).toBeNull();
+    expect(result.current.loading).toBe(true);
+    await act(async () => { release([notion]); await pending; });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.data).not.toBeNull();
+  });
+
+  it('refetches when the tab becomes visible and the data is stale, not before', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { result } = renderHook(() => useConnections());
+    await waitFor(() => expect(result.current.data).not.toBeNull());
+    const show = () => act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    show();
+    expect(api.getIntegrations).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(CONNECTIONS_TTL_MS + 1);
+    show();
+    await waitFor(() => expect(api.getIntegrations).toHaveBeenCalledTimes(2));
+  });
+
+  it('forgets everything when the user signs out', async () => {
+    const { result, rerender } = renderHook(() => useConnections(auth.userId !== null));
+    await waitFor(() => expect(result.current.data).not.toBeNull());
+    auth.userId = null;
+    rerender();
+    await waitFor(() => expect(result.current.data).toBeNull());
+    expect(result.current.states).toBeNull();
   });
 
   it('turns a failing list into an error, without data or states', async () => {
