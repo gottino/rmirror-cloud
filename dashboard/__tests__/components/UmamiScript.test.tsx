@@ -8,7 +8,7 @@ vi.mock('next/script', () => ({
 
 import { UmamiScript } from '../../components/UmamiScript';
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('UmamiScript', () => {
   it('tells the tracker to leave the query string out (search text, OAuth codes)', () => {

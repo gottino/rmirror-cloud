@@ -89,7 +89,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = scrollIntoView;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
