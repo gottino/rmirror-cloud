@@ -11,6 +11,7 @@ import logging
 import uuid
 from datetime import datetime
 
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.integrations.registry import TODO
@@ -25,7 +26,8 @@ logger = logging.getLogger(__name__)
 
 
 def _id_variants(external_id: str) -> list[str]:
-    """The id as given, without dashes, and (for 32 hex digits) re-dashed 8-4-4-4-12."""
+    """The id as given, without dashes, and (for 32 hex digits) re-dashed 8-4-4-4-12; lower case."""
+    external_id = external_id.lower()
     bare = external_id.replace("-", "")
     variants = [external_id, bare]
     try:
@@ -37,16 +39,29 @@ def _id_variants(external_id: str) -> list[str]:
 
 
 def find_todo_record(db: Session, target_name: str, external_id: str) -> SyncRecord | None:
-    """The todo sync record for this external id. Notion ids match with or without dashes."""
+    """The todo sync record for this external id. Notion ids match with or without dashes,
+    in any letter case. With several records for one id, a successful one wins, then the lowest id."""
     return (
         db.query(SyncRecord)
         .filter(
             SyncRecord.target_name == target_name,
             SyncRecord.item_type == TODO,
-            SyncRecord.external_id.in_(_id_variants(external_id)),
+            func.lower(SyncRecord.external_id).in_(_id_variants(external_id)),
         )
+        .order_by(case((SyncRecord.status == "success", 0), else_=1), SyncRecord.id)
         .first()
     )
+
+
+def _merged_metadata(record: SyncRecord, completed: bool) -> str:
+    try:
+        meta = json.loads(record.metadata_json) if record.metadata_json else {}
+    except ValueError:
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    meta["completed"] = completed
+    return json.dumps(meta)
 
 
 def apply_remote_completed(
@@ -56,9 +71,12 @@ def apply_remote_completed(
 
     Returns True when the todo's state changed. Nothing happens (False) when the
     todo is missing, belongs to another user than the record, is removed, or
-    already has this state. The sender's record is brought up to date so the
-    state is not sent back, unless ``requeue_sender`` is set. ``paper_completed``
-    is never touched.
+    already has this state. The sender's record hash is advanced (so the state
+    is not sent back) only when the record was in sync before this change and
+    ``requeue_sender`` is not set; otherwise the sender is queued as well, so an
+    unpushed edit is not lost. ``paper_completed`` is never touched. A failure
+    while queueing is logged and swallowed: the state is already stored and the
+    reconcile job repairs the other side.
     """
     try:
         todo_id = int(record.item_id)
@@ -73,19 +91,32 @@ def apply_remote_completed(
     notebook_uuid = (
         db.query(Notebook.notebook_uuid).filter(Notebook.id == todo.notebook_id).scalar()
     )
+    was_in_sync = record.status == "success" and record.content_hash == fingerprint_todo(
+        todo.text, todo.completed, notebook_uuid, todo.page_number, todo.date_extracted
+    )
     todo.completed = completed
-    if not requeue_sender:
+    queue_sender = requeue_sender or not was_in_sync
+    record.metadata_json = _merged_metadata(record, completed)
+    if not queue_sender:
         record.content_hash = fingerprint_todo(
             todo.text, completed, notebook_uuid, todo.page_number, todo.date_extracted
         )
-        record.metadata_json = json.dumps({"completed": completed})
         record.updated_at = datetime.utcnow()
     db.commit()
 
-    targets = enabled_todo_targets(db, todo.user_id)
-    if not requeue_sender:
-        targets = [t for t in targets if t != record.target_name]
-    if targets:
-        queue_todo_sync(db, todo, notebook_uuid, targets)
-        wake_sync_worker()
+    try:
+        targets = enabled_todo_targets(db, todo.user_id)
+        if not queue_sender:
+            targets = [t for t in targets if t != record.target_name]
+        if targets:
+            queue_todo_sync(db, todo, notebook_uuid, targets)
+            wake_sync_worker()
+    except Exception as exc:
+        db.rollback()
+        logger.error(
+            "Could not queue todo %s after a remote state change from %s: %s",
+            todo_id,
+            record.target_name,
+            type(exc).__name__,
+        )
     return True

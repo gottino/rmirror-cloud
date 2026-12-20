@@ -78,7 +78,6 @@ def test_remote_completion_updates_todo_and_queues_other_target(db, world, wake)
     record = find_todo_record(db, "todoist", "task-1")
     assert apply_remote_completed(db, record, True) is True
     assert world.todo.completed is True
-    assert world.todo.paper_completed is not True
     queued = db.query(SyncQueue).filter_by(item_id=str(world.todo.id), status="pending").all()
     assert [q.target_name for q in queued] == ["notion-todos"]
     assert json.loads(record.metadata_json)["completed"] is True
@@ -167,3 +166,73 @@ def test_never_touches_another_users_todo(db, world):
     assert apply_remote_completed(db, record, True) is False
     assert other.todo.completed is False
     assert db.query(SyncQueue).count() == 0
+
+
+@pytest.mark.parametrize("paper", [True, False])
+def test_paper_completed_is_never_touched(db, world, paper):
+    world.todo.paper_completed = paper
+    db.commit()
+    record = find_todo_record(db, "todoist", "task-1")
+    apply_remote_completed(db, record, True)
+    db.refresh(world.todo)
+    assert world.todo.paper_completed is paper
+
+
+def test_unpushed_edit_is_not_lost(db, world):
+    from app.services.sync_queue import queue_todo_sync
+
+    record = find_todo_record(db, "todoist", "task-1")
+    old_hash = record.content_hash
+    world.todo.text = "Buy oat milk"
+    db.commit()
+    queue_todo_sync(db, world.todo, world.notebook.notebook_uuid, ["todoist"])
+
+    assert apply_remote_completed(db, record, True) is True
+    assert record.content_hash == old_hash
+    assert json.loads(record.metadata_json)["completed"] is True
+    pending = {q.target_name for q in db.query(SyncQueue).filter_by(status="pending")}
+    assert pending == {"todoist", "notion-todos"}
+    row = db.query(SyncQueue).filter_by(target_name="todoist", status="pending").one()
+    assert row.content_hash == fingerprint_todo(
+        "Buy oat milk", True, world.notebook.notebook_uuid, 3, world.todo.date_extracted
+    )
+
+
+def test_queue_failure_still_reports_the_change(db, world, caplog):
+    record = find_todo_record(db, "todoist", "task-1")
+    with patch("app.services.todo_inbound.queue_todo_sync", side_effect=RuntimeError("boom Buy milk")):
+        assert apply_remote_completed(db, record, True) is True
+    db.refresh(world.todo)
+    assert world.todo.completed is True
+    assert "Buy milk" not in caplog.text
+    assert "RuntimeError" in caplog.text
+
+
+def test_metadata_is_merged_not_replaced(db, world):
+    record = find_todo_record(db, "todoist", "task-1")
+    record.metadata_json = json.dumps({"completed": False, "extra": 1})
+    db.commit()
+    apply_remote_completed(db, record, True)
+    assert json.loads(record.metadata_json) == {"completed": True, "extra": 1}
+
+
+def test_notion_id_matches_in_any_case(db, world):
+    assert find_todo_record(db, "notion-todos", NOTION_ID.upper()) is not None
+
+
+def test_several_records_prefer_success_then_lowest_id(db, world):
+    first = find_todo_record(db, "todoist", "task-1")
+    dup_failed = SyncRecord(
+        user_id=first.user_id, target_name="todoist", item_type="todo", item_id=first.item_id,
+        content_hash="x", external_id="task-1", status="failed",
+    )
+    db.add(dup_failed)
+    db.commit()
+    first.status = "failed"
+    dup_ok = SyncRecord(
+        user_id=first.user_id, target_name="todoist", item_type="todo", item_id=first.item_id,
+        content_hash="x", external_id="task-1", status="success",
+    )
+    db.add(dup_ok)
+    db.commit()
+    assert find_todo_record(db, "todoist", "task-1").id == dup_ok.id
