@@ -12,26 +12,29 @@
   --sage-green: #7a9c89;
   --sage-deep: #4a6455;
   --soft-cream: #faf8f5;
-  --background: var(--soft-cream);
-  --foreground: var(--warm-charcoal);
-  --card: #ffffff;
-  --card-foreground: var(--warm-charcoal);
-  --primary: var(--terracotta-deep);
-  --primary-hover: var(--terracotta-hover);
-  --primary-foreground: #ffffff;
-  --secondary: var(--amber-gold);
-  --secondary-foreground: var(--warm-charcoal);
-  --muted: var(--soft-cream);
-  --muted-foreground: var(--warm-gray);
-  --accent: var(--terracotta);
-  --success: var(--sage-deep);
+  --background: #fdfcf9;
+  --foreground: #1d1c1a;
+  --card: #fdfcf9;
+  --card-foreground: #1d1c1a;
+  --primary: #1d1c1a;
+  --primary-hover: #3a3835;
+  --primary-foreground: #fdfcf9;
+  --secondary: #e6e3db;
+  --secondary-foreground: #1d1c1a;
+  --muted: #f2f0eb;
+  --muted-foreground: #726c61;
+  --accent: #1d1c1a;
+  --success: #2f6a4f;
   --success-foreground: #ffffff;
+  --status-sent: #2f6a4f;
+  --status-sent-bg: #e8f0e9;
+  --status-wait: #a8442f;
   --destructive: #dc2626;
-  --destructive-text: #b91c1c;
+  --destructive-text: #a8442f;
   --destructive-foreground: #ffffff;
-  --border: #e8e4df;
-  --input: var(--warm-gray-light);
-  --ring: var(--terracotta-deep);
+  --border: #e4e0d7;
+  --input: #e4e0d7;
+  --ring: #1d1c1a;
   --terracotta-light: rgba(200, 90, 84, 0.1);
   --terracotta-highlight: rgba(200, 90, 84, 0.2);
   --sage-green-light: rgba(122, 156, 137, 0.1);
@@ -52,7 +55,8 @@
   --disabled-text: #9ca3af;
 
   /* Font families */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-hanken), -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-bricolage), -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: "SF Mono", Menlo, Monaco, "Courier New", monospace;
 
   /* Spacing */

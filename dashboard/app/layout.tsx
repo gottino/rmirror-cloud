@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Bricolage_Grotesque, Hanken_Grotesk } from "next/font/google";
 import { ClerkProvider } from '@clerk/nextjs'
 import Script from 'next/script'
 import { AnalyticsIdentify } from '@/components/AnalyticsIdentify'
@@ -6,6 +7,20 @@ import { QuotaProvider } from '@/lib/quota-context'
 import tokens from "@/design/tokens.json";
 import "./tokens.css";
 import "./globals.css";
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  weight: ["500", "700"],
+  display: "swap",
+  variable: "--font-bricolage",
+});
+
+const hanken = Hanken_Grotesk({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-hanken",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://rmirror.io'),
@@ -15,9 +30,8 @@ export const metadata: Metadata = {
 };
 
 // Clerk components styled with the design tokens (design/tokens.json).
-// `colorPrimary` needs a literal value: it is terracotta-deep.
-// Clerk needs a literal colour, so read the primary's value from the tokens.
-const clerkPrimary = tokens.color.tokens.find((token) => token.name === 'terracotta-deep')!.value;
+// Clerk needs a literal colour, so read the primary's (ink) value from the tokens.
+const clerkPrimary = tokens.color.tokens.find((token) => token.name === 'primary')!.value;
 
 const clerkAppearance = {
   variables: {
@@ -66,7 +80,7 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider appearance={clerkAppearance}>
-      <html lang="en">
+      <html lang="en" className={`${bricolage.variable} ${hanken.variable}`}>
         <body className="antialiased">
           <QuotaProvider>
             {children}

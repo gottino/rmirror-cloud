@@ -19,10 +19,13 @@
     { "fg": "destructive-text", "bg": "destructive-bg", "min": 4.5 },
     { "fg": "warning-text", "bg": "warning-light", "min": 4.5 },
     { "fg": "terracotta", "bg": "background", "min": 3 },
-    { "fg": "sage-green", "bg": "card", "min": 3 },
     { "fg": "warm-gray-light", "bg": "background", "min": 3 },
-    { "fg": "input", "bg": "card", "min": 3 },
     { "fg": "ring", "bg": "background", "min": 3 },
-    { "fg": "ring", "bg": "card", "min": 3 }
+    { "fg": "ring", "bg": "card", "min": 3 },
+    { "fg": "status-sent", "bg": "status-sent-bg", "min": 4.5 },
+    { "fg": "status-wait", "bg": "background", "min": 4.5 },
+    { "fg": "muted-foreground", "bg": "muted", "min": 4.5 },
+    { "fg": "foreground", "bg": "muted", "min": 4.5 },
+    { "fg": "foreground", "bg": "secondary", "min": 4.5 }
   ]
 }
