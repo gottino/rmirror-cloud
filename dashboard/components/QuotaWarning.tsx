@@ -3,11 +3,11 @@
 import { useRef, useState } from 'react';
 import { useQuota } from '@/lib/quota-context';
 import { QUOTA_THRESHOLDS } from '@/lib/constants';
+import { formatQuotaDate, quotaFigures } from '@/lib/plan';
 import { AlertTriangle, X } from 'lucide-react';
 import Link from 'next/link';
 import { trackEvent } from '@/lib/analytics';
 import { buttonClasses } from '@/components/ui';
-import { cn } from '@/lib/cn';
 
 interface QuotaWarningProps {
   onUpgradeClick?: () => void;
@@ -18,8 +18,14 @@ export function QuotaWarning({ onUpgradeClick }: QuotaWarningProps) {
   const [dismissed, setDismissed] = useState(false);
   const trackedRef = useRef(false);
 
-  // Don't show if dismissed or quota not near limit
-  if (dismissed || !quota || isNaN(quota.percentage_used) || quota.percentage_used < QUOTA_THRESHOLDS.WARNING_VISIBLE) {
+  // Don't show if dismissed, unlimited, or quota not near limit
+  if (
+    dismissed ||
+    !quota ||
+    quota.limit === -1 ||
+    !Number.isFinite(quota.percentage_used) ||
+    quota.percentage_used < QUOTA_THRESHOLDS.WARNING_VISIBLE
+  ) {
     return null;
   }
 
@@ -29,50 +35,34 @@ export function QuotaWarning({ onUpgradeClick }: QuotaWarningProps) {
     trackedRef.current = true;
   }
 
-  const remaining = quota.limit - quota.used;
+  const figures = quotaFigures(quota);
   const isExhausted = quota.is_exhausted;
+  const resetDate = formatQuotaDate(quota.reset_at);
 
   return (
-    <div
-      className={cn(
-        'px-6 lg:px-8 py-4 border-b',
-        isExhausted ? 'bg-terracotta-light border-destructive' : 'bg-amber-gold-light border-amber-gold'
-      )}
-    >
+    <div className="px-6 lg:px-8 py-4 border-b border-border bg-muted">
       <div className="max-w-full mx-auto flex items-start gap-3">
-        <div className={isExhausted ? 'text-destructive-text' : 'text-amber-deep'}>
+        <div className="text-status-wait">
           <AlertTriangle className="w-5 h-5" />
         </div>
         <div className="flex-1">
-          <h4 className="text-body-sm font-semibold text-foreground mb-1">
-            {isExhausted ? 'Free Tier Quota Exhausted' : 'Approaching Quota Limit'}
-          </h4>
+          <h2 className="text-body-sm font-semibold text-foreground mb-1">
+            {isExhausted ? 'This month’s pages are used up' : 'Most of this month’s pages are used'}
+          </h2>
           <p className="text-body-sm text-muted-foreground mb-2">
-            {isExhausted ? (
-              <>
-                You&apos;ve used all {quota.limit} free pages this month. Your notebooks will continue syncing,
-                but OCR transcription and integrations are paused until your quota resets on{' '}
-                <strong>{new Date(quota.reset_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</strong>.
-              </>
-            ) : (
-              <>
-                You&apos;ve used {quota.used} of {quota.limit} free pages ({Math.round(quota.percentage_used)}%).
-                Only {remaining} page{remaining !== 1 ? 's' : ''} remaining this month.
-              </>
-            )}
+            {isExhausted
+              ? `New pages still sync and wait. They are transcribed and sent on ${
+                  resetDate ? `from ${resetDate}` : 'once the month resets'
+                }.`
+              : figures.limit !== null
+                ? `${figures.used} of ${figures.limit} pages transcribed this month. ${figures.left} left.`
+                : `${figures.used} pages transcribed this month.`}
           </p>
           <div className="flex items-center gap-3">
-            <Link
-              href="/billing"
-              className={buttonClasses('primary')}
-              onClick={onUpgradeClick}
-            >
-              {isExhausted ? 'View Upgrade Options' : 'Upgrade to Pro'}
+            <Link href="/billing" className={buttonClasses('secondary')} onClick={onUpgradeClick}>
+              See plans
             </Link>
-            <Link
-              href="/billing"
-              className="text-body-sm text-primary underline"
-            >
+            <Link href="/billing" className="text-body-sm text-foreground underline">
               View quota details
             </Link>
           </div>
@@ -80,7 +70,7 @@ export function QuotaWarning({ onUpgradeClick }: QuotaWarningProps) {
         <button
           aria-label="Dismiss"
           onClick={() => setDismissed(true)}
-          className="p-1 rounded hover:bg-black/5 transition-colors text-muted-foreground"
+          className="p-1 rounded hover:bg-border transition-colors text-muted-foreground"
         >
           <X className="w-5 h-5" />
         </button>

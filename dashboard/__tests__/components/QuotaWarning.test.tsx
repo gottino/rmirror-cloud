@@ -58,8 +58,8 @@ describe('QuotaWarning', () => {
 
     render(<QuotaWarning />);
 
-    expect(screen.getByText('Approaching Quota Limit')).toBeInTheDocument();
-    expect(screen.getByText(/You've used 24 of 30 free pages/)).toBeInTheDocument();
+    expect(screen.getByText('Most of this month’s pages are used')).toBeInTheDocument();
+    expect(screen.getByText('24 of 30 pages transcribed this month. 6 left.')).toBeInTheDocument();
   });
 
   it('shows exhausted state at 100% quota', () => {
@@ -72,8 +72,9 @@ describe('QuotaWarning', () => {
 
     render(<QuotaWarning />);
 
-    expect(screen.getByText('Free Tier Quota Exhausted')).toBeInTheDocument();
-    expect(screen.getByText(/You've used all 30 free pages/)).toBeInTheDocument();
+    expect(screen.getByText('This month’s pages are used up')).toBeInTheDocument();
+    expect(screen.getByText(/New pages still sync and wait\. They are transcribed and sent on from Feb 1, 2026\./)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/OCR/);
   });
 
   it('can be dismissed', () => {
@@ -86,7 +87,7 @@ describe('QuotaWarning', () => {
 
     const { container } = render(<QuotaWarning />);
 
-    expect(screen.getByText('Approaching Quota Limit')).toBeInTheDocument();
+    expect(screen.getByText('Most of this month’s pages are used')).toBeInTheDocument();
 
     // Find and click dismiss button
     const dismissButton = container.querySelector('button');
@@ -94,10 +95,10 @@ describe('QuotaWarning', () => {
     fireEvent.click(dismissButton!);
 
     // Should be dismissed
-    expect(screen.queryByText('Approaching Quota Limit')).not.toBeInTheDocument();
+    expect(screen.queryByText('Most of this month’s pages are used')).not.toBeInTheDocument();
   });
 
-  it('has upgrade to pro link', () => {
+  it('has a see plans link', () => {
     mockUseQuota.mockReturnValue({
       quota: mockQuota({ used: 24, remaining: 6, percentage_used: 80, is_near_limit: true }) as any,
       loading: false,
@@ -107,12 +108,12 @@ describe('QuotaWarning', () => {
 
     render(<QuotaWarning />);
 
-    expect(screen.getByText('Upgrade to Pro')).toBeInTheDocument();
-    const upgradeLink = screen.getByText('Upgrade to Pro').closest('a');
+    expect(screen.getByText('See plans')).toBeInTheDocument();
+    const upgradeLink = screen.getByText('See plans').closest('a');
     expect(upgradeLink).toHaveAttribute('href', '/billing');
   });
 
-  it('shows view upgrade options when exhausted', () => {
+  it('says see plans when exhausted too', () => {
     mockUseQuota.mockReturnValue({
       quota: mockQuota({ used: 30, remaining: 0, percentage_used: 100, is_near_limit: true, is_exhausted: true }) as any,
       loading: false,
@@ -122,7 +123,7 @@ describe('QuotaWarning', () => {
 
     render(<QuotaWarning />);
 
-    expect(screen.getByText('View Upgrade Options')).toBeInTheDocument();
+    expect(screen.getByText('See plans').closest('a')).toHaveAttribute('href', '/billing');
   });
 
   it('upgrade button links to billing page', () => {
@@ -135,9 +136,27 @@ describe('QuotaWarning', () => {
 
     render(<QuotaWarning />);
 
-    const upgradeLink = screen.getByText('Upgrade to Pro');
+    const upgradeLink = screen.getByText('See plans');
     expect(upgradeLink).toBeInTheDocument();
     expect(upgradeLink.closest('a')).toHaveAttribute('href', '/billing');
+  });
+
+  it('says 1 left, not 1 lefts or a negative, near the end', () => {
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ used: 29, remaining: 1, percentage_used: 96.7, is_near_limit: true }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    render(<QuotaWarning />);
+    expect(screen.getByText('29 of 30 pages transcribed this month. 1 left.')).toBeInTheDocument();
+  });
+
+  it('shows nothing for an unlimited plan', () => {
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ used: 900, limit: -1, remaining: -1, percentage_used: 0 }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    const { container } = render(<QuotaWarning />);
+    expect(container.firstChild).toBeNull();
   });
 
   it('handles NaN percentage gracefully', () => {

@@ -55,7 +55,7 @@ describe('QuotaDisplay', () => {
     render(<QuotaDisplay />);
 
     expect(screen.getByText('15')).toBeInTheDocument();
-    expect(screen.getByText(/\/ 30 pages used/)).toBeInTheDocument();
+    expect(screen.getByText(/\/ 30 pages transcribed/)).toBeInTheDocument();
   });
 
   it('shows green status when quota is under 67%', () => {
@@ -81,7 +81,7 @@ describe('QuotaDisplay', () => {
 
     render(<QuotaDisplay variant="full" />);
 
-    expect(screen.getByText('Near limit')).toBeInTheDocument();
+    expect(screen.getByText('Almost used up')).toBeInTheDocument();
   });
 
   it('shows red/exhausted status when quota is at 100%', () => {
@@ -94,7 +94,7 @@ describe('QuotaDisplay', () => {
 
     render(<QuotaDisplay variant="full" />);
 
-    expect(screen.getByText('Quota exhausted')).toBeInTheDocument();
+    expect(screen.getByText('Used up')).toBeInTheDocument();
   });
 
   const exhausted = () =>
@@ -155,7 +155,7 @@ describe('QuotaDisplay', () => {
     render(<QuotaDisplay variant="compact" />);
 
     expect(screen.getByText('15')).toBeInTheDocument();
-    expect(screen.getByText(/\/ 30 pages used/)).toBeInTheDocument();
+    expect(screen.getByText(/\/ 30 pages transcribed/)).toBeInTheDocument();
 
     // Should NOT show "Available" in compact mode
     expect(screen.queryByText('Available')).not.toBeInTheDocument();
@@ -171,7 +171,7 @@ describe('QuotaDisplay', () => {
 
     render(<QuotaDisplay variant="full" />);
 
-    expect(screen.getByText('15 remaining')).toBeInTheDocument();
+    expect(screen.getByText('15 left')).toBeInTheDocument();
     expect(screen.getByText(/Resets/)).toBeInTheDocument();
   });
 
@@ -186,6 +186,7 @@ describe('QuotaDisplay', () => {
     render(<QuotaDisplay variant="compact" />);
 
     // Should render without crashing
-    expect(screen.getByText(/pages used/)).toBeInTheDocument();
+    expect(screen.getByText(/transcribed/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/NaN|undefined|-\d/);
   });
 });

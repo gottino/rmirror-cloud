@@ -14,17 +14,16 @@ export const QUOTA_THRESHOLDS = {
 export const QUOTA_POLL_INTERVAL_MS = 60_000;
 
 export const PRO_TIER = {
-  launchDate: 'March 2026',
   price: 9,
   pagesPerMonth: 500,
   features: [
-    '500 pages/month OCR transcription',
+    '500 pages transcribed a month',
     'All integrations enabled',
     'Priority processing',
     'Email support',
   ],
   featuresBilling: [
-    '500 pages/month OCR transcription (16x more!)',
+    '500 pages transcribed a month',
     'All integrations enabled',
     'Priority processing',
     'Email support',

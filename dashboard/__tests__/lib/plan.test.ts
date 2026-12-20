@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import { planLabel, quotaFigures, formatQuotaDate } from '../../lib/plan';
+
+describe('planLabel', () => {
+  it.each([
+    ['free', true, 'Beta'],
+    ['free', false, 'Free'],
+    [null, true, 'Beta'],
+    [undefined, undefined, 'Free'],
+    ['pro', true, 'Pro'],
+    ['Enterprise', false, 'Enterprise'],
+    ['PRO', undefined, 'Pro'],
+    ['something-else', true, 'Beta'],
+  ])('planLabel(%s, %s) is %s', (tier, beta, label) => {
+    expect(planLabel(tier, beta)).toBe(label);
+  });
+});
+
+describe('quotaFigures', () => {
+  const base = { used: 6, limit: 30 };
+
+  it('computes what is left', () => {
+    expect(quotaFigures(base)).toMatchObject({ used: 6, limit: 30, left: 24, unlimited: false, percent: 20 });
+  });
+
+  it('handles unlimited (limit -1) without a negative number', () => {
+    const f = quotaFigures({ used: 12, limit: -1 });
+    expect(f).toMatchObject({ used: 12, limit: null, left: null, unlimited: true, percent: 0 });
+  });
+
+  it('handles zero used', () => {
+    expect(quotaFigures({ used: 0, limit: 30 })).toMatchObject({ used: 0, left: 30, percent: 0 });
+  });
+
+  it('handles exactly at the limit', () => {
+    expect(quotaFigures({ used: 30, limit: 30 })).toMatchObject({ left: 0, percent: 100 });
+  });
+
+  it('never reports a negative left or more than 100 percent when over the limit', () => {
+    expect(quotaFigures({ used: 35, limit: 30 })).toMatchObject({ used: 35, left: 0, percent: 100 });
+  });
+
+  it('turns NaN, undefined and a missing limit into safe numbers', () => {
+    const f = quotaFigures({ used: NaN, limit: undefined as unknown as number });
+    expect(f.used).toBe(0);
+    expect(f.limit).toBeNull();
+    expect(f.left).toBeNull();
+    expect(f.percent).toBe(0);
+    expect(f.unlimited).toBe(false);
+  });
+});
+
+describe('formatQuotaDate', () => {
+  it('reads a naive backend string as UTC', () => {
+    expect(formatQuotaDate('2026-02-01T00:00:00', { timeZone: 'UTC' })).toBe('Feb 1, 2026');
+  });
+
+  it('returns null for a missing or broken date', () => {
+    expect(formatQuotaDate(undefined)).toBeNull();
+    expect(formatQuotaDate('nonsense')).toBeNull();
+  });
+});

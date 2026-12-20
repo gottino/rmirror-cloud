@@ -76,12 +76,12 @@ export function DeleteNotebookModal({
         result ? (
           <>
             <CheckCircle className="w-12 h-12 mx-auto mb-4 text-success" />
-            Notebook Deleted
+            Notebook deleted
           </>
         ) : (
           <>
-            <span className="w-12 h-12 rounded-full flex items-center justify-center mb-4 bg-terracotta-light">
-              <Trash2 className="w-6 h-6 text-primary" />
+            <span className="w-12 h-12 rounded-full flex items-center justify-center mb-4 bg-muted">
+              <Trash2 className="w-6 h-6 text-foreground" />
             </span>
             Delete &ldquo;{notebook.visible_name}&rdquo;?
           </>
@@ -97,10 +97,10 @@ export function DeleteNotebookModal({
               {deleting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Deleting...
+                  Deleting…
                 </>
               ) : (
-                'Delete Permanently'
+                'Delete for good'
               )}
             </Button>
           </>
@@ -111,7 +111,7 @@ export function DeleteNotebookModal({
       {!deleting && (
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-lg hover:bg-black/5 transition-colors z-10 text-muted-foreground"
+          className="absolute top-4 right-4 p-2 rounded-lg hover:bg-muted transition-colors z-10 text-muted-foreground"
           aria-label="Close dialog"
         >
           <X className="w-5 h-5" />
@@ -130,12 +130,12 @@ export function DeleteNotebookModal({
             This will permanently delete:
           </p>
           <ul className="text-foreground mb-4 pl-5 leading-[1.8]">
-            <li>{notebook.page_count} pages with OCR text</li>
+            <li>{notebook.page_count} pages and their transcripts</li>
             <li>All generated PDFs</li>
             <li>Sync history to integrations</li>
           </ul>
           <div className="p-3 rounded-lg bg-muted border border-border">
-            You can re-sync this notebook from your reMarkable, but OCR quota will be consumed again.
+            You can re-sync this notebook from your reMarkable, but transcribing them again uses this month’s pages again.
           </div>
 
           {/* Notion checkbox */}

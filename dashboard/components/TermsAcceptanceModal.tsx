@@ -26,7 +26,7 @@ export function TermsAcceptanceModal({ onAccept }: TermsAcceptanceModalProps) {
   };
 
   return (
-    <Modal open onClose={() => {}} dismissible={false} title="Terms & Privacy Policy">
+    <Modal open onClose={() => {}} dismissible={false} title="Terms and privacy policy">
       <p className="mb-6 text-muted-foreground text-body-sm leading-[1.6]">
         Before continuing, please review and accept our Terms of Service and Privacy Policy.
       </p>
@@ -69,7 +69,7 @@ export function TermsAcceptanceModal({ onAccept }: TermsAcceptanceModalProps) {
         disabled={!checked || submitting}
         className="w-full"
       >
-        {submitting ? 'Accepting...' : 'Continue'}
+        {submitting ? 'Accepting…' : 'Continue'}
       </Button>
     </Modal>
   );

@@ -15,6 +15,18 @@ const quota = {
 } as any;
 
 describe('QuotaExceededModal', () => {
+  it('says what keeps working and what waits, in the new words', () => {
+    render(<QuotaExceededModal isOpen onClose={vi.fn()} quota={quota} />);
+
+    expect(screen.getByText('Your notebooks keep syncing.')).toBeInTheDocument();
+    expect(screen.getByText('Original pages stay available.')).toBeInTheDocument();
+    expect(screen.getByText('Transcription waits until Feb 1, 2026.')).toBeInTheDocument();
+    expect(screen.getByText('Sending to Notion, Obsidian and Todoist waits too.')).toBeInTheDocument();
+    expect(screen.queryByText(/Readwise|OCR/)).toBeNull();
+    expect(screen.getByRole('link', { name: /see plans/i })).toHaveAttribute('href', '/billing');
+  });
+
+
   it('can be closed while quota is exhausted', () => {
     const onClose = vi.fn();
     render(<QuotaExceededModal isOpen onClose={onClose} quota={quota} />);
