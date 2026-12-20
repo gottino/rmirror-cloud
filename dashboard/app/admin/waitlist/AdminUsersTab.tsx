@@ -11,7 +11,7 @@ import { timeAgo } from '@/lib/utils';
 import { parseServerDate } from '@/lib/serverDate';
 import { formatDay } from '@/lib/dates';
 import { planLabel } from '@/lib/plan';
-import { Badge, Button, type BadgeTone } from '@/components/ui';
+import { Badge, Button, LoadError, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
 
 interface AdminUsersTabProps {
@@ -131,10 +131,7 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
 
       {/* Error */}
       {error && (
-        <div className="mb-4 flex items-center gap-3 text-body-sm text-status-wait">
-          <span>{error}</span>
-          <Button size="sm" onClick={fetchData}>Try again</Button>
-        </div>
+        <LoadError className="mb-4" message="Couldn’t load the users." onRetry={fetchData} />
       )}
 
       {/* Table */}

@@ -21,7 +21,7 @@ import { trackEvent } from '@/lib/analytics';
 import { shouldShowSetupWizard } from '@/lib/setupWizard';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
-import { Button } from '@/components/ui';
+import { LoadError } from '@/components/ui';
 import { parseRange, rangeStart, type SearchRange } from '@/lib/searchView';
 import { groupByDate, homeContent, parseView, type LibraryView } from '@/lib/library';
 import { LibraryTabs } from '@/components/library/LibraryTabs';
@@ -398,16 +398,8 @@ function DashboardContent() {
         filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
         search={{ value: searchQuery, onChange: onSidebarSearch, busy: searchLoading }}
       >
-        <div className="flex-1 flex items-center justify-center px-4">
-          <div className="text-center max-w-md">
-            <div className="text-destructive-text text-5xl mb-4">✗</div>
-            <h1 className="text-2xl font-semibold mb-2">Error</h1>
-            <p className="text-muted-foreground mb-6">{error}</p>
-            <Button variant="primary" onClick={() => reloadNotebooks()}>
-              Try Again
-            </Button>
-          </div>
-        </div>
+        <h1 className="sr-only">Your notebooks</h1>
+        <LoadError message="Couldn’t load your notebooks." onRetry={() => reloadNotebooks()} />
       </AppShell>
     );
   }

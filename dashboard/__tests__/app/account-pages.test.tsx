@@ -267,7 +267,8 @@ describe('Admin actions', () => {
     h.fetchWaitlist.mockRejectedValueOnce(new Error('Failed to load'));
     render(<AdminPage />);
     fireEvent.click(screen.getByRole('button', { name: /Waitlist/ }));
-    expect(await screen.findByText('Failed to load')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load the waitlist.')).toBeInTheDocument();
+    expect(screen.queryByText('Failed to load')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('a@example.com')).toBeInTheDocument();
   });

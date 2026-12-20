@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui';
+import { Button, LoadError } from '@/components/ui';
 import { Skeleton } from '@/components/Skeleton';
 import {
   createNotionDatabase,
@@ -295,8 +295,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
     return (
       <div className="max-w-[860px]">
         <h1 className="sr-only">Connections</h1>
-        <p role="alert" className="text-sm text-status-wait">Couldn’t load your connections.</p>
-        <button type="button" onClick={() => void refresh()} className={cn(textButton, 'mt-2')}>Try again</button>
+        <LoadError message="Couldn’t load your connections." onRetry={() => void refresh()} />
       </div>
     );
   }

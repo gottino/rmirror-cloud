@@ -226,9 +226,14 @@ describe('ConnectionsView', () => {
     api.listNotionDatabases.mockRejectedValue(new Error('boom'));
     view();
     fireEvent.click(within(row('Notion')).getByRole('button', { name: 'Change database' }));
-    expect(await screen.findByText('Couldn’t load the list: boom')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load the list.')).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).toBeNull();
     expect(screen.getByRole('radio', { name: 'Make a new one called “rMirror”' })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    api.listNotionDatabases.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText('Couldn’t load the list.')).toBeNull());
+    expect(api.listNotionDatabases).toHaveBeenCalledTimes(2);
   });
 
   it('disables a button while its request runs', async () => {

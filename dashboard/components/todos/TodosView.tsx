@@ -10,6 +10,7 @@ import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { TodoGroupEntry } from '@/components/todos/TodoGroupEntry';
 import { cn } from '@/lib/cn';
+import { LoadError } from '@/components/ui';
 
 const parseShow = (value: string | null): TodoStatus => (value === 'done' || value === 'all' ? value : 'open');
 
@@ -126,8 +127,7 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
         {error ? (
           <div>
             <h1 className="sr-only">Todos</h1>
-            <p role="alert" className="text-sm text-status-wait">The todos couldn’t be loaded.</p>
-            <button type="button" onClick={() => void loadMore()} className={cn(linkButton, 'mt-2')}>Try again</button>
+            <LoadError message="Couldn’t load your todos." onRetry={() => void loadMore()} />
           </div>
         ) : (
           <div role="status" aria-label="Loading todos" aria-busy="true">

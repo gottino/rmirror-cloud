@@ -151,7 +151,7 @@ describe('StreamView', () => {
   it('shows the error state with a retry when the first window fails', async () => {
     getRecentPages.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(response({ items: [page()], today_count: 1 }));
     render(<StreamView folder={null} folderName={null} />);
-    expect(await screen.findByText('The stream couldn’t be loaded.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your pages.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Oak worktop')).toBeInTheDocument();
   });

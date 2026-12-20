@@ -18,7 +18,7 @@ import { NotSyncedNotice } from '@/components/notebook/NotSyncedNotice';
 import { NotebookPageEntry } from '@/components/notebook/NotebookPageEntry';
 import { Skeleton } from '@/components/Skeleton';
 import { Snippet } from '@/components/search/SearchHit';
-import { Button, Modal, buttonClasses } from '@/components/ui';
+import { Button, LoadError, Modal } from '@/components/ui';
 
 function NotebookPageContent() {
   const params = useParams();
@@ -29,6 +29,8 @@ function NotebookPageContent() {
   const [notebook, setNotebook] = useState<NotebookWithPages | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Incremented by "Try again" after the notebook failed to load
+  const [attempt, setAttempt] = useState(0);
   const [folders, setFolders] = useState<{ uuid: string; name: string }[]>([]);
   const [exporting, setExporting] = useState(false);
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
@@ -111,7 +113,7 @@ function NotebookPageContent() {
 
     fetchNotebook();
     return () => { cancelled = true; };
-  }, [params.id, effectiveIsSignedIn, getFreshToken]);
+  }, [params.id, effectiveIsSignedIn, getFreshToken, attempt]);
 
   // Pages are loaded incrementally, newest (highest page number) first
   const notebookId = notebook?.id ?? null;
@@ -253,15 +255,18 @@ function NotebookPageContent() {
   if (error || !notebook) {
     return (
       <AppShell>
-        <div className="flex flex-1 items-center justify-center px-4">
-          <div className="max-w-md text-center">
-            <h1 className="mb-2 font-display text-3xl font-bold text-foreground">Something went wrong</h1>
-            <p className="mb-6 text-muted-foreground">{error || 'Notebook not found'}</p>
-            <Link href="/dashboard" className={buttonClasses('primary')}>
-              Back to notebooks
-            </Link>
-          </div>
-        </div>
+        <h1 className="sr-only">Notebook</h1>
+        <LoadError
+          message="Couldn’t load this notebook."
+          onRetry={() => {
+            setError(null);
+            setLoading(true);
+            setAttempt((n) => n + 1);
+          }}
+        />
+        <Link href="/dashboard" className="mt-4 inline-block text-sm underline underline-offset-4 hover:text-muted-foreground">
+          Back to notebooks
+        </Link>
       </AppShell>
     );
   }
@@ -373,15 +378,14 @@ function NotebookPageContent() {
 
               {hasMorePages && (
                 <div ref={sentinelRef} className="flex flex-col items-center gap-2 py-4">
-                  {pagesError && (
-                    <p role="alert" className="text-sm text-status-wait">
-                      Could not load more pages: {pagesError}
-                    </p>
+                  {pagesError && !pagesLoading ? (
+                    <LoadError message="Couldn’t load more pages." onRetry={() => void loadMorePages()} />
+                  ) : (
+                    <Button onClick={() => void loadMorePages()} disabled={pagesLoading}>
+                      {pagesLoading && <Loader2 aria-hidden="true" className="animate-spin" />}
+                      {pagesLoading ? 'Loading pages' : 'Load more pages'}
+                    </Button>
                   )}
-                  <Button onClick={() => void loadMorePages()} disabled={pagesLoading}>
-                    {pagesLoading && <Loader2 aria-hidden="true" className="animate-spin" />}
-                    {pagesLoading ? 'Loading pages' : pagesError ? 'Retry' : 'Load more pages'}
-                  </Button>
                   <p className="text-xs text-muted-foreground" aria-live="polite">
                     Showing {loadedPages.length} of {totalPages} pages
                   </p>

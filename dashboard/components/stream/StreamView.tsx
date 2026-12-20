@@ -9,6 +9,7 @@ import { groupStream, lead, startOfLocalDay } from '@/lib/stream';
 import { Skeleton } from '@/components/Skeleton';
 import { StreamEntry } from '@/components/stream/StreamEntry';
 import { FirstSyncRows } from '@/components/stream/FirstSyncRows';
+import { LoadError } from '@/components/ui';
 
 export function StreamView({ folder, folderName }: { folder: string | null; folderName: string | null }) {
   const getToken = useApiToken();
@@ -50,11 +51,9 @@ export function StreamView({ folder, folderName }: { folder: string | null; fold
 
   const retry = error && (
     <div className="mt-8">
-      <p role="alert" className="text-sm text-status-wait">
-        {loaded ? 'Earlier pages couldn’t be loaded.' : 'The stream couldn’t be loaded.'}
-      </p>
+      <p role="alert" className="text-sm text-status-wait">Earlier pages couldn’t be loaded.</p>
       <button type="button" onClick={() => void loadMore()} className="mt-2 text-sm underline underline-offset-4 hover:text-muted-foreground">
-        {loaded ? 'Show earlier pages' : 'Try again'}
+        Show earlier pages
       </button>
     </div>
   );
@@ -63,7 +62,7 @@ export function StreamView({ folder, folderName }: { folder: string | null; fold
     if (error) return (
       <div className="max-w-[860px]">
         <h1 className="sr-only">Recent pages</h1>
-        {retry}
+        <LoadError message="Couldn’t load your pages." onRetry={() => void loadMore()} />
       </div>
     );
     return (

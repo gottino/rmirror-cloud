@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { Button } from '@/components/ui';
+import { Button, LoadError } from '@/components/ui';
 import { ErrorLine, mainButton, textButton } from './ConnectionRow';
 
 const CREATE = '__create__';
@@ -48,7 +48,9 @@ export interface PickerPanelProps {
 export function PickerPanel({ title, note, what, load, current, freshName, go, onPick, onCancel }: PickerPanelProps) {
   const titleId = useId();
   const [options, setOptions] = useState<PickerChoice[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  // Incremented by "Try again"; each value loads the list once
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string>(CREATE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,21 +66,22 @@ export function PickerPanel({ title, note, what, load, current, freshName, go, o
     loadRef.current().then(
       (list) => {
         if (!alive) return;
+        setLoadError(false);
         setOptions(list);
         setSelected(list.find((o) => o.id === current)?.id ?? list[0]?.id ?? CREATE);
       },
-      (err) => {
+      () => {
         if (!alive) return;
-        setLoadError(messageOf(err, 'Please try again'));
+        setLoadError(true);
         setOptions([]);
       },
     );
     return () => {
       alive = false;
     };
-    // load once, when the panel opens
+    // load when the panel opens and on "Try again"
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   // The list arrived: move focus from the panel to the option that is checked
   const ready = options !== null;
@@ -125,7 +128,7 @@ export function PickerPanel({ title, note, what, load, current, freshName, go, o
         <p role="status" className={`${noteClass} mt-2`}>Loading your {what}…</p>
       ) : (
         <div className="mt-2">
-          {loadError && <p role="alert" className="text-sm font-semibold text-status-wait">Couldn’t load the list: {loadError}</p>}
+          {loadError && <LoadError message="Couldn’t load the list." onRetry={() => setAttempt((n) => n + 1)} className="mb-1" />}
           {options.map((o) => radio(o.id, o.name))}
           {radio(CREATE, `Make a new one called “${freshName}”`)}
         </div>

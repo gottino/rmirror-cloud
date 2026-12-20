@@ -14,7 +14,7 @@ import {
 } from '@/lib/api';
 import { AppShell } from '@/components/shell/AppShell';
 import AdminUsersTab from './AdminUsersTab';
-import { Badge, Button, PageHeader, buttonClasses, type BadgeTone } from '@/components/ui';
+import { Badge, Button, LoadError, PageHeader, buttonClasses, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { parseServerDate } from '@/lib/serverDate';
 import { formatDay } from '@/lib/dates';
@@ -309,10 +309,7 @@ export default function AdminPage() {
 
             {/* Error */}
             {error && (
-              <div className="mb-4 flex items-center gap-3 text-body-sm text-status-wait">
-                <span>{error}</span>
-                <Button size="sm" onClick={() => { setLoading(true); fetchWaitlistData(); }}>Try again</Button>
-              </div>
+              <LoadError className="mb-4" message="Couldn’t load the waitlist." onRetry={() => { setLoading(true); fetchWaitlistData(); }} />
             )}
 
             {/* Table */}

@@ -489,7 +489,9 @@ describe('home page search', () => {
     it('error', async () => {
       vi.mocked(getNotebooksTree).mockRejectedValueOnce(new Error('boom'));
       render(<Harness />);
-      await screen.findByRole('heading', { level: 1, name: 'Error' });
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t load your notebooks\.$/);
+      expect(screen.queryByText(/boom/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
       expect(h1s()).toHaveLength(1);
     });
 

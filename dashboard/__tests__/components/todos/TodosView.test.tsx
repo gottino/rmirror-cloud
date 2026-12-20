@@ -259,7 +259,7 @@ describe('TodosView', () => {
     getTodosByPage.mockRejectedValueOnce(new Error('down'));
     serve();
     renderView();
-    expect(await screen.findByText('The todos couldn’t be loaded.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your todos.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('checkbox', { name: 'Measure alcove' })).toBeInTheDocument();
   });
