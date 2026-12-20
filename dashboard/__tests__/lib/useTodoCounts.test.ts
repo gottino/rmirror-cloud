@@ -1,3 +1,4 @@
+import { createElement, StrictMode, type ReactNode } from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -12,8 +13,10 @@ import {
   useOpenTodoCount,
   publishOpenTodoCount,
   invalidateOpenTodoCounts,
+  noteOpenTodoChange,
   clearOpenTodoCounts,
   OPEN_COUNT_TTL_MS,
+  OPEN_COUNT_REFETCH_MS,
 } from '../../lib/useTodoCounts';
 
 const answer = (open: number) => ({ groups: [], counts: { open, done: 0, pages: 0 }, next_cursor: null });
@@ -69,7 +72,7 @@ describe('useOpenTodoCount', () => {
     const { result } = renderHook(() => useOpenTodoCount('house', true));
     await flush();
     api.getTodosByPage.mockClear();
-    act(() => publishOpenTodoCount('house', 3));
+    act(() => publishOpenTodoCount('house', 3, 'user_1'));
     expect(result.current).toBe(3);
     expect(api.getTodosByPage).not.toHaveBeenCalled();
   });
@@ -138,5 +141,111 @@ describe('useOpenTodoCount', () => {
     expect(result.current).toBe(2);
     await act(async () => resolveFirst(answer(99)));
     expect(result.current).toBe(2);
+  });
+
+  it('coalesces a burst of ticks into one request and shows the right number throughout', async () => {
+    api.getTodosByPage.mockResolvedValue(answer(20));
+    const { result } = renderHook(() => useOpenTodoCount(null, true));
+    await flush();
+    expect(result.current).toBe(20);
+    expect(api.getTodosByPage).toHaveBeenCalledTimes(1);
+
+    api.getTodosByPage.mockResolvedValue(answer(10));
+    for (let i = 1; i <= 10; i++) {
+      act(() => noteOpenTodoChange('user_1', null, -1));
+      expect(result.current).toBe(20 - i);
+      act(() => {
+        vi.advanceTimersByTime(OPEN_COUNT_REFETCH_MS - 100);
+      });
+    }
+    expect(api.getTodosByPage).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(OPEN_COUNT_REFETCH_MS);
+    });
+    expect(api.getTodosByPage).toHaveBeenCalledTimes(2);
+    expect(result.current).toBe(10);
+  });
+
+  it('moves the folder viewed and the total, never below zero, and marks others stale', async () => {
+    const all = renderHook(() => useOpenTodoCount(null, true));
+    const house = renderHook(() => useOpenTodoCount('house', true));
+    const work = renderHook(() => useOpenTodoCount('work', true));
+    api.getTodosByPage.mockClear();
+    act(() => {
+      publishOpenTodoCount(null, 1, 'user_1');
+      publishOpenTodoCount('house', 1, 'user_1');
+      publishOpenTodoCount('work', 5, 'user_1');
+    });
+    act(() => noteOpenTodoChange('user_1', 'house', -1));
+    act(() => noteOpenTodoChange('user_1', 'house', -1));
+    expect(all.result.current).toBe(0);
+    expect(house.result.current).toBe(0);
+    expect(work.result.current).toBe(5);
+  });
+
+  it('stops the trailing refetch when the last consumer unmounts', async () => {
+    const { unmount } = renderHook(() => useOpenTodoCount(null, true));
+    await flush();
+    act(() => noteOpenTodoChange('user_1', null, -1));
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores a change that belongs to another owner', async () => {
+    const { result } = renderHook(() => useOpenTodoCount(null, true));
+    await flush();
+    act(() => noteOpenTodoChange('user_2', null, -1));
+    act(() => noteOpenTodoChange(null, null, -1));
+    expect(result.current).toBe(4);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('writes nothing for a publish without an owner, or before anyone is known', async () => {
+    act(() => publishOpenTodoCount('house', 3, null));
+    const { result } = renderHook(() => useOpenTodoCount('house', false));
+    expect(result.current).toBeNull();
+
+    // Published before any consumer mounted, with its owner: kept for that owner
+    act(() => publishOpenTodoCount('house', 3, 'user_1'));
+    expect(result.current).toBe(3);
+  });
+
+  it('never shows a number published for another user, and clears when the owner changes', async () => {
+    const a = renderHook(() => useOpenTodoCount('house', false));
+    act(() => publishOpenTodoCount('house', 3, 'user_1'));
+    expect(a.result.current).toBe(3);
+
+    act(() => publishOpenTodoCount('house', 8, 'user_2'));
+    expect(a.result.current).toBeNull();
+    // and user_1's earlier number is gone from the cache too
+    act(() => publishOpenTodoCount('other', 1, 'user_2'));
+    expect(a.result.current).toBeNull();
+  });
+
+  it('after sign-out the cache is empty and a publish without a user writes nothing', async () => {
+    const a = renderHook(() => useOpenTodoCount(null, true));
+    await flush();
+    expect(a.result.current).toBe(4);
+    a.unmount();
+
+    auth.userId = null;
+    const out = renderHook(() => useOpenTodoCount(null, true));
+    await flush();
+    expect(out.result.current).toBeNull();
+    act(() => publishOpenTodoCount(null, 6, null));
+    auth.userId = 'user_1';
+    api.getTodosByPage.mockClear();
+    const again = renderHook(() => useOpenTodoCount(null, false));
+    expect(again.result.current).toBeNull();
+    expect(api.getTodosByPage).not.toHaveBeenCalled();
+  });
+
+  it('sends one request under StrictMode', async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(StrictMode, null, children);
+    const { result } = renderHook(() => useOpenTodoCount(null, true), { wrapper });
+    await flush();
+    expect(api.getTodosByPage).toHaveBeenCalledTimes(1);
+    expect(result.current).toBe(4);
   });
 });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TodoCounts, TodoPageGroup, TodosByPageResponse } from './api';
 import { applyTick, keepTicked, shiftCounts } from './todos';
-import { invalidateOpenTodoCounts } from './useTodoCounts';
+import { noteOpenTodoChange, useCountOwner } from './useTodoCounts';
 
 export const REFRESH_MS = 20_000;
 const FIRST_WINDOW = 30;
@@ -68,7 +68,14 @@ interface TickEntry {
   wasSticky: boolean;
   /** The newest tick failed; the box goes back once no other save is pending. */
   failed: boolean;
+  /** Settles when the newest save asked for has; never rejects. Saves of one todo go out in order. */
+  tail: Promise<void>;
 }
+
+/** A save that was never sent: a newer tick replaced it while it waited its turn. */
+const SUPERSEDED = Symbol('superseded');
+/** A save that was not needed: the server already has that box. */
+const UNCHANGED = Symbol('unchanged');
 
 /**
  * The Todos screen's groups: first window, paging, refresh and optimistic ticks.
@@ -92,6 +99,9 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
   const ticks = useRef(new Map<number, TickEntry>());
   const tickCount = useRef(0); // ticks started in this generation
   const pendingSaves = useRef(0);
+  const owner = useCountOwner();
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
 
   useEffect(() => {
     fetchRef.current = fetchTodos;
@@ -119,6 +129,8 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
     if (!current.hasMore) return;
 
     const first = cursorRef.current === null;
+    const startedAt = tickCount.current;
+    const savingAtStart = pendingSaves.current > 0;
     commit({ ...current, loading: true, error: null });
 
     let request: Promise<void> | null = null;
@@ -131,7 +143,10 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         commit({
           ...prev,
           groups: first ? res.groups : appendGroups(prev.groups, res.groups),
-          counts: res.counts,
+          // A tick since the request left (or a save under way when it left) makes these
+          // numbers older than the ones on screen; the first window has nothing to protect.
+          counts:
+            prev.counts !== null && (tickCount.current !== startedAt || savingAtStart) ? prev.counts : res.counts,
           hasMore: res.next_cursor !== null,
           loading: false,
           error: null,
@@ -163,6 +178,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
 
     const limit = Math.min(MAX_REFRESH_WINDOW, Math.max(FIRST_WINDOW, before.groups.length));
     const startedAt = tickCount.current;
+    const savingAtStart = pendingSaves.current > 0;
     const openTab = keyRef.current.startsWith('open:');
 
     let request: Promise<void> | null = null;
@@ -170,9 +186,9 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
       try {
         const res = await fetchRef.current({ cursor: null, limit }, signal);
         if (gen !== generation.current) return;
-        // A tick started after this request left, or is still being saved: this answer
-        // may predate it and would undo the box.
-        if (tickCount.current !== startedAt || pendingSaves.current > 0) return;
+        // A tick started after this request left, or a save was under way when it left: this
+        // answer may predate the tick and would undo the box.
+        if (tickCount.current !== startedAt || savingAtStart) return;
         const prev = stateRef.current;
         cursorRef.current = res.next_cursor;
         commit({
@@ -236,6 +252,11 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
       if (!todo || current.key !== keyRef.current) return;
 
       const gen = generation.current;
+      // The sidebar count follows confirmed saves, even when this view is gone by then.
+      const countOwner = ownerRef.current;
+      const sep = (keyRef.current ?? '').indexOf(':');
+      const folderOfView = sep === -1 ? 'all' : (keyRef.current as string).slice(sep + 1);
+      const countFolder = folderOfView === 'all' ? null : folderOfView;
       let entry = ticks.current.get(id);
       if (!entry) {
         entry = {
@@ -245,6 +266,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
           confirmedSeq: 0,
           wasSticky: current.sticky.has(id),
           failed: false,
+          tail: Promise.resolve(),
         };
         ticks.current.set(id, entry);
       }
@@ -296,20 +318,31 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         }
       };
 
-      let saved: Promise<unknown>;
-      try {
-        saved = Promise.resolve(saveRef.current(id, completed));
-      } catch (err) {
-        saved = Promise.reject(err);
-      }
+      const waited = mine.pending > 1;
+      const send = (): Promise<unknown> => {
+        if (seq !== mine.seq) return Promise.resolve(SUPERSEDED);
+        if (waited && mine.confirmed === completed) return Promise.resolve(UNCHANGED);
+        try {
+          return Promise.resolve(saveRef.current(id, completed));
+        } catch (err) {
+          return Promise.reject(err);
+        }
+      };
+      // Saves of one todo go out one after the other, so the server ends on the last intent.
+      const saved = waited ? mine.tail.then(send) : send();
+      mine.tail = saved.then(
+        () => undefined,
+        () => undefined
+      );
       saved.then(
-        () => {
-          if (seq > mine.confirmedSeq) {
+        (outcome) => {
+          if (outcome !== SUPERSEDED && outcome !== UNCHANGED && seq > mine.confirmedSeq) {
+            const was = mine.confirmed;
             mine.confirmed = completed;
             mine.confirmedSeq = seq;
+            if (was !== completed) noteOpenTodoChange(countOwner, countFolder, completed ? -1 : 1);
           }
           settle();
-          if (gen === generation.current) invalidateOpenTodoCounts();
         },
         () => {
           // Only the newest tick for a todo speaks for it; an older one failing late changes nothing.
