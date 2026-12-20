@@ -101,3 +101,19 @@ export function folderFilter(tree: NotebookTreeNode[], folderPath: string[]): {
     total: getAllNotebooks(scope).length,
   };
 }
+
+/** The folders above a notebook, outermost first, found by its numeric id; `[]` at the top level or if unknown. */
+export function folderChainOf(tree: NotebookTreeNode[], notebookId: number): { uuid: string; name: string }[] {
+  const walk = (nodes: NotebookTreeNode[], chain: { uuid: string; name: string }[]): { uuid: string; name: string }[] | null => {
+    for (const node of nodes) {
+      if (node.is_folder) {
+        const found = walk(node.children ?? [], [...chain, { uuid: node.notebook_uuid, name: node.visible_name }]);
+        if (found) return found;
+      } else if (node.id === notebookId) {
+        return chain;
+      }
+    }
+    return null;
+  };
+  return walk(tree, []) ?? [];
+}
