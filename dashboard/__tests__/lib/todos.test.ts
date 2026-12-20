@@ -77,6 +77,8 @@ describe('todos', () => {
   it('links to the page', () => {
     expect(pageHref(g({ notebook_id: 7, page_number: 12 }))).toBe('/notebooks/7?page=12');
     expect(pageHref(g({ notebook_id: 7, page_number: null }))).toBe('/notebooks/7');
+    expect(pageHref(g({ notebook_id: 7, page_number: 0 }))).toBe('/notebooks/7');
+    expect(pageHref(g({ notebook_id: 7, page_number: -3 }))).toBe('/notebooks/7');
   });
 
   it('ticks without mutating and shifts the counts', () => {

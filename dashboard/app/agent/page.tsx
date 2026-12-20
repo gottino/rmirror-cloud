@@ -181,7 +181,7 @@ function AgentAuthBridgeInner() {
               size="lg"
               className="w-full"
             >
-              Try Again
+              Try again
             </Button>
           </>
         )}

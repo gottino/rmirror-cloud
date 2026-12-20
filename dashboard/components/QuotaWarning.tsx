@@ -35,7 +35,7 @@ export function QuotaWarning({ onUpgradeClick }: QuotaWarningProps) {
   const resetDate = formatQuotaDate(quota.reset_at);
 
   return (
-    <div role="region" aria-label="Pages transcribed this month" className="px-6 lg:px-8 py-4 border-b border-border bg-muted">
+    <div role="region" aria-label="Pages transcribed this month" className="mb-6 rounded-card border border-border bg-muted px-5 py-4">
       <div className="max-w-full mx-auto flex items-start gap-3">
         <div className="text-status-wait">
           <AlertTriangle className="w-5 h-5" />

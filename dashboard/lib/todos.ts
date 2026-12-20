@@ -51,7 +51,8 @@ export function groupDate(g: TodoPageGroup, now: Date = new Date()): string {
 }
 
 export function pageHref(g: TodoPageGroup): string {
-  return g.page_number === null
+  // No ?page= below 1: the notebook page would ignore it anyway
+  return g.page_number === null || g.page_number < 1
     ? `/notebooks/${g.notebook_id}`
     : `/notebooks/${g.notebook_id}?page=${g.page_number}`;
 }

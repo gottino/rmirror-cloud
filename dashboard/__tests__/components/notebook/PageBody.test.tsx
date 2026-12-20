@@ -92,4 +92,16 @@ describe('PageBody', () => {
       expect(screen.getByRole('heading', { name: 'Feedback notes' })).toBeInTheDocument();
     });
   });
+
+  it('shows markdown task items as read-only checkboxes labelled by their text, without bullets', () => {
+    const md = 'Shopping\n\n- [ ] Buy oak oil\n- [x] Call Marta\n- plain item';
+    const { container } = render(<PageBody page={{ ...base, ocr_text: md }} />);
+    const open = screen.getByRole('checkbox', { name: 'Buy oak oil' });
+    expect(open).toBeDisabled();
+    expect(open).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Call Marta' })).toBeChecked();
+    expect(container.textContent).not.toMatch(/\[ \]|\[x\]/);
+    expect(open.closest('li')).toHaveClass('list-none');
+    expect(screen.getByText('plain item').closest('li')).not.toHaveClass('list-none');
+  });
 });

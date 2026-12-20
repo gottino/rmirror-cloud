@@ -58,6 +58,8 @@ describe('QuotaWarning', () => {
     });
 
     render(<QuotaWarning />);
+    // Space between the banner and the Stream / Cards / List tabs below it
+    expect(screen.getByRole('region', { name: 'Pages transcribed this month' })).toHaveClass('mb-6');
 
     expect(screen.getByText('Most of this month’s pages are used')).toBeInTheDocument();
     expect(screen.getByText('24 of 30 pages transcribed this month. 6 left.')).toBeInTheDocument();

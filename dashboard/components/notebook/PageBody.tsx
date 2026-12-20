@@ -1,6 +1,6 @@
 'use client';
 
-import { createElement, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Children, createElement, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import type { Page } from '@/lib/api';
 import { pageState } from '@/lib/pageState';
@@ -29,6 +29,28 @@ export interface PageBodyProps {
   headingLevel?: number;
 }
 
+const TASK_RE = /^\[( |x|X)\]\s+/;
+
+/**
+ * A markdown task item (`- [ ] text`, `- [x] text`) is a read-only checkbox labelled by its
+ * text, without the bullet; any other list item renders as usual.
+ */
+function TranscriptListItem({ children }: { children?: ReactNode }) {
+  const parts = Children.toArray(children);
+  const first = parts[0];
+  const match = typeof first === 'string' ? TASK_RE.exec(first) : null;
+  if (!match) return <li>{children}</li>;
+  const label = [(first as string).slice(match[0].length), ...parts.slice(1)];
+  return (
+    <li className="list-none pl-0">
+      <label className="inline-flex items-start gap-2">
+        <input type="checkbox" disabled checked={match[1] !== ' '} readOnly className="mt-[0.4em] accent-foreground" />
+        <span>{label}</span>
+      </label>
+    </li>
+  );
+}
+
 /**
  * Markdown headings inside a transcript are modest text below the entry's own heading, never an
  * h1 or h2: `#` a strong line slightly larger than the body, lower levels strong body text.
@@ -43,6 +65,7 @@ function transcriptHeadings(entryLevel: number): Components {
       return createElement(`h${level}`, { className }, children);
     };
   return {
+    li: TranscriptListItem,
     h1: heading(1),
     h2: heading(2),
     h3: heading(3),
