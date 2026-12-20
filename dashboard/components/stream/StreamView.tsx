@@ -51,18 +51,18 @@ export function StreamView({ folder, folderName }: { folder: string | null; fold
   const retry = error && (
     <div className="mt-8">
       <p role="alert" className="text-sm text-status-wait">
-        {loaded ? 'Earlier pages couldn’t be loaded.' : 'Your pages couldn’t be loaded.'}
+        {loaded ? 'Earlier pages couldn’t be loaded.' : 'The stream couldn’t be loaded.'}
       </p>
       <button type="button" onClick={() => void loadMore()} className="mt-2 text-sm underline underline-offset-4 hover:text-muted-foreground">
-        Show earlier pages
+        {loaded ? 'Show earlier pages' : 'Try again'}
       </button>
     </div>
   );
 
   if (!loaded) {
-    if (error) return <div>{retry}</div>;
+    if (error) return <div className="max-w-[860px]">{retry}</div>;
     return (
-      <div role="status" aria-label="Loading pages" aria-busy="true">
+      <div role="status" aria-label="Loading pages" aria-busy="true" className="max-w-[860px]">
         <Skeleton className="mb-3 h-11 w-2/3 max-w-md" />
         <Skeleton className="mb-10 h-5 w-1/2 max-w-sm" />
         {[0, 1, 2].map((i) => (
@@ -73,7 +73,7 @@ export function StreamView({ folder, folderName }: { folder: string | null; fold
   }
 
   return (
-    <div>
+    <div className="max-w-[860px]">
       <div>
         <h1 className="mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]">
           {head.headline}
@@ -83,7 +83,7 @@ export function StreamView({ folder, folderName }: { folder: string | null; fold
 
       {days.map((day) => (
         <div key={day.key}>
-          <h3 className="mb-3 mt-[30px] font-display text-[15px] font-medium leading-none text-muted-foreground sm:mt-10">{day.label}</h3>
+          <h2 className="mb-3 mt-[30px] font-display text-[15px] font-medium leading-none text-muted-foreground sm:mt-10">{day.label}</h2>
           {day.runs.map((run) => (
             <StreamEntry key={run.pages[0].id} run={run} loadPdf={loadPdf} />
           ))}

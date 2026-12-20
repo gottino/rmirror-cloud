@@ -27,6 +27,7 @@ function page(over: Partial<RecentPage> = {}): RecentPage {
     title: null,
     written_on: null,
     sent_to: [],
+    has_pdf: true,
     arrived_at: new Date(2026, 10, 16, 18, 42).toISOString(),
     ...over,
   };

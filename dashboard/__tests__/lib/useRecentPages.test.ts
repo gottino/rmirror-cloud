@@ -16,6 +16,7 @@ function makePage(id: number): RecentPage {
     title: null,
     written_on: null,
     sent_to: [],
+    has_pdf: true,
     arrived_at: '2026-11-13T10:00:00Z',
   } as RecentPage;
 }

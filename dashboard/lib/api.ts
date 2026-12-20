@@ -180,6 +180,8 @@ export interface RecentPage {
   /** Written date as YYYY-MM-DD; never pass it to new Date(). */
   written_on: string | null;
   sent_to: string[];
+  /** The page has an original PDF to show. */
+  has_pdf: boolean;
   /** UTC instant with a Z suffix. */
   arrived_at: string;
 }

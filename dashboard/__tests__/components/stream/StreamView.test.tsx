@@ -22,7 +22,7 @@ const at = (d: number, h: number) => new Date(2026, 10, d, h, 0).toISOString();
 function page(over: Partial<RecentPage> = {}): RecentPage {
   return {
     id: nextId++, page_number: 1, notebook_id: 1, notebook_uuid: 'nb-1', notebook_name: 'Kitchen', full_path: null,
-    ocr_status: 'completed', ocr_text: 'Oak worktop', title: null, written_on: null, sent_to: [], arrived_at: at(16, 10), ...over,
+    ocr_status: 'completed', ocr_text: 'Oak worktop', title: null, written_on: null, sent_to: [], has_pdf: true, arrived_at: at(16, 10), ...over,
   };
 }
 function nb(i: number): FirstSyncNotebook {
@@ -51,8 +51,8 @@ describe('StreamView', () => {
     );
     render(<StreamView folder={null} folderName={null} />);
     expect(await screen.findByRole('heading', { level: 1, name: '2 pages today.' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Today' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Yesterday' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Today' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Yesterday' })).toBeInTheDocument();
   });
 
   it('shows the quiet line when nothing came today', async () => {
@@ -88,6 +88,9 @@ describe('StreamView', () => {
     render(<StreamView folder={null} folderName={null} />);
     await screen.findByText('Notebook 1');
     expect(screen.getAllByRole('article')).toHaveLength(8);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 3, name: 'Notebook 1 5 pages' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Show pages of Notebook 1' })).toHaveAttribute('href', '/notebooks/1');
     fireEvent.click(screen.getByRole('button', { name: 'Show the other 2 notebooks' }));
     expect(screen.getAllByRole('article')).toHaveLength(10);
     expect(screen.queryByRole('button', { name: /Show the other/ })).toBeNull();
@@ -127,7 +130,20 @@ describe('StreamView', () => {
   it('shows the error state with a retry when the first window fails', async () => {
     getRecentPages.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(response({ items: [page()], today_count: 1 }));
     render(<StreamView folder={null} folderName={null} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Show earlier pages' }));
+    expect(await screen.findByText('The stream couldn’t be loaded.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Oak worktop')).toBeInTheDocument();
+  });
+
+  it('says "Show the other notebook" for one hidden notebook, and renders nothing for none', async () => {
+    const first_sync: FirstSync = { started_at: at(16, 9), ended_at: at(16, 9), pages: 45, notebooks: Array.from({ length: 9 }, (_, i) => nb(i + 1)) };
+    getRecentPages.mockResolvedValue(response({ first_sync, today_count: 45 }));
+    const { unmount } = render(<StreamView folder={null} folderName={null} />);
+    expect(await screen.findByRole('button', { name: 'Show the other notebook' })).toBeInTheDocument();
+    unmount();
+    getRecentPages.mockResolvedValue(response({ first_sync: { ...first_sync, notebooks: [] }, today_count: 0 }));
+    render(<StreamView folder={null} folderName={null} />);
+    await screen.findByText('No pages yet.');
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
 });

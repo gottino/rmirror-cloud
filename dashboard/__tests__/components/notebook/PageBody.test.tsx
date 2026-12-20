@@ -36,7 +36,9 @@ describe('PageBody', () => {
   it('offers the original only when it can load one', () => {
     const { rerender } = render(<PageBody page={base} />);
     expect(screen.queryByRole('button', { name: 'Original page' })).toBeNull();
-    rerender(<PageBody page={base} loadPdf={vi.fn()} />);
+    rerender(<PageBody page={{ ...base, pdf_s3_key: 'pdfs/7.pdf' }} loadPdf={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Original page' })).toBeInTheDocument();
+    rerender(<PageBody page={{ ...base, has_pdf: false }} loadPdf={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Original page' })).toBeNull();
   });
 });

@@ -12,9 +12,13 @@ export interface PageBodyProps {
   page: Pick<Page, 'id' | 'ocr_status' | 'ocr_text'> & {
     sent_to?: string[] | null;
     page_number?: number;
-    /** null means the page has no PDF; undefined means unknown (offer the original). */
+    /** A notebook page's PDF key; the original is offered only when set. */
     pdf_s3_key?: string | null;
+    /** The Stream's flag for the same thing. */
+    has_pdf?: boolean;
   };
+  /** For the month named in a waiting page's line. */
+  now?: Date;
   /** Fetches the page's PDF; called once, the first time "Original page" is used. Without it no original is offered. */
   loadPdf?: (pageId: number) => Promise<Blob>;
 }
@@ -50,15 +54,15 @@ function CopyButton({ source }: { source: string }) {
  * Everything under a page's heading: the transcript (or the line that stands in for it),
  * where it was sent, the actions and the original page. Shared by the notebook and the Stream.
  */
-export const PageBody = memo(function PageBody({ page, loadPdf }: PageBodyProps) {
-  const state = pageState(page);
+export const PageBody = memo(function PageBody({ page, loadPdf, now }: PageBodyProps) {
+  const state = pageState(page, now);
   const [showPdf, setShowPdf] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState(false);
   const [pdfUrl, setPdfBlob] = useObjectUrl();
   const requested = useRef(false);
 
-  const canShowOriginal = !!loadPdf && state.kind !== 'unsynced' && page.pdf_s3_key !== null && page.pdf_s3_key !== '';
+  const canShowOriginal = !!loadPdf && state.kind !== 'unsynced' && (page.has_pdf ?? !!page.pdf_s3_key);
 
   const toggleOriginal = useCallback(async () => {
     if (showPdf) {
