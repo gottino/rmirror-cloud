@@ -3,8 +3,7 @@
 import { useAuth } from '@clerk/nextjs';
 import { Suspense, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
-import { Search, X, Grid3x3, List, ChevronRight, BookOpen, Trash2 } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
 import { findNodeByUuid, getAllNotebooks, getCurrentFolderNodes, getFoldersWithNotebooks } from '@/lib/folders';
 import SetupWizard from './components/SetupWizard';
@@ -24,54 +23,10 @@ import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/cn';
-
-// Group notebooks by date
-function groupNotebooksByDate(notebooks: NotebookTreeNode[]) {
-  const now = new Date();
-  const groups: Record<string, NotebookTreeNode[]> = {
-    'Today': [],
-    'Last Week': [],
-    'Last Month': [],
-    'Last Year': [],
-    'Older': []
-  };
-
-  notebooks.forEach((notebook) => {
-    const dateStr = notebook.last_opened || notebook.last_synced_at;
-    if (!dateStr) {
-      groups['Older'].push(notebook);
-      return;
-    }
-
-    const date = new Date(dateStr);
-    const diffInMs = now.getTime() - date.getTime();
-    const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
-
-    if (diffInDays === 0) {
-      groups['Today'].push(notebook);
-    } else if (diffInDays <= 7) {
-      groups['Last Week'].push(notebook);
-    } else if (diffInDays <= 30) {
-      groups['Last Month'].push(notebook);
-    } else if (diffInDays <= 365) {
-      groups['Last Year'].push(notebook);
-    } else {
-      groups['Older'].push(notebook);
-    }
-  });
-
-  for (const group of Object.values(groups)) {
-    group.sort((a, b) => {
-      const dateA = a.last_opened || a.last_synced_at;
-      const dateB = b.last_opened || b.last_synced_at;
-      if (!dateA) return 1;
-      if (!dateB) return -1;
-      return new Date(dateB).getTime() - new Date(dateA).getTime();
-    });
-  }
-
-  return groups;
-}
+import { groupByDate } from '@/lib/library';
+import { LibraryTabs, type LibraryView } from '@/components/library/LibraryTabs';
+import { NotebookCards } from '@/components/library/NotebookCards';
+import { NotebookList } from '@/components/library/NotebookList';
 
 const SEARCH_PAGE_SIZE = 20;
 
@@ -83,7 +38,8 @@ function DashboardContent() {
   // "Set up the Mac app" in the sidebar opens the wizard even when notebooks exist
   const setupRequested = searchParams.get('setup') === '1';
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  // The library view lives in the URL (?view=cards|list), default cards
+  const view: LibraryView = searchParams.get('view') === 'list' ? 'list' : 'cards';
   const [currentFolderPath, setCurrentFolderPath] = useState<string[]>([]); // Array of folder UUIDs
   const [showQuotaModal, setShowQuotaModal] = useState(false);
 
@@ -191,10 +147,12 @@ function DashboardContent() {
     if (query) params.set('q', query);
     if (folderUuid) params.set('folder', folderUuid);
     if (range && range !== 'any') params.set('range', range);
+    const keepView = searchParams.get('view');
+    if (keepView) params.set('view', keepView);
 
     const newUrl = params.toString() ? `/dashboard?${params}` : '/dashboard';
     router.replace(newUrl, { scroll: false });
-  }, [router]);
+  }, [router, searchParams]);
 
   // Execute search (extracted for reuse)
   const executeSearch = useCallback(async (query: string, range?: 'any' | 'week' | 'month' | 'year') => {
@@ -302,7 +260,19 @@ function DashboardContent() {
     setDateRange('any');
     setIsSearchMode(false);
     setSearchResults(null);
-    router.replace('/dashboard', { scroll: false });
+    const keepView = searchParams.get('view');
+    router.replace(keepView ? `/dashboard?view=${encodeURIComponent(keepView)}` : '/dashboard', { scroll: false });
+  };
+
+  const setView = (next: LibraryView) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('view', next);
+    router.replace(`/dashboard?${params}`, { scroll: false });
+  };
+
+  const openNotebook = (id: number) => {
+    trackEvent({ name: 'notebook_opened', data: { notebook_id: String(id) } });
+    router.push(`/notebooks/${id}`);
   };
 
   // Handle date range filter change
@@ -372,23 +342,14 @@ function DashboardContent() {
     const filtered = notebooks.filter((notebook) =>
       notebook.visible_name.toLowerCase().includes(needle)
     );
-    return { filteredNotebooks: filtered, groupedNotebooks: groupNotebooksByDate(filtered) };
+    return { filteredNotebooks: filtered, groupedNotebooks: groupByDate(filtered) };
   }, [notebooks, searchQuery]);
 
-  // Build breadcrumb path
-  const breadcrumbs: { name: string; uuid: string | null }[] = [{ name: 'Home', uuid: null }];
-  if (currentFolderPath.length > 0) {
-    let currentNodes = tree;
-    for (const folderUuid of currentFolderPath) {
-      const found = findNodeByUuid(currentNodes, folderUuid);
-      if (found) {
-        breadcrumbs.push({ name: found.visible_name, uuid: found.notebook_uuid });
-        if (found.children) {
-          currentNodes = found.children;
-        }
-      }
-    }
-  }
+  // Name of the folder being filtered (last one in the path)
+  const folderName =
+    currentFolderPath.length > 0
+      ? findNodeByUuid(tree, currentFolderPath[currentFolderPath.length - 1])?.visible_name ?? ''
+      : '';
 
   if (loading) {
     return (
@@ -527,193 +488,30 @@ function DashboardContent() {
             />
           ) : (
             <>
-              {/* View toggle */}
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-semibold m-0">
-                  {currentFolderPath.length > 0 ? breadcrumbs[breadcrumbs.length - 1].name : 'All Notebooks'}
-                </h2>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setViewMode('list')}
-                    className={cn('px-3 py-2 rounded-lg flex items-center gap-2 transition-all border border-border', viewMode === 'list' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground')}
-                  >
-                    <List className="w-4 h-4" />
-                    <span className="text-body-sm">List</span>
-                  </button>
-                  <button
-                    onClick={() => setViewMode('grid')}
-                    className={cn('px-3 py-2 rounded-lg flex items-center gap-2 transition-all border border-border', viewMode === 'grid' ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground')}
-                  >
-                    <Grid3x3 className="w-4 h-4" />
-                    <span className="text-body-sm">Grid</span>
-                  </button>
-                </div>
+              <div className="mb-6">
+                <h1 className="m-0 mb-1 font-display text-[30px] font-bold leading-none tracking-tight">
+                  {filteredNotebooks.length === 1 ? '1 notebook' : `${filteredNotebooks.length} notebooks`}
+                  {currentFolderPath.length > 0 ? ` in ${folderName}.` : '.'}
+                </h1>
               </div>
+              <LibraryTabs view={view} onChange={setView} />
 
-              {/* Notebooks by date group */}
-              <div className="space-y-8">
-                {Object.entries(groupedNotebooks).map(([groupName, groupNotebooks]) => {
-                  if (groupNotebooks.length === 0) return null;
-
-                  return (
-                    <div key={groupName}>
-                      <h3 className="font-semibold text-muted-foreground uppercase tracking-wider mb-4 pl-3 text-caption">
-                        {groupName}
-                      </h3>
-
-                      {viewMode === 'grid' ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
-                          {groupNotebooks.map((notebook) => (
-                            <Link
-                              key={notebook.notebook_uuid}
-                              href={`/notebooks/${notebook.id}`}
-                              className="p-5 rounded-lg transition-all group relative bg-card border border-border cursor-pointer shadow-raised hover:shadow-modal hover:-translate-y-1 hover:border-terracotta"
-                              onClick={() => trackEvent({ name: 'notebook_opened', data: { notebook_id: String(notebook.id) } })}
-                            >
-                              {/* Delete button (hover) */}
-                              <button
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  openDeleteModal(notebook);
-                                }}
-                                className="absolute top-2 right-2 p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10 bg-white/90 text-muted-foreground hover:text-primary border border-border"
-                                title="Delete notebook"
-                                aria-label="Delete notebook"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                              <div className="aspect-[3/4] rounded mb-3 flex items-start p-3 overflow-hidden bg-muted border border-border"
-                              >
-                                {notebook.preview ? (
-                                  <p className="text-foreground m-0 overflow-hidden text-ellipsis text-caption leading-[1.4]" style={{ display: '-webkit-box', WebkitLineClamp: 6, WebkitBoxOrient: 'vertical' }}>
-                                    {notebook.preview}
-                                  </p>
-                                ) : notebook.sync_progress && notebook.sync_progress.not_synced_pages > 0 ? (
-                                  <div className="flex flex-col items-center justify-center w-full h-full px-2">
-                                    <svg className="w-6 h-6 mb-2 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                                    </svg>
-                                    <span className="text-muted-foreground text-center font-medium mb-1 text-caption">
-                                      Awaiting upload
-                                    </span>
-                                    <span className="text-muted-foreground text-center text-[0.625rem]">
-                                      {notebook.sync_progress.synced_pages}/{notebook.sync_progress.total_pages} ready
-                                    </span>
-                                  </div>
-                                ) : notebook.sync_progress && notebook.sync_progress.pending_quota_pages > 0 ? (
-                                  <div className="flex flex-col items-center justify-center w-full h-full px-2">
-                                    <span className="text-amber-deep text-center font-medium mb-1 text-caption">
-                                      OCR Pending
-                                    </span>
-                                    <button
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        router.push('/billing');
-                                      }}
-                                      className="text-primary text-center underline bg-transparent border-0 cursor-pointer p-0 text-[0.625rem]"
-                                    >
-                                      Upgrade
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-col items-center justify-center w-full h-full px-2">
-                                    <span className="text-amber-deep text-center font-medium mb-1 text-caption">
-                                      OCR Pending
-                                    </span>
-                                    <button
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        router.push('/billing');
-                                      }}
-                                      className="text-primary text-center underline bg-transparent border-0 cursor-pointer p-0 text-[0.625rem]"
-                                    >
-                                      Upgrade
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                              <h4 className="group-hover:text-primary text-body-sm font-medium text-foreground mb-1 overflow-hidden text-ellipsis whitespace-nowrap">
-                                {notebook.visible_name}
-                              </h4>
-                              <p className="text-muted-foreground text-caption">
-                                {(notebook.last_opened || notebook.last_synced_at) ? new Date((notebook.last_opened || notebook.last_synced_at)!).toLocaleDateString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric'
-                                }) : 'No date'}
-                              </p>
-                            </Link>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          {groupNotebooks.map((notebook) => (
-                            <Link
-                              key={notebook.notebook_uuid}
-                              href={`/notebooks/${notebook.id}`}
-                              className="flex items-center justify-between p-5 rounded-lg transition-all group bg-card border border-border cursor-pointer shadow-card hover:shadow-raised hover:translate-x-1.5 hover:border-terracotta"
-                              onClick={() => trackEvent({ name: 'notebook_opened', data: { notebook_id: String(notebook.id) } })}
-                            >
-                              <div className="flex items-center gap-4 flex-1 min-w-0">
-                                <div className="w-12 h-16 rounded flex items-start p-2 flex-shrink-0 overflow-hidden bg-muted border border-border"
-                                >
-                                  {notebook.preview ? (
-                                    <p className="text-foreground m-0 overflow-hidden text-ellipsis text-[0.5rem] leading-[1.3]" style={{ display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' }}>
-                                      {notebook.preview}
-                                    </p>
-                                  ) : notebook.sync_progress && notebook.sync_progress.not_synced_pages > 0 ? (
-                                    <div className="flex flex-col items-center justify-center w-full h-full">
-                                      <svg className="w-4 h-4 mb-1 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                                      </svg>
-                                      <span className="text-muted-foreground text-center font-medium text-[0.45rem]">
-                                        Pending
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <div className="flex flex-col items-center justify-center w-full h-full">
-                                      <span className="text-amber-deep text-center font-medium text-[0.5rem]">
-                                        OCR Pending
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <h4 className="mb-0.5 group-hover:text-primary text-body-sm font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">
-                                    {notebook.visible_name}
-                                  </h4>
-                                  <p className="text-muted-foreground text-caption">
-                                    {(notebook.last_opened || notebook.last_synced_at) ? new Date((notebook.last_opened || notebook.last_synced_at)!).toLocaleDateString('en-US', {
-                                      year: 'numeric',
-                                      month: 'short',
-                                      day: 'numeric'
-                                    }) : 'No date'}
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  openDeleteModal(notebook);
-                                }}
-                                className="p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 mr-2 text-muted-foreground hover:text-primary border border-border bg-white/90"
-                                title="Delete notebook"
-                                aria-label="Delete notebook"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                              <ChevronRight className="w-5 h-5 text-muted-foreground" />
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              {(filteredNotebooks.length > 0 || !searchQuery) &&
+                (view === 'list' ? (
+                  <NotebookList
+                    groups={groupedNotebooks}
+                    onOpen={openNotebook}
+                    onDelete={openDeleteModal}
+                    folderName={currentFolderPath.length > 0 ? folderName : undefined}
+                  />
+                ) : (
+                  <NotebookCards
+                    groups={groupedNotebooks}
+                    onOpen={openNotebook}
+                    onDelete={openDeleteModal}
+                    folderName={currentFolderPath.length > 0 ? folderName : undefined}
+                  />
+                ))}
 
               {filteredNotebooks.length === 0 && searchQuery && (
                 <div className="text-center py-12 rounded-lg bg-card border border-border">

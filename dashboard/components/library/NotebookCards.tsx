@@ -1,0 +1,130 @@
+'use client';
+
+import { useState, type KeyboardEvent } from 'react';
+import { Trash2 } from 'lucide-react';
+import type { NotebookTreeNode } from '@/lib/api';
+import { formatNotebookDate, notebookDate, notebookState, plainExcerpt, visibleNotebooks, type DateGroup } from '@/lib/library';
+import { cn } from '@/lib/cn';
+
+export interface LibraryViewProps {
+  groups: DateGroup[];
+  onOpen: (id: number) => void;
+  /** Shows a delete control on each notebook when given. */
+  onDelete?: (notebook: NotebookTreeNode) => void;
+  /** Name of the folder being filtered, for the empty message. */
+  folderName?: string;
+}
+
+export function LibraryEmpty({ folderName }: { folderName?: string }) {
+  return (
+    <p className="py-10 text-muted-foreground">
+      {folderName ? `No notebooks in ${folderName}.` : 'Nothing here yet. Notebooks appear once the Mac app has synced them.'}
+    </p>
+  );
+}
+
+/** Date heading with its count, used by Cards and List. */
+export function GroupHeading({ label, count }: { label: string; count: number }) {
+  return (
+    <h2 className="mb-3 mt-10 flex items-baseline gap-2.5 font-display text-[15px] font-medium text-muted-foreground first:mt-0">
+      {label}
+      <span className="font-sans text-[13.5px] font-normal tabular-nums">{count}</span>
+    </h2>
+  );
+}
+
+export function ShowAll({ count, label, onClick }: { count: number; label: string; onClick: () => void }) {
+  return (
+    <p className="mt-4 text-[14.5px]">
+      <button type="button" onClick={onClick} className="underline underline-offset-4 hover:text-muted-foreground">
+        {`Show all ${count} in ${label.toLowerCase()}`}
+      </button>
+    </p>
+  );
+}
+
+/** Enter or Space opens, as on a link or button. */
+export function openOnKey(open: () => void) {
+  return (e: KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      open();
+    }
+  };
+}
+
+export function DeleteButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Delete notebook"
+      title="Delete notebook"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className="rounded-full p-1.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+    >
+      <Trash2 className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+export function NotebookCards({ groups, onOpen, onDelete, folderName }: LibraryViewProps) {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  if (groups.length === 0) return <LibraryEmpty folderName={folderName} />;
+
+  return (
+    <div>
+      {groups.map((group) => {
+        const shown = visibleNotebooks(group.notebooks, expanded.has(group.label));
+        return (
+          <section key={group.label}>
+            <GroupHeading label={group.label} count={group.notebooks.length} />
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-3">
+              {shown.map((n) => {
+                const state = notebookState(n.sync_progress);
+                const excerpt = plainExcerpt(n.preview);
+                const open = () => onOpen(n.id);
+                return (
+                  <article
+                    key={n.notebook_uuid}
+                    tabIndex={0}
+                    onClick={open}
+                    onKeyDown={openOnKey(open)}
+                    className="group flex cursor-pointer flex-col rounded-[10px] border border-border bg-card px-4 pb-3.5 pt-3.5 hover:border-foreground"
+                  >
+                    <h3 className="mb-1.5 overflow-hidden text-ellipsis whitespace-nowrap font-display text-[17px] font-bold leading-tight tracking-tight">
+                      {n.visible_name}
+                    </h3>
+                    {excerpt && (
+                      <p className="line-clamp-3 text-[13.5px] leading-[1.45] text-muted-foreground">{excerpt}</p>
+                    )}
+                    {state && (
+                      <p className={cn('mt-1.5 text-[13px]', state.tone === 'wait' ? 'text-status-wait' : 'text-muted-foreground')}>
+                        {state.text}
+                      </p>
+                    )}
+                    <div className="mt-auto flex items-center justify-between gap-2.5 pt-2.5 text-[13px] text-muted-foreground">
+                      <span>{formatNotebookDate(notebookDate(n))}</span>
+                      {onDelete && <DeleteButton onClick={() => onDelete(n)} />}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            {shown.length < group.notebooks.length && (
+              <ShowAll
+                count={group.notebooks.length}
+                label={group.label}
+                onClick={() => setExpanded((prev) => new Set(prev).add(group.label))}
+              />
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

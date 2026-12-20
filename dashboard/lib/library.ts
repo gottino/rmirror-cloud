@@ -1,0 +1,114 @@
+import type { NotebookTreeNode, SyncProgress } from '@/lib/api';
+
+/** Notebooks shown per date group before "Show all". */
+export const GROUP_CAP = 12;
+/** A group only slightly over the cap shows everything; a control for two more would be silly. */
+const CAP_SLACK = 2;
+
+export type DateGroupLabel = 'Today' | 'Last week' | 'Last month' | 'Last year' | 'Older';
+export type DateGroup = { label: DateGroupLabel; notebooks: NotebookTreeNode[] };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ORDER: DateGroupLabel[] = ['Today', 'Last week', 'Last month', 'Last year', 'Older'];
+
+/** The date a notebook is filed and shown under. */
+export function notebookDate(n: NotebookTreeNode): string | null {
+  return n.last_opened || n.last_synced_at;
+}
+
+/** Same buckets and order as the old groupNotebooksByDate; empty groups are dropped. */
+export function groupByDate(notebooks: NotebookTreeNode[], now: Date = new Date()): DateGroup[] {
+  const buckets: Record<DateGroupLabel, NotebookTreeNode[]> = {
+    Today: [],
+    'Last week': [],
+    'Last month': [],
+    'Last year': [],
+    Older: [],
+  };
+
+  for (const n of notebooks) {
+    const dateStr = notebookDate(n);
+    if (!dateStr) {
+      buckets.Older.push(n);
+      continue;
+    }
+    const days = Math.floor((now.getTime() - new Date(dateStr).getTime()) / DAY_MS);
+    if (days === 0) buckets.Today.push(n);
+    else if (days <= 7) buckets['Last week'].push(n);
+    else if (days <= 30) buckets['Last month'].push(n);
+    else if (days <= 365) buckets['Last year'].push(n);
+    else buckets.Older.push(n);
+  }
+
+  const time = (n: NotebookTreeNode) => {
+    const d = notebookDate(n);
+    return d ? new Date(d).getTime() : null;
+  };
+  for (const list of Object.values(buckets)) {
+    list.sort((a, b) => {
+      const ta = time(a);
+      const tb = time(b);
+      if (ta === null) return 1;
+      if (tb === null) return -1;
+      return tb - ta;
+    });
+  }
+
+  return ORDER.filter((label) => buckets[label].length > 0).map((label) => ({ label, notebooks: buckets[label] }));
+}
+
+/** The notebooks of a group to show now. */
+export function visibleNotebooks(notebooks: NotebookTreeNode[], showAll: boolean): NotebookTreeNode[] {
+  return showAll || notebooks.length <= GROUP_CAP + CAP_SLACK ? notebooks : notebooks.slice(0, GROUP_CAP);
+}
+
+/** Markdown excerpt as one line of plain text. */
+export function plainExcerpt(markdown: string | null): string {
+  if (!markdown) return '';
+  const lines = markdown.split('\n');
+  // The first line of a transcript is its **Date: ...** stamp
+  if (lines.length > 0 && /^\s*\*{0,2}Date:.*$/.test(lines[0])) lines.shift();
+  return lines
+    .filter((line) => !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line))
+    .map((line) =>
+      line
+        .replace(/^\s*#{1,6}\s*/, '')
+        .replace(/^\s*[-*+]\s+(\[[ xX]\]\s*)?/, '')
+        .replace(/\*{1,3}([^*]+)\*{1,3}/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+    )
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** What a notebook's status line says, or null when everything is transcribed. */
+export function notebookState(
+  p: SyncProgress | null,
+  now: Date = new Date()
+): { text: string; tone: 'wait' | 'soft' } | null {
+  if (!p) return null;
+  const notSynced = p.not_synced_pages > 0 ? `${plural(p.not_synced_pages, 'page', 'pages')} not synced yet` : null;
+  let quota: string | null = null;
+  if (p.pending_quota_pages > 0) {
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1).toLocaleString('en-US', { month: 'long' });
+    quota = `${plural(p.pending_quota_pages, 'page waits', 'pages wait')} for ${next}'s allowance`;
+  }
+  if (notSynced && quota) return { text: `${notSynced}, ${quota}`, tone: 'wait' };
+  if (notSynced) return { text: notSynced, tone: 'wait' };
+  if (quota) return { text: quota, tone: 'soft' };
+  return null;
+}
+
+/** Short date for a card or row; the year only when it is not this one. */
+export function formatNotebookDate(dateStr: string | null, now: Date = new Date()): string {
+  if (!dateStr) return 'No date';
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+}

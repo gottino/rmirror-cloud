@@ -1,0 +1,109 @@
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { NotebookCards } from '@/components/library/NotebookCards';
+import { NotebookList } from '@/components/library/NotebookList';
+import { LibraryTabs } from '@/components/library/LibraryTabs';
+import type { NotebookTreeNode } from '@/lib/api';
+
+function nb(id: number, over: Partial<NotebookTreeNode> = {}): NotebookTreeNode {
+  return {
+    id,
+    notebook_uuid: `uuid-${id}`,
+    visible_name: `Notebook ${id}`,
+    document_type: 'notebook',
+    parent_uuid: null,
+    full_path: null,
+    created_at: null,
+    last_synced_at: '2025-12-01T08:00:00Z',
+    last_opened: null,
+    is_folder: false,
+    preview: null,
+    sync_progress: null,
+    children: [],
+    ...over,
+  };
+}
+const forty = Array.from({ length: 40 }, (_, i) => nb(i + 1));
+
+describe.each([
+  ['NotebookCards', NotebookCards],
+  ['NotebookList', NotebookList],
+])('%s', (_name, Component) => {
+  it('shows 12 of a 40-notebook group and a control for the rest', () => {
+    render(<Component groups={[{ label: 'Last year', notebooks: forty }]} onOpen={vi.fn()} />);
+    expect(screen.getAllByRole('article')).toHaveLength(12);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 40 in last year' }));
+    expect(screen.getAllByRole('article')).toHaveLength(40);
+    expect(screen.queryByRole('button', { name: /Show all/ })).not.toBeInTheDocument();
+  });
+
+  it('shows everything when a group is only slightly over the cap', () => {
+    render(<Component groups={[{ label: 'Today', notebooks: forty.slice(0, 13) }]} onOpen={vi.fn()} />);
+    expect(screen.getAllByRole('article')).toHaveLength(13);
+    expect(screen.queryByRole('button', { name: /Show all/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the group name with its count', () => {
+    render(<Component groups={[{ label: 'Last year', notebooks: forty }]} onOpen={vi.fn()} />);
+    const heading = screen.getByRole('heading', { name: /Last year/ });
+    expect(heading).toHaveTextContent('Last year');
+    expect(within(heading).getByText('40')).toBeInTheDocument();
+  });
+
+  it('opens a notebook on click and on Enter', () => {
+    const onOpen = vi.fn();
+    render(<Component groups={[{ label: 'Today', notebooks: [nb(7), nb(8)] }]} onOpen={onOpen} />);
+    const [first, second] = screen.getAllByRole('article');
+    fireEvent.click(first);
+    expect(onOpen).toHaveBeenLastCalledWith(7);
+    fireEvent.keyDown(second, { key: 'Enter' });
+    expect(onOpen).toHaveBeenLastCalledWith(8);
+  });
+
+  it('says what to do when there are no notebooks', () => {
+    render(<Component groups={[]} onOpen={vi.fn()} />);
+    expect(screen.getByText(/Nothing here yet/)).toBeInTheDocument();
+  });
+
+  it('names the folder when a filtered folder is empty', () => {
+    render(<Component groups={[]} onOpen={vi.fn()} folderName="Kitchen" />);
+    expect(screen.getByText('No notebooks in Kitchen.')).toBeInTheDocument();
+  });
+
+  it('shows the excerpt as plain text and the state line', () => {
+    const n = nb(1, {
+      preview: '**Date: 16-11-2026**\n## Worktop samples',
+      sync_progress: { total_pages: 5, synced_pages: 2, not_synced_pages: 3, pending_quota_pages: 0 },
+    });
+    render(<Component groups={[{ label: 'Today', notebooks: [n] }]} onOpen={vi.fn()} />);
+    expect(screen.getByText('Worktop samples')).toBeInTheDocument();
+    expect(screen.getByText('3 pages not synced yet')).toBeInTheDocument();
+  });
+
+  it('omits the state line when everything is transcribed', () => {
+    const n = nb(1, { sync_progress: { total_pages: 5, synced_pages: 5, not_synced_pages: 0, pending_quota_pages: 0 } });
+    render(<Component groups={[{ label: 'Today', notebooks: [n] }]} onOpen={vi.fn()} />);
+    expect(screen.queryByText(/not synced|allowance/)).not.toBeInTheDocument();
+  });
+
+  it('deletes through onDelete without opening', () => {
+    const onOpen = vi.fn();
+    const onDelete = vi.fn();
+    render(<Component groups={[{ label: 'Today', notebooks: [nb(3)] }]} onOpen={onOpen} onDelete={onDelete} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete notebook' }));
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }));
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe('LibraryTabs', () => {
+  it('has Cards and List tabs, marks the active one and reports a change', () => {
+    const onChange = vi.fn();
+    render(<LibraryTabs view="cards" onChange={onChange} />);
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Cards' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'false');
+    fireEvent.click(screen.getByRole('tab', { name: 'List' }));
+    expect(onChange).toHaveBeenCalledWith('list');
+  });
+});

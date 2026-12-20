@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest';
+import { groupByDate, plainExcerpt, notebookState } from '@/lib/library';
+import type { NotebookTreeNode } from '@/lib/api';
+
+function nb(id: number, synced: string | null): NotebookTreeNode {
+  return {
+    id,
+    notebook_uuid: `uuid-${id}`,
+    visible_name: `Notebook ${id}`,
+    document_type: 'notebook',
+    parent_uuid: null,
+    full_path: null,
+    created_at: null,
+    last_synced_at: synced,
+    last_opened: null,
+    is_folder: false,
+    preview: null,
+    sync_progress: null,
+    children: [],
+  };
+}
+
+describe('plainExcerpt', () => {
+  it('strips Markdown from an excerpt', () => {
+    expect(plainExcerpt('**Date: 16-11-2026**\n---\n## Worktop samples\n- [ ] Call *Marta*')).toBe(
+      'Worktop samples Call Marta'
+    );
+  });
+  it('returns an empty string for no excerpt', () => {
+    expect(plainExcerpt(null)).toBe('');
+  });
+  it('removes checked boxes and numbered-free bullets', () => {
+    expect(plainExcerpt('- [x] Done thing\n* Other **bold** item')).toBe('Done thing Other bold item');
+  });
+});
+
+describe('groupByDate', () => {
+  const now = new Date('2026-11-16T12:00:00Z');
+  it('groups by last sync and drops empty groups', () => {
+    const nbs = [nb(1, '2026-11-16T08:00:00Z'), nb(2, '2026-11-12T08:00:00Z'), nb(3, '2025-12-01T08:00:00Z')];
+    expect(groupByDate(nbs, now).map((g) => [g.label, g.notebooks.length])).toEqual([
+      ['Today', 1],
+      ['Last week', 1],
+      ['Last year', 1],
+    ]);
+  });
+  it('puts notebooks that never synced under Older, newest first within a group', () => {
+    const nbs = [nb(1, null), nb(2, '2026-11-14T08:00:00Z'), nb(3, '2026-11-15T08:00:00Z')];
+    const groups = groupByDate(nbs, now);
+    expect(groups.map((g) => g.label)).toEqual(['Last week', 'Older']);
+    expect(groups[0].notebooks.map((n) => n.id)).toEqual([3, 2]);
+  });
+});
+
+describe('notebookState', () => {
+  it('says what is still to do', () => {
+    expect(notebookState({ total_pages: 9, synced_pages: 6, not_synced_pages: 3, pending_quota_pages: 0 })).toEqual({
+      text: '3 pages not synced yet',
+      tone: 'wait',
+    });
+    expect(notebookState({ total_pages: 9, synced_pages: 9, not_synced_pages: 0, pending_quota_pages: 0 })).toBeNull();
+    expect(notebookState(null)).toBeNull();
+  });
+  it('names next month for pages waiting on the allowance', () => {
+    const now = new Date('2026-11-16T12:00:00Z');
+    expect(
+      notebookState({ total_pages: 9, synced_pages: 4, not_synced_pages: 0, pending_quota_pages: 5 }, now)
+    ).toEqual({ text: "5 pages wait for December's allowance", tone: 'soft' });
+  });
+  it('joins both, not-synced first, and uses the singular', () => {
+    const now = new Date('2026-12-20T12:00:00Z');
+    expect(
+      notebookState({ total_pages: 9, synced_pages: 7, not_synced_pages: 1, pending_quota_pages: 1 }, now)
+    ).toEqual({ text: "1 page not synced yet, 1 page waits for January's allowance", tone: 'wait' });
+  });
+});
