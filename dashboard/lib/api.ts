@@ -849,6 +849,8 @@ export interface TodoistProject {
 export interface TodoistStatus {
   connected: boolean;
   needs_reconnect?: boolean;
+  /** Signed in to Todoist; true while `connected` is still false because no project is chosen. */
+  authorized?: boolean;
   project_name: string | null;
   project_id: string | null;
   last_sync: string | null;

@@ -70,7 +70,9 @@ export function connectionStates(data: ConnectionsData): States {
   let todoistPhase: ConnectionPhase = 'off';
   if (data.unknown?.includes('todoist')) todoistPhase = 'unknown';
   else if (todoist?.needs_reconnect) todoistPhase = 'broken';
-  else if (todoist?.connected) todoistPhase = todoist.project_id ? 'on' : 'half';
+  else if (todoist?.connected && todoist.project_id) todoistPhase = 'on';
+  // Signed in, no project yet: the backend keeps `connected` false until one is chosen.
+  else if (todoist?.connected || todoist?.authorized) todoistPhase = 'half';
   return {
     notion: notionLike(data, 'notion'),
     obsidian: obsidianState,
