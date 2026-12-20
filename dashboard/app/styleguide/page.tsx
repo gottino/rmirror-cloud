@@ -164,10 +164,13 @@ export default function StyleguidePage() {
                   Disabled
                 </Button>
                 <Button size="sm">Small</Button>
+                <Button variant="primary" size="lg">
+                  Large
+                </Button>
               </div>
             </Demo>
 
-            <Demo name="Badge" rule="Always a word, never colour alone.">
+            <Demo name="Badge" rule="Always a word, never colour alone. Terracotta means a problem; warning is neutral.">
               <div className="flex flex-wrap items-center gap-3">
                 <Badge tone="success" dot>Completed</Badge>
                 <Badge tone="warning" dot>Transcribing</Badge>
@@ -176,6 +179,9 @@ export default function StyleguidePage() {
                 <Badge tone="success" solid>Active</Badge>
                 <Badge tone="warning" solid>Coming soon</Badge>
                 <Badge tone="brand" solid>Beta</Badge>
+                <Badge tone="brand">Invited</Badge>
+                <Badge tone="neutral" solid>Free</Badge>
+                <Badge tone="danger" solid>Overdue</Badge>
               </div>
             </Demo>
 

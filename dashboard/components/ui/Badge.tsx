@@ -5,7 +5,7 @@ export type BadgeTone = 'success' | 'warning' | 'danger' | 'neutral' | 'brand';
 
 const soft: Record<BadgeTone, string> = {
   success: 'bg-status-sent-bg text-status-sent',
-  warning: 'bg-muted text-status-wait',
+  warning: 'bg-muted text-muted-foreground',
   danger: 'bg-muted text-status-wait',
   neutral: 'bg-muted text-muted-foreground',
   brand: 'bg-secondary text-foreground',
@@ -13,7 +13,7 @@ const soft: Record<BadgeTone, string> = {
 
 const solid: Record<BadgeTone, string> = {
   success: 'bg-status-sent text-primary-foreground',
-  warning: 'bg-status-wait text-primary-foreground',
+  warning: 'bg-secondary text-foreground',
   danger: 'bg-status-wait text-primary-foreground',
   neutral: 'bg-secondary text-foreground',
   brand: 'bg-primary text-primary-foreground',
