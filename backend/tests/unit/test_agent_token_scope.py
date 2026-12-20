@@ -162,6 +162,7 @@ AGENT_BLOCKED_ROUTES = [
     ("POST", f"{API}/account/export"),
     ("DELETE", f"{API}/account"),
     ("GET", f"{API}/todos/"),
+    ("GET", f"{API}/todos/by-page"),
     ("DELETE", f"{API}/todos/{{todo_id}}"),
     ("DELETE", f"{API}/notebooks/{{notebook_id}}"),
     ("GET", f"{API}/notebooks/{{notebook_id}}/export"),

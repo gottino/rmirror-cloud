@@ -17,6 +17,7 @@ from app.models.notebook import Notebook
 from app.models.notebook_page import NotebookPage
 from app.models.page import Page
 from app.models.sync_record import SyncRecord
+from app.models.todo import Todo
 from app.models.user import User
 from tests.test_config import test_app  # noqa: F401,F811 - fixture
 
@@ -564,3 +565,72 @@ def test_search_query_count_is_constant(client_user, db, db_engine):
     assert page["title"] and page["written_on"]
 
     assert len(many) == len(few), (len(few), len(many))
+
+
+# ---------------------------------------------------------------------------
+# GET /todos/by-page
+# ---------------------------------------------------------------------------
+
+
+def _seed_todo_pages(db, user, folder, notebooks, pages_each, todos_each, offset=0, with_records=False):
+    made = 0
+    for n in range(notebooks):
+        nb = _add_notebook(db, user, f"T{offset}-{n}", [], parent_uuid=folder.notebook_uuid)
+        for number in range(1, pages_each + 1):
+            page = Page(
+                notebook_id=nb.id,
+                page_uuid=str(uuid.uuid4()),
+                ocr_status="completed",
+                ocr_text="t",
+                written_on=date(2026, 1, 1) + timedelta(days=offset + n * 10 + number),
+            )
+            db.add(page)
+            db.flush()
+            db.add(NotebookPage(notebook_id=nb.id, page_id=page.id, page_number=number))
+            for k in range(todos_each):
+                todo = Todo(
+                    user_id=user.id,
+                    notebook_id=nb.id,
+                    page_id=page.id,
+                    page_number=number,
+                    title=f"todo {made}",
+                    text=f"todo {made}",
+                    completed=k % 2 == 0,
+                    fuzzy_signature=f"sig-{offset}-{made}",
+                )
+                db.add(todo)
+                db.flush()
+                made += 1
+                if with_records:
+                    for target in ("todoist", "notion-todos"):
+                        db.add(SyncRecord(
+                            user_id=user.id, target_name=target, item_type="todo", item_id=str(todo.id),
+                            status="success", content_hash="h", external_id="x", synced_at=datetime.utcnow(),
+                        ))
+    db.flush()
+
+
+def test_todos_by_page_query_count_is_constant(client_user, db, db_engine):
+    client, user = client_user
+    folder = _add_notebook(db, user, "Folder", [], document_type="folder")
+    folder.full_path = "Folder"
+    _seed_todo_pages(db, user, folder, notebooks=2, pages_each=1, todos_each=1)
+    db.commit()
+    url = f"{API}/todos/by-page?folder={folder.notebook_uuid}&status=all&limit=50"
+
+    with count_statements(db_engine) as few:
+        body = client.get(url).json()
+    assert len(body["groups"]) == 2
+
+    _seed_todo_pages(db, user, folder, notebooks=15, pages_each=4, todos_each=4, offset=1000, with_records=True)
+    db.commit()
+    with count_statements(db_engine) as many:
+        body = client.get(url).json()
+    assert len(body["groups"]) == 50
+    assert body["next_cursor"] is not None
+    assert body["groups"][0]["sent_to"] == ["Notion", "Todoist"]
+
+    assert len(many) == len(few), (len(few), len(many))
+    # The refresh of the expired test user, then folder, grouped select, todos, sync records.
+    assert [stmt.split()[0:2] for stmt in many][0] == ["SELECT", "users.id"]
+    assert len(many) <= 5

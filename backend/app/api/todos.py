@@ -17,6 +17,17 @@ from app.models.user import User
 from app.processors.todo_extractor import process_notebook_todos
 from app.services.sync_queue import queue_stored_todos, queue_todo_sync
 from app.services.sync_worker import wake_sync_worker
+from app.services.todo_groups import (
+    DEFAULT_PAGES,
+    MAX_PAGES,
+    InvalidCursor,
+    PageTodo,  # noqa: F401 - response models of /by-page, defined beside the query
+    TodoCounts,  # noqa: F401
+    TodoPageGroup,  # noqa: F401
+    TodosByPageResponse,
+    TodoStatus,
+    todos_by_page,
+)
 
 logger = logging.getLogger(__name__)
 # Todos are dashboard-only; the Mac agent never calls them, so block agent tokens.
@@ -123,6 +134,28 @@ async def list_todos(
         )
         for todo in todos
     ]
+
+
+@router.get("/by-page", response_model=TodosByPageResponse)
+async def list_todos_by_page(
+    current_user: Annotated[User, Depends(get_clerk_active_user)],
+    db: Annotated[Session, Depends(get_db)],
+    status_filter: Annotated[TodoStatus, Query(alias="status")] = "open",
+    folder: Annotated[Optional[str], Query(description="Notebook uuid of a folder")] = None,
+    limit: int = Query(DEFAULT_PAGES, ge=1, le=MAX_PAGES),
+    cursor: Optional[str] = None,
+):
+    """The user's todos grouped by the page they were written on, newest page first.
+
+    Declared before ``/{todo_id}`` so "by-page" is not read as an id. Todos
+    without a source page are left out.
+    """
+    try:
+        return todos_by_page(
+            db, current_user.id, status=status_filter, folder=folder, limit=limit, cursor=cursor
+        )
+    except InvalidCursor:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cursor") from None
 
 
 @router.get("/{todo_id}", response_model=TodoSchema)
