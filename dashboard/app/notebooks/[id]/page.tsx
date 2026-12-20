@@ -24,7 +24,7 @@ function NotebookPageContent() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const getToken = useApiToken();
   const [notebook, setNotebook] = useState<NotebookWithPages | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,9 +49,10 @@ function NotebookPageContent() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchDebounceTimer = useRef<NodeJS.Timeout>();
 
-  // Development mode: use JWT token from localStorage
+  // Development mode: use JWT token from localStorage. Otherwise wait for Clerk: before it has
+  // loaded isSignedIn is undefined. The middleware protects the route, so there is no redirect here.
   const isDevelopmentMode = isDevAuthMode();
-  const effectiveIsSignedIn = isDevelopmentMode || isSignedIn;
+  const effectiveIsSignedIn = isDevelopmentMode || (isLoaded && isSignedIn);
 
   // Always fetch a fresh token at the point of use (Clerk tokens are short-lived)
   const getFreshToken = useCallback(async (): Promise<string> => {
@@ -63,10 +64,8 @@ function NotebookPageContent() {
   }, [getToken]);
 
   useEffect(() => {
-    if (!effectiveIsSignedIn) {
-      router.push('/');
-      return;
-    }
+    // Not signed in yet (or Clerk still loading): stay on the loading fallback
+    if (!effectiveIsSignedIn) return;
 
     let cancelled = false;
     const fetchNotebook = async () => {
@@ -112,7 +111,7 @@ function NotebookPageContent() {
 
     fetchNotebook();
     return () => { cancelled = true; };
-  }, [params.id, effectiveIsSignedIn, getFreshToken, router]);
+  }, [params.id, effectiveIsSignedIn, getFreshToken]);
 
   // Pages are loaded incrementally, newest (highest page number) first
   const notebookId = notebook?.id ?? null;
@@ -432,7 +431,7 @@ function NotebookPageContent() {
         }}
         hasNotion={hasNotion}
         getToken={getToken}
-        onDeleted={() => router.push('/dashboard')}
+        onDeleted={() => router.replace('/dashboard')}
       />
     </AppShell>
   );

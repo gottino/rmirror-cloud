@@ -79,9 +79,10 @@ function DashboardContent() {
   // Parameters of the search currently shown, reused by "load more"
   const lastSearchParams = useRef<{ query: string; parentUuid?: string; dateFrom?: string } | null>(null);
 
-  // Development mode bypass
+  // Development mode bypass; otherwise nothing is decided before Clerk has loaded
   const isDevelopmentMode = isDevAuthMode();
-  const effectiveIsSignedIn = isDevelopmentMode || isSignedIn;
+  const authReady = isDevelopmentMode || isLoaded;
+  const effectiveIsSignedIn = isDevelopmentMode || (isLoaded && isSignedIn);
 
   // Read-only data for the page. Each request gets a fresh token; a failed
   // token lookup counts as an error (shown only for the notebook tree).
@@ -96,7 +97,9 @@ function DashboardContent() {
     getNotebooksTree(await authed(), signal)
   );
   const tree = useMemo(() => notebooksQuery.data?.tree ?? [], [notebooksQuery.data]);
-  const loading = notebooksQuery.loading;
+  // The loading fallback stays until the first tree response (or error): an idle query before
+  // Clerk has loaded has no data, and an empty tree would flash the setup wizard
+  const loading = !authReady || notebooksQuery.loading || (!notebooksQuery.data && !notebooksQuery.error);
   // The selected folder lives in the URL (?folder=<uuid>); an unknown uuid means the top level
   const folderParam = searchParams.get('folder');
   const currentFolderPath = useMemo(() => pathForFolder(tree, folderParam), [tree, folderParam]);

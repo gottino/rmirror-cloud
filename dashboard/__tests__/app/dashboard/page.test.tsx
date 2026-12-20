@@ -6,8 +6,9 @@ const h = vi.hoisted(() => {
   const state = {
     getToken: vi.fn(),
     params: new URLSearchParams(),
-    signedIn: true,
+    signedIn: true as boolean | undefined,
     loaded: true,
+    dev: false,
     searchNotebooks: vi.fn(),
     listeners: new Set<() => void>(),
     // A stable router, like Next's; replace applies the URL and re-renders the page
@@ -35,7 +36,7 @@ vi.mock('@clerk/nextjs', () => ({
 }));
 
 vi.mock('@/lib/useApiToken', () => ({
-  isDevAuthMode: () => false,
+  isDevAuthMode: () => h.dev,
   useApiToken: () => h.getToken,
 }));
 
@@ -120,6 +121,7 @@ describe('home page search', () => {
     h.router.replace.mockImplementation((url: string) => h.navigate(url));
     h.signedIn = true;
     h.loaded = true;
+    h.dev = false;
     h.getToken.mockResolvedValue('tok');
     h.searchNotebooks.mockResolvedValue(response());
     setParams('');
@@ -145,6 +147,32 @@ describe('home page search', () => {
   it('shows the checklist outside a search', async () => {
     render(<Harness />);
     expect(await screen.findByRole('heading', { name: 'Next steps' })).toBeInTheDocument();
+  });
+
+  describe('before Clerk has loaded', () => {
+    it('shows the loading fallback, never the setup wizard, until the first data arrives', async () => {
+      h.loaded = false;
+      h.signedIn = undefined;
+      vi.mocked(getNotebooksTree).mockResolvedValueOnce({ tree: [], total: 0 });
+      render(<Harness />);
+      await settle();
+      expect(screen.getByRole('heading', { level: 1, name: 'Loading notebooks' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /Install rMirror for Mac/ })).toBeNull();
+      expect(getNotebooksTree).not.toHaveBeenCalled();
+
+      h.loaded = true;
+      h.signedIn = true;
+      act(() => h.listeners.forEach((l) => l()));
+      expect(await screen.findByRole('heading', { level: 1, name: /Install rMirror for Mac|Mac connected|Sync your first notebooks/ })).toBeInTheDocument();
+    });
+
+    it('works in the local development bypass without Clerk', async () => {
+      h.loaded = false;
+      h.signedIn = undefined;
+      h.dev = true;
+      render(<Harness />);
+      expect(await screen.findByRole('heading', { name: 'Next steps' })).toBeInTheDocument();
+    });
   });
 
   it('has no top bar: the quota shows in the sidebar and the warning banner only', async () => {
@@ -272,8 +300,9 @@ describe('home page search', () => {
     h.getToken.mockResolvedValue(null);
     setParams('q=oak');
     render(<Harness />);
-    await screen.findByRole('heading', { level: 1, name: 'Searching…' });
+    // Clerk has not loaded: the loading fallback, not a search state
     await settle();
+    expect(screen.getByRole('heading', { level: 1, name: 'Loading notebooks' })).toBeInTheDocument();
     expect(h.searchNotebooks).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
 
