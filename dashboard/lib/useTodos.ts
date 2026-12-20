@@ -92,6 +92,8 @@ interface TickEntry {
   latest: boolean;
   /** Set after a save timed out: the server's state is unknown until a refresh has landed. */
   holding: { promise: Promise<void>; release: () => void } | null;
+  /** The server's box is not known (a resync failed or could not see the todo): the next save always goes out. */
+  unknownState: boolean;
   /** The box the timed-out save asked for. */
   timedOutIntent: boolean | null;
 }
@@ -298,9 +300,16 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         let clearError = false;
         for (const [id, entry] of holds.current) {
           const found = serverTodos.get(id);
-          // A tab only lists the todos in its state: absent from Open means done, from Done open
+          // A tab only lists the todos in its state: absent from Open means done, from Done open.
+          // With more pages than the window held that guess may be wrong: then it is unknown.
+          if (!found && res.next_cursor !== null && tab !== 'all') {
+            entry.unknownState = true;
+            if (entry.pending > 0) finals.push([id, entry.latest]);
+            continue;
+          }
           const serverState = found ? found.completed : tab === 'open' ? true : tab === 'done' ? false : entry.confirmed;
           entry.confirmed = serverState;
+          entry.unknownState = false;
           const queued = entry.pending > 0;
           const shown = queued ? entry.latest : serverState;
           finals.push([id, shown]);
@@ -312,7 +321,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
           const entry = holds.current.get(id) as TickEntry;
           const present = groups.some((g) => g.todos.some((t) => t.id === id));
           groups = applyTick(groups, id, shown);
-          if (present && shown !== entry.confirmed) counts = shiftCounts(counts, shown);
+          if (present && !entry.unknownState && shown !== entry.confirmed) counts = shiftCounts(counts, shown);
         }
         cursorRef.current = res.next_cursor;
         publishServerCount(res.counts.open);
@@ -330,7 +339,12 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         for (const [id, entry] of [...holds.current]) release(entry, id);
       } catch {
         // Could not look: let the queued ticks go rather than hold them for ever
-        if (gen === generation.current) for (const [id, entry] of [...holds.current]) release(entry, id);
+        if (gen === generation.current) {
+          for (const [id, entry] of [...holds.current]) {
+            entry.unknownState = true;
+            release(entry, id);
+          }
+        }
       } finally {
         if (refreshInFlight.current === request) refreshInFlight.current = null;
         if (again && gen === generation.current) void resyncRef.current();
@@ -370,7 +384,10 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
       saveTimers.current.clear();
       saveControllers.current.forEach((c) => c.abort());
       saveControllers.current.clear();
-      holds.current.forEach((e) => e.holding?.release());
+      holds.current.forEach((e) => {
+        e.holding?.release();
+        e.holding = null;
+      });
       holds.current = new Map();
     };
   }, [key, loadMore, commit]);
@@ -413,6 +430,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
           tail: Promise.resolve(),
           latest: todo.completed,
           holding: null,
+          unknownState: false,
           timedOutIntent: null,
         };
         ticks.current.set(id, entry);
@@ -469,9 +487,16 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
       };
 
       const waited = mine.pending > 1 || mine.holding !== null;
-      const send = (): Promise<unknown> => {
-        if (seq !== mine.seq) return Promise.resolve(SUPERSEDED);
-        if (waited && mine.confirmed === completed) return Promise.resolve(UNCHANGED);
+      const send = async (): Promise<unknown> => {
+        // A todo whose server state is unknown waits for the refresh, however it got here
+        let sawHold = false;
+        while (mine.holding) {
+          sawHold = true;
+          await mine.holding.promise;
+        }
+        if (gen !== generation.current) return SUPERSEDED;
+        if (seq !== mine.seq) return SUPERSEDED;
+        if ((waited || sawHold) && !mine.unknownState && mine.confirmed === completed) return UNCHANGED;
         return new Promise<unknown>((resolve, reject) => {
           const controller = new AbortController();
           saveControllers.current.add(controller);
@@ -487,7 +512,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
           // A save that never answers must not hold the todo for ever. The server may still
           // have applied it: this todo is held until a refresh says what the server has.
           const timer = setTimeout(() => {
-            if (over) return;
+            if (over || gen !== generation.current) return;
             finish();
             controller.abort();
             let release!: () => void;
@@ -525,7 +550,9 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
             const was = mine.confirmed;
             mine.confirmed = completed;
             mine.confirmedSeq = seq;
-            if (was !== completed) noteOpenTodoChange(countOwner, countFolder, completed ? -1 : 1);
+            const unknown = mine.unknownState;
+            mine.unknownState = false;
+            if (was !== completed && !unknown) noteOpenTodoChange(countOwner, countFolder, completed ? -1 : 1);
             if (gen === generation.current) {
               commit({ ...stateRef.current, lastConfirmed: { text: todo.text, completed } });
             }

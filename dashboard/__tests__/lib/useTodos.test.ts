@@ -337,6 +337,102 @@ describe('useTodos', () => {
     });
   });
 
+  describe('a hold after a timeout covers saves queued before it, and failures of the refresh', () => {
+    const one = (completed: boolean) => group(1, [{ id: 1, completed }]);
+    function rig(tab = 'all') {
+      const refreshed = deferred<TodosByPageResponse>();
+      const fetchTodos = vi
+        .fn<Parameters<FetchTodos>, ReturnType<FetchTodos>>()
+        .mockResolvedValueOnce(response([one(false)], null, { open: 3, done: 1, pages: 1 }))
+        .mockReturnValueOnce(refreshed.promise)
+        .mockResolvedValue(response([group(9, [{ id: 9 }])]));
+      let calls = 0;
+      const save = vi.fn<Parameters<SaveTick>, ReturnType<SaveTick>>().mockImplementation(() => {
+        calls += 1;
+        return calls === 1 ? new Promise(() => {}) : Promise.resolve({});
+      });
+      const hook = renderHook(({ k }) => useTodos(k, fetchTodos, save), { initialProps: { k: `${tab}:all` } });
+      return { fetchTodos, save, refreshed, ...hook };
+    }
+    const timeOut = () =>
+      act(async () => {
+        vi.advanceTimersByTime(SAVE_TIMEOUT_MS);
+      });
+    const sent = (save: ReturnType<typeof rig>['save']) => save.mock.calls.map((c) => [c[0], c[1]]);
+
+    it('sends a tick queued before the timeout only after the refresh, and only if it differs', async () => {
+      // The server turns out not to have applied the first save: the queued untick equals it
+      const a = rig();
+      await flush();
+      act(() => a.result.current.tick(1, true));
+      act(() => a.result.current.tick(1, false));
+      await timeOut();
+      expect(sent(a.save)).toEqual([[1, true]]); // held until the refresh answers
+      await act(async () => a.refreshed.resolve(response([one(false)], null, { open: 3, done: 1, pages: 1 })));
+      await flush();
+      expect(sent(a.save)).toEqual([[1, true]]);
+      expect(a.result.current.groups[0].todos[0].completed).toBe(false);
+
+      // The server had applied it: the queued untick differs and goes out, after the refresh
+      const b = rig();
+      await flush();
+      act(() => b.result.current.tick(1, true));
+      act(() => b.result.current.tick(1, false));
+      await timeOut();
+      expect(sent(b.save)).toEqual([[1, true]]);
+      await act(async () => b.refreshed.resolve(response([one(true)], null, { open: 2, done: 2, pages: 1 })));
+      await flush();
+      expect(sent(b.save)).toEqual([[1, true], [1, false]]);
+      expect(b.result.current.groups[0].todos[0].completed).toBe(false);
+    });
+
+    it('sends a queued untick when the refresh itself failed, and keeps the error line', async () => {
+      const r = rig();
+      await flush();
+      act(() => r.result.current.tick(1, true));
+      await timeOut();
+      act(() => r.result.current.tick(1, false));
+      await act(async () => r.refreshed.reject(new Error('down')));
+      await flush();
+      expect(sent(r.save)).toEqual([[1, true], [1, false]]);
+    });
+
+    it('keeps the error line after a failed refresh when nothing is queued', async () => {
+      const r = rig();
+      await flush();
+      act(() => r.result.current.tick(1, true));
+      await timeOut();
+      await act(async () => r.refreshed.reject(new Error('down')));
+      await flush();
+      expect(r.result.current.tickError).toBe(FAIL_TEXT);
+    });
+
+    it('sends nothing for a hold released by a key change', async () => {
+      const r = rig();
+      await flush();
+      act(() => r.result.current.tick(1, true));
+      await timeOut();
+      act(() => r.result.current.tick(1, false));
+      r.rerender({ k: 'all:house' });
+      await flush();
+      await act(async () => r.refreshed.resolve(response([one(true)])));
+      await flush();
+      expect(sent(r.save)).toEqual([[1, true]]);
+    });
+
+    it('does not guess a todo missing from a capped window: the queued save goes out', async () => {
+      const r = rig('open');
+      await flush();
+      act(() => r.result.current.tick(1, true));
+      await timeOut();
+      act(() => r.result.current.tick(1, false));
+      // Not in the window, and more pages exist: "done" would be a guess
+      await act(async () => r.refreshed.resolve(response([group(9, [{ id: 9 }])], 'next', { open: 3, done: 1, pages: 2 })));
+      await flush();
+      expect(sent(r.save)).toEqual([[1, true], [1, false]]);
+    });
+  });
+
   describe('the confirmed tick', () => {
     it('is exposed with the text from tick time only once the save is confirmed', async () => {
       const fetchTodos = vi
