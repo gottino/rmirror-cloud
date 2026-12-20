@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupByDate, plainExcerpt, notebookState } from '@/lib/library';
+import { groupByDate, plainExcerpt, notebookState, parseView } from '@/lib/library';
 import type { NotebookTreeNode } from '@/lib/api';
 
 function nb(id: number, synced: string | null): NotebookTreeNode {
@@ -86,5 +86,17 @@ describe('notebookState', () => {
     expect(
       notebookState({ total_pages: 9, synced_pages: 7, not_synced_pages: 1, pending_quota_pages: 1 }, now)
     ).toEqual({ text: "1 page not synced yet, 1 page waits for January's allowance", tone: 'wait' });
+  });
+});
+
+describe('parseView', () => {
+  it.each([
+    [null, 'stream'],
+    ['cards', 'cards'],
+    ['list', 'list'],
+    ['grid', 'stream'],
+    ['stream', 'stream'],
+  ])('parseView(%s)', (param, view) => {
+    expect(parseView(param)).toBe(view);
   });
 });

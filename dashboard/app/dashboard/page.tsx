@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState, useRef, useCallback, useMemo } from 'rea
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
-import { findNodeByUuid, getAllNotebooks, getCurrentFolderNodes, pathForFolder, shouldDropFolderParam } from '@/lib/folders';
+import { findNodeByUuid, folderFilter, getAllNotebooks, getCurrentFolderNodes, pathForFolder, shouldDropFolderParam } from '@/lib/folders';
 import SetupWizard from './components/SetupWizard';
 import { getNotebooksTree, searchNotebooks, getOnboardingProgress, dismissOnboarding, getLegalStatus, acceptTerms, type NotebookTree as NotebookTreeData, NotebookTreeNode, type SearchResponse, type OnboardingProgress, type LegalStatus } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
@@ -23,8 +23,9 @@ import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/cn';
-import { groupByDate } from '@/lib/library';
-import { LibraryTabs, type LibraryView } from '@/components/library/LibraryTabs';
+import { groupByDate, parseView, type LibraryView } from '@/lib/library';
+import { LibraryTabs } from '@/components/library/LibraryTabs';
+import { StreamView } from '@/components/stream/StreamView';
 import { NotebookCards } from '@/components/library/NotebookCards';
 import { NotebookList } from '@/components/library/NotebookList';
 
@@ -38,8 +39,8 @@ function DashboardContent() {
   // "Set up the Mac app" in the sidebar opens the wizard even when notebooks exist
   const setupRequested = searchParams.get('setup') === '1';
   const [searchQuery, setSearchQuery] = useState('');
-  // The library view lives in the URL (?view=cards|list), default cards
-  const view: LibraryView = searchParams.get('view') === 'list' ? 'list' : 'cards';
+  // The library view lives in the URL (?view=cards|list); no value is the Stream
+  const view: LibraryView = parseView(searchParams.get('view'));
   const [showQuotaModal, setShowQuotaModal] = useState(false);
 
   // Delete notebook modal state
@@ -272,7 +273,8 @@ function DashboardContent() {
 
   const setView = (next: LibraryView) => {
     const params = new URLSearchParams(searchParams.toString());
-    params.set('view', next);
+    if (next === 'stream') params.delete('view');
+    else params.set('view', next);
     router.replace(`/dashboard?${params}`, { scroll: false });
   };
 
@@ -348,6 +350,13 @@ function DashboardContent() {
     );
     return { filteredNotebooks: filtered, groupedNotebooks: groupByDate(filtered) };
   }, [notebooks, searchQuery]);
+
+  // The Stream follows the folder filter: last uuid of the path and its name
+  const streamFolder = currentFolderPath.at(-1) ?? null;
+  const streamFolderName = useMemo(
+    () => folderFilter(tree, currentFolderPath).crumbs.at(-1)?.name ?? null,
+    [tree, currentFolderPath],
+  );
 
   // Name of the folder being filtered (last one in the path)
   const folderName =
@@ -461,15 +470,23 @@ function DashboardContent() {
             />
           ) : (
             <>
-              <div className="mb-6">
-                <h1 className="m-0 mb-1 font-display text-[30px] font-bold leading-none tracking-tight">
-                  {filteredNotebooks.length === 1 ? '1 notebook' : `${filteredNotebooks.length} notebooks`}
-                  {currentFolderPath.length > 0 ? ` in ${folderName}.` : '.'}
-                </h1>
-              </div>
               <LibraryTabs view={view} onChange={setView} />
 
-              {(filteredNotebooks.length > 0 || !searchQuery) &&
+              {/* Mounted only on the Stream tab and outside search, so it fetches nothing otherwise */}
+              {view === 'stream' && (
+                <StreamView folder={streamFolder} folderName={streamFolderName} />
+              )}
+
+              {view !== 'stream' && (
+                <div className="mb-6">
+                  <h1 className="m-0 mb-1 font-display text-[30px] font-bold leading-none tracking-tight">
+                    {filteredNotebooks.length === 1 ? '1 notebook' : `${filteredNotebooks.length} notebooks`}
+                    {currentFolderPath.length > 0 ? ` in ${folderName}.` : '.'}
+                  </h1>
+                </div>
+              )}
+
+              {view !== 'stream' && (filteredNotebooks.length > 0 || !searchQuery) &&
                 (view === 'list' ? (
                   <NotebookList
                     groups={groupedNotebooks}
@@ -484,7 +501,7 @@ function DashboardContent() {
                   />
                 ))}
 
-              {filteredNotebooks.length === 0 && searchQuery && (
+              {view !== 'stream' && filteredNotebooks.length === 0 && searchQuery && (
                 <div className="text-center py-12 rounded-lg bg-card border border-border">
                   <Search className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
                   <h3 className="text-xl font-semibold mb-2">

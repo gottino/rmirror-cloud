@@ -1,5 +1,12 @@
 import type { NotebookTreeNode, SyncProgress } from '@/lib/api';
 
+export type LibraryView = 'stream' | 'cards' | 'list';
+
+/** Value of ?view=; anything else, or no value, is 'stream'. */
+export function parseView(param: string | null): LibraryView {
+  return param === 'cards' || param === 'list' ? param : 'stream';
+}
+
 /** Notebooks shown per date group before "Show all". */
 export const GROUP_CAP = 12;
 /** A group only slightly over the cap shows everything; a control for two more would be silly. */

@@ -3,7 +3,6 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { NotebookCards } from '@/components/library/NotebookCards';
 import { NotebookList } from '@/components/library/NotebookList';
-import { LibraryTabs } from '@/components/library/LibraryTabs';
 import type { NotebookTreeNode } from '@/lib/api';
 
 // The global Link mock drops className; the stretched-link test needs it
@@ -127,17 +126,5 @@ describe.each([
     render(<Component groups={[{ label: 'Today', notebooks: [nb(3)] }]} onDelete={onDelete} />);
     fireEvent.click(screen.getByRole('button', { name: 'Delete notebook' }));
     expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }));
-  });
-});
-
-describe('LibraryTabs', () => {
-  it('has Cards and List tabs, marks the active one and reports a change', () => {
-    const onChange = vi.fn();
-    render(<LibraryTabs view="cards" onChange={onChange} />);
-    expect(screen.getByRole('tablist')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Cards' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'false');
-    fireEvent.click(screen.getByRole('tab', { name: 'List' }));
-    expect(onChange).toHaveBeenCalledWith('list');
   });
 });

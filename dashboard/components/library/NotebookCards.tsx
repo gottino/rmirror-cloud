@@ -118,7 +118,7 @@ export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
                         {formatNotebookDate(notebookDate(n))}
-                      {onDelete && <DeleteButton onClick={() => onDelete(n)} />}
+                        {onDelete && <DeleteButton onClick={() => onDelete(n)} />}
                       </span>
                     </div>
                   </article>

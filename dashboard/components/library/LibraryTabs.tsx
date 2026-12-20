@@ -2,10 +2,10 @@
 
 import type { KeyboardEvent } from 'react';
 import { cn } from '@/lib/cn';
-
-export type LibraryView = 'cards' | 'list';
+import type { LibraryView } from '@/lib/library';
 
 const TABS: { id: LibraryView; label: string }[] = [
+  { id: 'stream', label: 'Stream' },
   { id: 'cards', label: 'Cards' },
   { id: 'list', label: 'List' },
 ];

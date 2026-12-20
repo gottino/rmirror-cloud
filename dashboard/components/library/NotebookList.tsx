@@ -27,7 +27,7 @@ export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps)
                 return (
                   <article
                     key={n.notebook_uuid}
-                    className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-[22px] border-b border-border px-1 py-3 text-sm sm:grid-cols-[190px_minmax(0,1fr)_150px_76px_92px] sm:py-2.5"
+                    className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-[22px] border-b border-border px-1 py-3 text-sm sm:grid-cols-[190px_minmax(0,1fr)_76px_92px] sm:py-2.5 lg:grid-cols-[190px_minmax(0,1fr)_150px_76px_92px]"
                   >
                     <h3 className="overflow-hidden text-ellipsis whitespace-nowrap font-display text-base font-bold leading-tight tracking-tight group-hover:underline group-hover:underline-offset-4">
                       <NotebookLink id={n.id} name={n.visible_name} />
@@ -36,7 +36,7 @@ export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps)
                       {lead.title && <b className="mr-[7px] font-semibold text-foreground">{lead.title}</b>}
                       {lead.text}
                     </p>
-                    <span className="hidden min-w-0 text-[13px] sm:flex">
+                    <span className="hidden min-w-0 text-[13px] lg:flex">
                       <SentTo names={n.destinations} variant="short" />
                     </span>
                     <span className="hidden text-right tabular-nums text-muted-foreground sm:block">
@@ -49,7 +49,7 @@ export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps)
                     {state && (
                       <p
                         className={cn(
-                          'mt-0.5 hidden text-[13px] sm:col-start-2 sm:col-end-[-1] sm:block',
+                          'mt-0.5 hidden text-[13px] sm:col-start-2 sm:-col-end-1 sm:block',
                           state.tone === 'wait' ? 'text-status-wait' : 'text-muted-foreground'
                         )}
                       >
