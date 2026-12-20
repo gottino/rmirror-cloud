@@ -47,6 +47,7 @@ class NotionTodosSyncTarget(SyncTarget):
         self.access_token = access_token
         self.database_id = database_id
         self.use_status_property = use_status_property
+        self._schema: Optional[Dict[str, Any]] = None
 
         # Create httpx client with SSL verification control
         if not verify_ssl:
@@ -168,6 +169,127 @@ class NotionTodosSyncTarget(SyncTarget):
             self.logger.error(f"Error syncing todo: {e}")
             return SyncResult(status=SyncStatus.FAILED, error_message=str(e))
 
+    # ------------------------------------------------------------------
+    # Notion's own status: read the page and the data source schema
+    # ------------------------------------------------------------------
+
+    def _load_schema(self) -> Dict[str, Any]:
+        """Option names of the status/select property, fetched once per target.
+
+        Returns ``{"complete": [...], "todo": [...], "options": [...]}``. With the
+        Notion API 2025-09-03 the property schema lives on the data source, so
+        the database is retrieved first to find it.
+        """
+        if self._schema is not None:
+            return self._schema
+
+        database = self.client.databases.retrieve(database_id=self.database_id)
+        data_sources = database.get("data_sources") or []
+        if data_sources:
+            properties = self.client.data_sources.retrieve(
+                data_source_id=data_sources[0]["id"]
+            ).get("properties", {})
+        else:
+            properties = database.get("properties", {})
+
+        schema: Dict[str, Any] = {"complete": [], "todo": [], "options": []}
+
+        status = (properties.get("Status") or {}).get("status")
+        if status:
+            names_by_id = {o.get("id"): o.get("name") for o in status.get("options", [])}
+            for group in status.get("groups", []):
+                names = [
+                    names_by_id[i] for i in group.get("option_ids", []) if i in names_by_id
+                ]
+                group_name = (group.get("name") or "").strip().lower()
+                if group_name == "complete":
+                    schema["complete"] = names
+                elif group_name == "to-do":
+                    schema["todo"] = names
+            schema["options"] = list(names_by_id.values())
+
+        workflow = (properties.get("Workflow") or {}).get("select")
+        if workflow:
+            schema["workflow_options"] = [o.get("name") for o in workflow.get("options", [])]
+
+        self._schema = schema
+        return schema
+
+    @staticmethod
+    def _status_property(page: Dict[str, Any]) -> tuple[Optional[str], Optional[Dict[str, Any]]]:
+        """The page's ``Status`` (status type) or ``Workflow`` (select) property."""
+        properties = page.get("properties", {})
+        status = properties.get("Status")
+        if status and status.get("type") == "status":
+            return "Status", status
+        workflow = properties.get("Workflow")
+        if workflow and workflow.get("type") == "select":
+            return "Workflow", workflow
+        return None, None
+
+    def _status_done(self, page: Dict[str, Any]) -> Optional[bool]:
+        """Done-ness according to the page's status, None without a status property."""
+        name, prop = self._status_property(page)
+        if name is None:
+            return None
+        if name == "Workflow":
+            option = (prop.get("select") or {}).get("name")
+            return option == "Done"
+        option = (prop.get("status") or {}).get("name")
+        return option in self._load_schema()["complete"]
+
+    def _status_value_for(self, name: str, completed: bool) -> Optional[Dict[str, Any]]:
+        """Property value that sets done/open, using only options the schema has."""
+        schema = self._load_schema()
+        if name == "Status":
+            if completed:
+                options = schema["complete"]
+                choice = "Done" if "Done" in options else (options[0] if options else None)
+            else:
+                options = schema["todo"]
+                choice = "Not started" if "Not started" in options else (options[0] if options else None)
+            return {"status": {"name": choice}} if choice else None
+
+        options = schema.get("workflow_options", [])
+        if completed:
+            choice = "Done" if "Done" in options else None
+        elif "Not started" in options:
+            choice = "Not started"
+        else:
+            choice = next((o for o in options if o not in ("Done", "In progress")), None)
+        return {"select": {"name": choice}} if choice else None
+
+    @staticmethod
+    def _is_gone(page: Dict[str, Any]) -> bool:
+        return bool(page.get("archived") or page.get("in_trash"))
+
+    @run_off_loop
+    async def read_completed(
+        self, page_id: str, changed_property_ids: list[str] | None = None
+    ) -> bool | None:
+        """Done-ness of a Notion todo page. None when the page is archived, in trash or unreadable."""
+        try:
+            page = self.client.pages.retrieve(page_id=page_id)
+            if self._is_gone(page):
+                return None
+
+            checkbox_prop = page.get("properties", {}).get("Completed") or {}
+            checkbox = bool(checkbox_prop.get("checkbox"))
+            status = self._status_done(page)
+            if status is None or status == checkbox:
+                return checkbox
+
+            changed = set(changed_property_ids or [])
+            _, status_prop = self._status_property(page)
+            checkbox_changed = checkbox_prop.get("id") in changed
+            status_changed = (status_prop or {}).get("id") in changed
+            if checkbox_changed and not status_changed:
+                return checkbox
+            return status
+        except Exception as e:
+            self.logger.warning(f"Could not read Notion todo page {page_id}: {type(e).__name__}")
+            return None
+
     async def check_duplicate(self, content_hash: str) -> Optional[str]:
         """
         Check if content with this hash already exists in Notion.
@@ -197,10 +319,15 @@ class NotionTodosSyncTarget(SyncTarget):
             date_extracted = todo_data.get("date_extracted")
             source_link = todo_data.get("source_link")
 
-            # Determine workflow/status value
-            workflow_value = "Done" if is_completed else "Not started"
+            # Read the page first: Notion's own status ("In progress", custom
+            # options) is only touched when its done-ness differs from the todo's.
+            page = self.client.pages.retrieve(page_id=external_id)
+            if self._is_gone(page):
+                return SyncResult(
+                    status=SyncStatus.FAILED,
+                    error_message="Can't edit block that is archived: the Notion page is archived or in trash",
+                )
 
-            # Update properties
             properties = {
                 "Task": {"title": [{"text": {"content": todo_text[:2000]}}]},
                 "Completed": {"checkbox": is_completed},
@@ -208,11 +335,13 @@ class NotionTodosSyncTarget(SyncTarget):
                 "Synced At": {"date": {"start": datetime.utcnow().isoformat()}},
             }
 
-            # Use Status (status type) or Workflow (select type) based on database
-            if self.use_status_property:
-                properties["Status"] = {"status": {"name": workflow_value}}
-            else:
-                properties["Workflow"] = {"select": {"name": workflow_value}}
+            workflow_value = None
+            status_name, _ = self._status_property(page)
+            if status_name is not None and self._status_done(page) != is_completed:
+                value = self._status_value_for(status_name, is_completed)
+                if value is not None:
+                    properties[status_name] = value
+                    workflow_value = next(iter(value.values()))["name"]
 
             if page_number is not None:
                 properties["Page"] = {"number": page_number}

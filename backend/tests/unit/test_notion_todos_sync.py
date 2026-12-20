@@ -335,65 +335,12 @@ class TestNotionTodosSyncTargetUpdateTodo:
     """Tests for updating existing todos."""
 
     @pytest.mark.asyncio
-    async def test_update_todo_uses_workflow_when_use_status_false(self, sample_todo_sync_item):
-        """Verify update uses Workflow when use_status_property=False."""
-        with patch("app.integrations.notion_todos_sync.NotionClient") as mock_notion_class:
-            with patch("app.integrations.notion_todos_sync.httpx.Client"):
-                mock_client = MagicMock()
-                mock_client.pages.update.return_value = {"id": "existing-todo-123"}
-                mock_notion_class.return_value = mock_client
-
-                from app.integrations.notion_todos_sync import NotionTodosSyncTarget
-
-                target = NotionTodosSyncTarget(
-                    access_token="test-token",
-                    database_id="db-123",
-                    use_status_property=False,
-                )
-
-                result = await target.update_item("existing-todo-123", sample_todo_sync_item)
-
-                assert result.status == SyncStatus.SUCCESS
-
-                call_args = mock_client.pages.update.call_args
-                properties = call_args.kwargs["properties"]
-
-                assert "Workflow" in properties
-                assert "Status" not in properties
-
-    @pytest.mark.asyncio
-    async def test_update_todo_uses_status_when_use_status_true(self, sample_todo_sync_item):
-        """Verify update uses Status when use_status_property=True."""
-        with patch("app.integrations.notion_todos_sync.NotionClient") as mock_notion_class:
-            with patch("app.integrations.notion_todos_sync.httpx.Client"):
-                mock_client = MagicMock()
-                mock_client.pages.update.return_value = {"id": "existing-todo-456"}
-                mock_notion_class.return_value = mock_client
-
-                from app.integrations.notion_todos_sync import NotionTodosSyncTarget
-
-                target = NotionTodosSyncTarget(
-                    access_token="test-token",
-                    database_id="db-123",
-                    use_status_property=True,
-                )
-
-                result = await target.update_item("existing-todo-456", sample_todo_sync_item)
-
-                assert result.status == SyncStatus.SUCCESS
-
-                call_args = mock_client.pages.update.call_args
-                properties = call_args.kwargs["properties"]
-
-                assert "Status" in properties
-                assert "Workflow" not in properties
-
-    @pytest.mark.asyncio
     async def test_update_todo_error_handling(self, sample_todo_sync_item):
         """Test error handling during todo update."""
         with patch("app.integrations.notion_todos_sync.NotionClient") as mock_notion_class:
             with patch("app.integrations.notion_todos_sync.httpx.Client"):
                 mock_client = MagicMock()
+                mock_client.pages.retrieve.return_value = {"id": "nonexistent-todo", "properties": {}}
                 mock_client.pages.update.side_effect = Exception("API Error: Page not found")
                 mock_notion_class.return_value = mock_client
 
@@ -574,3 +521,282 @@ class TestNotionTodosSyncTargetGetInfo:
 
                 assert info["connected"] is False
                 assert "error" in info
+
+
+# ---------------------------------------------------------------------------
+# Notion keeps its own status ("In progress" survives) and read_completed
+# ---------------------------------------------------------------------------
+
+DEFAULT_GROUPS = {
+    "To-do": ["Not started"],
+    "In progress": ["In progress"],
+    "Complete": ["Done"],
+}
+
+
+class FakeNotion:
+    """Scripted Notion SDK client: one page, one data source schema."""
+
+    def __init__(self, use_status=True, groups=None, workflow_options=None):
+        self.use_status = use_status
+        self.groups = DEFAULT_GROUPS if groups is None else groups
+        self.workflow_options = (
+            ["Not started", "In progress", "Done"] if workflow_options is None else workflow_options
+        )
+        self.client = MagicMock()
+        self.client.databases.retrieve.side_effect = lambda **kw: {
+            "id": kw["database_id"],
+            "data_sources": [{"id": "ds-1"}],
+        }
+        self.client.data_sources.retrieve.side_effect = lambda **kw: self._schema()
+        self.client.pages.update.return_value = {"id": "page-1"}
+        self.page()
+
+    def _schema(self):
+        if self.use_status:
+            options, groups = [], []
+            for group, names in self.groups.items():
+                for name in names:
+                    options.append({"id": f"opt-{name}", "name": name})
+                groups.append(
+                    {"id": f"grp-{group}", "name": group, "option_ids": [f"opt-{n}" for n in names]}
+                )
+            return {"properties": {"Status": {"type": "status", "status": {"options": options, "groups": groups}}}}
+        return {
+            "properties": {
+                "Workflow": {
+                    "type": "select",
+                    "select": {"options": [{"name": n} for n in self.workflow_options]},
+                }
+            }
+        }
+
+    def page(self, status=None, completed=False, ids=None, in_trash=False, archived=False, has_status=True):
+        ids = ids or {}
+        props = {"Completed": {"id": ids.get("Completed", "cb"), "type": "checkbox", "checkbox": completed}}
+        if has_status:
+            if self.use_status:
+                props["Status"] = {
+                    "id": ids.get("Status", "st"),
+                    "type": "status",
+                    "status": {"name": status} if status else None,
+                }
+            else:
+                props["Workflow"] = {
+                    "id": ids.get("Workflow", "wf"),
+                    "type": "select",
+                    "select": {"name": status} if status else None,
+                }
+        self.client.pages.retrieve.side_effect = None
+        self.client.pages.retrieve.return_value = {
+            "id": "page-1",
+            "archived": archived,
+            "in_trash": in_trash,
+            "properties": props,
+        }
+
+
+def make_target(fake):
+    with patch("app.integrations.notion_todos_sync.NotionClient", return_value=fake.client):
+        with patch("app.integrations.notion_todos_sync.httpx.Client"):
+            from app.integrations.notion_todos_sync import NotionTodosSyncTarget
+
+            return NotionTodosSyncTarget(
+                access_token="test-token",
+                database_id="db-123",
+                use_status_property=fake.use_status,
+            )
+
+
+def todo_item(completed=False, text="Buy groceries"):
+    return SyncItem(
+        item_type=SyncItemType.TODO,
+        item_id="todo-1",
+        content_hash="h",
+        data={"text": text, "is_completed": completed, "notebook_name": "Shopping"},
+        source_table="todos",
+        created_at=datetime.utcnow(),
+        updated_at=datetime.utcnow(),
+    )
+
+
+def sent_properties(fake):
+    return fake.client.pages.update.call_args.kwargs["properties"]
+
+
+@pytest.mark.parametrize(
+    "use_status,prop,wrap",
+    [
+        (True, "Status", lambda n: {"status": {"name": n}}),
+        (False, "Workflow", lambda n: {"select": {"name": n}}),
+    ],
+    ids=["status", "workflow"],
+)
+class TestNotionTodosKeepsOwnStatus:
+    @pytest.mark.asyncio
+    async def test_update_of_open_todo_leaves_in_progress_alone(self, use_status, prop, wrap):
+        fake = FakeNotion(use_status=use_status)
+        fake.page(status="In progress", completed=False)
+        result = await make_target(fake).update_item("page-1", todo_item(completed=False, text="new text"))
+        assert result.status == SyncStatus.SUCCESS
+        sent = sent_properties(fake)
+        assert prop not in sent
+        assert sent["Completed"] == {"checkbox": False}
+        assert sent["Task"]["title"][0]["text"]["content"] == "new text"
+
+    @pytest.mark.asyncio
+    async def test_completing_sets_status_done(self, use_status, prop, wrap):
+        fake = FakeNotion(use_status=use_status)
+        fake.page(status="In progress", completed=False)
+        await make_target(fake).update_item("page-1", todo_item(completed=True))
+        assert sent_properties(fake)[prop] == wrap("Done")
+        assert sent_properties(fake)["Completed"] == {"checkbox": True}
+
+    @pytest.mark.asyncio
+    async def test_reopening_sets_status_not_started(self, use_status, prop, wrap):
+        fake = FakeNotion(use_status=use_status)
+        fake.page(status="Done", completed=True)
+        await make_target(fake).update_item("page-1", todo_item(completed=False))
+        assert sent_properties(fake)[prop] == wrap("Not started")
+
+    @pytest.mark.asyncio
+    async def test_already_done_page_is_not_rewritten(self, use_status, prop, wrap):
+        fake = FakeNotion(use_status=use_status)
+        fake.page(status="Done", completed=True)
+        await make_target(fake).update_item("page-1", todo_item(completed=True))
+        assert prop not in sent_properties(fake)
+
+
+class TestNotionTodosStatusSchema:
+    @pytest.mark.asyncio
+    async def test_custom_status_in_complete_group_counts_as_done(self):
+        fake = FakeNotion(groups={"Complete": ["Shipped"], "In progress": ["Doing"], "To-do": ["Backlog"]})
+        fake.page(status="Shipped", completed=False)
+        target = make_target(fake)
+        assert await target.read_completed("page-1") is True
+        await target.update_item("page-1", todo_item(completed=True))
+        assert "Status" not in sent_properties(fake)
+
+    @pytest.mark.asyncio
+    async def test_complete_group_without_done_uses_its_first_option(self):
+        fake = FakeNotion(groups={"Complete": ["Shipped", "Dropped"], "In progress": ["Doing"], "To-do": ["Backlog"]})
+        fake.page(status="Doing", completed=False)
+        await make_target(fake).update_item("page-1", todo_item(completed=True))
+        assert sent_properties(fake)["Status"] == {"status": {"name": "Shipped"}}
+
+    @pytest.mark.asyncio
+    async def test_done_is_preferred_within_complete_group(self):
+        fake = FakeNotion(groups={"Complete": ["Shipped", "Done"], "To-do": ["Backlog"]})
+        fake.page(status="Backlog", completed=False)
+        await make_target(fake).update_item("page-1", todo_item(completed=True))
+        assert sent_properties(fake)["Status"] == {"status": {"name": "Done"}}
+
+    @pytest.mark.asyncio
+    async def test_reopen_without_not_started_uses_first_todo_option(self):
+        fake = FakeNotion(groups={"Complete": ["Shipped"], "In progress": ["Doing"], "To-do": ["Backlog", "Later"]})
+        fake.page(status="Shipped", completed=True)
+        await make_target(fake).update_item("page-1", todo_item(completed=False))
+        assert sent_properties(fake)["Status"] == {"status": {"name": "Backlog"}}
+
+    @pytest.mark.asyncio
+    async def test_renamed_done_option_in_workflow_select_is_never_invented(self):
+        fake = FakeNotion(use_status=False, workflow_options=["Not started", "Finished"])
+        fake.page(status="Not started", completed=False)
+        result = await make_target(fake).update_item("page-1", todo_item(completed=True))
+        assert result.status == SyncStatus.SUCCESS
+        assert "Workflow" not in sent_properties(fake)
+        assert sent_properties(fake)["Completed"] == {"checkbox": True}
+
+    @pytest.mark.asyncio
+    async def test_empty_complete_group_never_sends_an_option(self):
+        fake = FakeNotion(groups={"Complete": [], "To-do": ["Backlog"]})
+        fake.page(status="Backlog", completed=False)
+        await make_target(fake).update_item("page-1", todo_item(completed=True))
+        assert "Status" not in sent_properties(fake)
+
+    @pytest.mark.asyncio
+    async def test_page_without_status_property_gets_only_the_checkbox(self):
+        fake = FakeNotion()
+        fake.page(completed=False, has_status=False)
+        target = make_target(fake)
+        await target.update_item("page-1", todo_item(completed=True))
+        sent = sent_properties(fake)
+        assert "Status" not in sent and "Workflow" not in sent
+        assert sent["Completed"] == {"checkbox": True}
+        fake.page(completed=True, has_status=False)
+        assert await target.read_completed("page-1") is True
+
+    @pytest.mark.asyncio
+    async def test_schema_is_fetched_once_per_target(self):
+        fake = FakeNotion()
+        fake.page(status="In progress", completed=False)
+        target = make_target(fake)
+        await target.update_item("page-1", todo_item(completed=True))
+        await target.update_item("page-1", todo_item(completed=True))
+        await target.read_completed("page-1")
+        assert fake.client.data_sources.retrieve.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_update_of_archived_page_fails_as_archived(self):
+        fake = FakeNotion()
+        fake.page(status="Done", completed=True, archived=True)
+        result = await make_target(fake).update_item("page-1", todo_item(completed=False))
+        assert result.status == SyncStatus.FAILED
+        assert "archived" in result.error_message
+        fake.client.pages.update.assert_not_called()
+
+
+class TestNotionTodosReadCompleted:
+    @pytest.mark.asyncio
+    async def test_checkbox_decides_when_it_is_the_changed_property(self):
+        fake = FakeNotion()
+        fake.page(status="In progress", completed=True, ids={"Completed": "abc", "Status": "xyz"})
+        assert await make_target(fake).read_completed("page-1", ["abc"]) is True
+
+    @pytest.mark.asyncio
+    async def test_status_decides_when_it_is_the_changed_property(self):
+        fake = FakeNotion()
+        fake.page(status="In progress", completed=True, ids={"Completed": "abc", "Status": "xyz"})
+        assert await make_target(fake).read_completed("page-1", ["xyz"]) is False
+
+    @pytest.mark.asyncio
+    async def test_status_decides_when_both_or_neither_are_listed(self):
+        fake = FakeNotion()
+        fake.page(status="Done", completed=False, ids={"Completed": "abc", "Status": "xyz"})
+        target = make_target(fake)
+        assert await target.read_completed("page-1", ["abc", "xyz"]) is True
+        assert await target.read_completed("page-1", []) is True
+        assert await target.read_completed("page-1", None) is True
+        assert await target.read_completed("page-1", ["other"]) is True
+
+    @pytest.mark.asyncio
+    async def test_agreeing_properties_return_that_value(self):
+        fake = FakeNotion()
+        fake.page(status="Done", completed=True)
+        assert await make_target(fake).read_completed("page-1") is True
+        fake.page(status="In progress", completed=False)
+        assert await make_target(fake).read_completed("page-1") is False
+
+    @pytest.mark.asyncio
+    async def test_workflow_select_done_means_named_done(self):
+        fake = FakeNotion(use_status=False)
+        fake.page(status="Done", completed=False)
+        assert await make_target(fake).read_completed("page-1") is True
+
+    @pytest.mark.asyncio
+    async def test_read_completed_of_trashed_page_is_none(self):
+        fake = FakeNotion()
+        fake.page(in_trash=True)
+        assert await make_target(fake).read_completed("page-1") is None
+
+    @pytest.mark.asyncio
+    async def test_read_completed_of_archived_page_is_none(self):
+        fake = FakeNotion()
+        fake.page(archived=True)
+        assert await make_target(fake).read_completed("page-1") is None
+
+    @pytest.mark.asyncio
+    async def test_read_completed_of_unreadable_page_is_none(self):
+        fake = FakeNotion()
+        fake.client.pages.retrieve.side_effect = Exception("Can't edit block that is archived")
+        assert await make_target(fake).read_completed("page-1") is None
