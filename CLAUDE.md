@@ -182,6 +182,8 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 
 **Mac app UI (2.0)**: native AppKit/SwiftUI, no Save bar. Main window = `NSToolbar` + `NSOutlineView` notebook list + one notice strip + footer; ticks apply at once (`SelectionCommitter`: 0.5 s debounce, `POST /api/v2/sync/start` for adds, `PUT /api/v2/selection` for removals, queued behind a running sync, flushed on quit, undoable). `NoticeQueue`/`StatusLine` feed the window, its subtitle and the menu bar item; three notification kinds only, permission asked after the first sync. Settings are toolbar panes. After the first sync the result screen shows the newest page beside its text (`FirstPageLoader`, `PageBesideText`) via `/api/v2/notebooks/<uuid>/pages` and `/api/v2/pages/<id>/pdf`. Details: `agent/docs/native-app-architecture.md`, `agent/macos/README.md`; release checks: `agent/macos/docs/hand-test.md`.
 
+**Two-way todo status**: a todo's done / open state travels both ways between rMirror and Todoist / Notion. Webhooks: `POST /v1/webhooks/todoist` (signed with the Todoist app's client secret, `TODOIST_CLIENT_SECRET`) and `POST /v1/webhooks/notion` (signed with `NOTION_WEBHOOK_VERIFICATION_TOKEN`); both answer 503 while their secret is unset and 401 on a bad signature. `app/services/todo_inbound.py` (`apply_remote_completed`) is the only place a remote state is applied. The incoming value is a state, not an event: applying a state the todo already has changes nothing and queues nothing, which is the echo rule that stops our own writes bouncing back. Otherwise the todo is updated and queued for the other target, and `wake_sync_worker()` (thread-safe) makes the worker poll at once. `Todo.paper_completed` records what the handwritten checkbox last showed, so the same ticked box transcribed again does not undo a change made in Todoist or Notion. Notion keeps its own status ("In progress" stays): `Status` / `Workflow` is written only when its done-ness differs from the todo's, and done means the option is in the status "Complete" group (or `Done` for the select). Once an hour the sync worker runs `app/services/todo_reconcile.py`: it reads the remote states (`remote_states` on both targets, last 2 hours) and applies every difference; one process at a time (advisory lock), one user's failure or 429 ends only that user's run, and a todo missing remotely or with a push still queued is left alone. Setup: `docs/todo-two-way-sync-setup.md`.
+
 **Graceful Degradation**: When quota exhausted, uploads accepted, PDFs generated, OCR deferred. Pages show "OCR Pending" in dashboard. Retroactive processing when quota resets (newest pages first, `app/jobs/process_pending_pages.py`). The sync worker does this (`_process_pending_quota_pages`, a few users/pages per poll, one worker per user via a Postgres advisory lock); request code such as `reset_quota()` must never spawn background tasks.
 
 ## Database Schema
@@ -199,6 +201,8 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 **pages**: `notebook_id`, `page_uuid` (nullable, NOT unique), `ocr_text`, `title` (first heading of the transcript, nullable), `written_on` (first date line, nullable), `ocr_status` (not_synced/pending/processing/completed/failed/skipped/pending_quota), `file_hash`, `s3_key`, `pdf_s3_key`
 
 **notebook_pages**: `notebook_id`, `page_id`, `page_number` (order of pages in a notebook; unique on (`notebook_id`, `page_id`) and (`notebook_id`, `page_number`))
+
+**todos**: `user_id`, `notebook_id`, `page_number`, `text`, `completed` (the todo's state, changed by the extractor, `PATCH /todos/{id}` and the webhooks), `paper_completed` (nullable: what the handwritten checkbox last showed; the extractor ticks a todo only when the paper changes to checked), `removed_at`
 
 **sync_queue**: `user_id`, `item_type` (`page_text`/`todo`), `item_id`, `content_hash`, `page_uuid`, `target_name`, `status`, `priority` (1-10, lower runs first, default 5), `scheduled_at`
 
@@ -270,6 +274,7 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 - **Quota enforcement**: Check before OCR, consume after success (not before upload)
 - **Duplicate `page_uuid`**: `pages.page_uuid` has no unique constraint; never assume one row per UUID
 - **Sync deduplication**: Query by `page_uuid`, not `content_hash`
+- **Notion todos**: never write Status / Workflow unless done-ness differs from the todo's (it would overwrite "In progress"); the data-source schema is cached for a few minutes per database and token
 - **Event loop**: blocking SDK calls inside `async def` stall every request and the sync worker; wrap them with `run_off_loop` (`app/utils/concurrency.py`)
 - **Agent-readable page reads**: `GET /sync/notebooks/{notebook_uuid}/pages` and `GET /sync/pages/{page_id}/pdf` allow agent tokens (read-only twins of the dashboard routes, which keep rejecting them); classify new routes in `tests/unit/test_agent_token_scope.py`
 - **Auth**: Clerk only. `/auth/login` and the other password endpoints were removed; the only token endpoint is `POST /auth/agent-token`

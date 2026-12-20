@@ -266,3 +266,50 @@ class TestCompletedState:
         assert result.success
         assert _posted_urls(client) == [_posted_urls(client)[0]]
         assert _posted_urls(client)[0].endswith("/tasks/task_1")
+
+
+class TestRemoteStates:
+    """remote_states: open tasks of the project plus tasks completed since a moment."""
+
+    @staticmethod
+    def _client_with_gets(*responses):
+        client = AsyncMock()
+        client.__aenter__ = AsyncMock(return_value=client)
+        client.__aexit__ = AsyncMock(return_value=False)
+        client.get = AsyncMock(side_effect=list(responses))
+        return client
+
+    @pytest.mark.asyncio
+    async def test_merges_open_and_completed_and_follows_cursors(self, sync_target):
+        client = self._client_with_gets(
+            _response(body={"results": [{"id": "a"}], "next_cursor": "c2"}),
+            _response(body={"results": [{"id": "a2"}], "next_cursor": None}),
+            _response(body={"items": [{"id": "x", "task_id": "b"}], "next_cursor": None}),
+        )
+        with patch("httpx.AsyncClient", return_value=client):
+            states = await sync_target.remote_states(datetime(2026, 12, 20, 10, 0, 0))
+
+        assert states == {"a": False, "a2": False, "b": True}
+        calls = client.get.call_args_list
+        assert calls[0].args[0].endswith("/tasks")
+        assert calls[0].kwargs["params"]["project_id"] == "12345"
+        assert calls[1].kwargs["params"]["cursor"] == "c2"
+        assert calls[2].args[0].endswith("/tasks/completed/by_completion_date")
+        assert calls[2].kwargs["params"]["since"] == "2026-12-20T10:00:00Z"
+
+    @pytest.mark.asyncio
+    async def test_a_task_both_open_and_completed_counts_as_open(self, sync_target):
+        client = self._client_with_gets(
+            _response(body={"results": [{"id": "a"}]}),
+            _response(body={"items": [{"id": "a"}, {"id": "b"}]}),
+        )
+        with patch("httpx.AsyncClient", return_value=client):
+            states = await sync_target.remote_states(datetime(2026, 12, 20, 10, 0, 0))
+        assert states == {"a": False, "b": True}
+
+    @pytest.mark.asyncio
+    async def test_a_failed_read_raises_instead_of_returning_a_partial_answer(self, sync_target):
+        client = self._client_with_gets(_response(429))
+        with patch("httpx.AsyncClient", return_value=client):
+            with pytest.raises(Exception):
+                await sync_target.remote_states(datetime(2026, 12, 20, 10, 0, 0))

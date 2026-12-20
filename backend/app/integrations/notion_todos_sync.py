@@ -1,7 +1,10 @@
 """Notion Todos sync target implementation for rmirror Cloud."""
 
+import hashlib
 import logging
-from datetime import datetime
+import threading
+import time
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 import httpx
@@ -12,6 +15,47 @@ from app.models.sync_record import SyncItemType, SyncStatus
 from app.utils.concurrency import run_off_loop
 
 logger = logging.getLogger(__name__)
+
+# The worker builds a target per queue item, and each used to fetch the data
+# source schema again (three Notion calls per todo update). The schema changes
+# rarely, so it is shared per (database, token) for a few minutes. The key holds
+# a hash of the token, never the token. Failures are not cached.
+SCHEMA_TTL_SECONDS = 300
+SCHEMA_CACHE_MAX = 64
+_SCHEMA_CACHE: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
+_SCHEMA_CACHE_LOCK = threading.Lock()
+
+# remote_states reads at most this many pages of 100 todos per run.
+REMOTE_STATES_MAX_PAGES = 20
+NOTION_QUERY_VERSION = "2022-06-28"
+
+
+def _schema_cache_key(database_id: str, access_token: str) -> tuple:
+    return (database_id, hashlib.sha256((access_token or "").encode()).hexdigest())
+
+
+def _schema_cache_get(key: tuple) -> Optional[Dict[str, Any]]:
+    with _SCHEMA_CACHE_LOCK:
+        entry = _SCHEMA_CACHE.get(key)
+        if entry is None:
+            return None
+        if time.monotonic() - entry[0] > SCHEMA_TTL_SECONDS:
+            del _SCHEMA_CACHE[key]
+            return None
+        return entry[1]
+
+
+def _schema_cache_put(key: tuple, schema: Dict[str, Any]) -> None:
+    with _SCHEMA_CACHE_LOCK:
+        _SCHEMA_CACHE.pop(key, None)
+        while len(_SCHEMA_CACHE) >= SCHEMA_CACHE_MAX:
+            _SCHEMA_CACHE.pop(next(iter(_SCHEMA_CACHE)))  # oldest first
+        _SCHEMA_CACHE[key] = (time.monotonic(), schema)
+
+
+def clear_schema_cache() -> None:
+    with _SCHEMA_CACHE_LOCK:
+        _SCHEMA_CACHE.clear()
 
 
 class NotionTodosSyncTarget(SyncTarget):
@@ -48,6 +92,7 @@ class NotionTodosSyncTarget(SyncTarget):
         self.database_id = database_id
         self.use_status_property = use_status_property
         self._schema: Optional[Dict[str, Any]] = None
+        self.verify_ssl = verify_ssl
 
         # Create httpx client with SSL verification control
         if not verify_ssl:
@@ -174,7 +219,7 @@ class NotionTodosSyncTarget(SyncTarget):
     # ------------------------------------------------------------------
 
     def _load_schema(self) -> Dict[str, Any]:
-        """Option names of the status/select property, fetched once per target.
+        """Option names of the status/select property, shared through a short-lived cache.
 
         Returns ``{"complete": [...], "todo": [...], "options": [...]}``. With the
         Notion API 2025-09-03 the property schema lives on the data source, so
@@ -182,6 +227,11 @@ class NotionTodosSyncTarget(SyncTarget):
         """
         if self._schema is not None:
             return self._schema
+        key = _schema_cache_key(self.database_id, self.access_token)
+        cached = _schema_cache_get(key)
+        if cached is not None:
+            self._schema = cached
+            return cached
 
         database = self.client.databases.retrieve(database_id=self.database_id)
         data_sources = database.get("data_sources") or []
@@ -213,6 +263,7 @@ class NotionTodosSyncTarget(SyncTarget):
             schema["workflow_options"] = [o.get("name") for o in workflow.get("options", [])]
 
         self._schema = schema
+        _schema_cache_put(key, schema)
         return schema
 
     @staticmethod
@@ -270,25 +321,81 @@ class NotionTodosSyncTarget(SyncTarget):
         """Done-ness of a Notion todo page. None when the page is archived, in trash or unreadable."""
         try:
             page = self.client.pages.retrieve(page_id=page_id)
-            if self._is_gone(page):
-                return None
-
-            checkbox_prop = page.get("properties", {}).get("Completed") or {}
-            checkbox = bool(checkbox_prop.get("checkbox"))
-            status = self._status_done(page)
-            if status is None or status == checkbox:
-                return checkbox
-
-            changed = set(changed_property_ids or [])
-            _, status_prop = self._status_property(page)
-            checkbox_changed = checkbox_prop.get("id") in changed
-            status_changed = (status_prop or {}).get("id") in changed
-            if checkbox_changed and not status_changed:
-                return checkbox
-            return status
+            return self._page_done(page, changed_property_ids)
         except Exception as e:
             self.logger.warning(f"Could not read Notion todo page {page_id}: {type(e).__name__}")
             return None
+
+    def _page_done(
+        self, page: Dict[str, Any], changed_property_ids: list[str] | None = None
+    ) -> bool | None:
+        """Done-ness of a page as read: None when archived or trashed.
+
+        The checkbox and the status agree (or there is no status): that is the
+        answer. When they disagree, the one that changed decides; with no
+        information about what changed, the status does.
+        """
+        if self._is_gone(page):
+            return None
+        checkbox_prop = page.get("properties", {}).get("Completed") or {}
+        checkbox = bool(checkbox_prop.get("checkbox"))
+        status = self._status_done(page)
+        if status is None or status == checkbox:
+            return checkbox
+
+        changed = set(changed_property_ids or [])
+        _, status_prop = self._status_property(page)
+        checkbox_changed = checkbox_prop.get("id") in changed
+        status_changed = (status_prop or {}).get("id") in changed
+        if checkbox_changed and not status_changed:
+            return checkbox
+        return status
+
+    @run_off_loop
+    async def remote_states(self, since: datetime) -> Dict[str, bool]:
+        """Page id -> done, for pages of the database edited since ``since``.
+
+        A page whose done-ness is unknown (archived, trashed) is left out. A
+        failed query or schema fetch raises, so the caller never mistakes a
+        failed read for "nothing changed".
+        """
+        moment = since if since.tzinfo else since.replace(tzinfo=timezone.utc)
+        body: Dict[str, Any] = {
+            "page_size": 100,
+            "filter": {
+                "timestamp": "last_edited_time",
+                "last_edited_time": {
+                    "on_or_after": moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                },
+            },
+        }
+        self._load_schema()  # raises when unreadable; cached for the pages below
+        states: Dict[str, bool] = {}
+        for _ in range(REMOTE_STATES_MAX_PAGES):
+            # Same query endpoint (and version) the notebook target uses: the SDK's
+            # data_sources.query() does not work with databases created through
+            # databases.create().
+            response = httpx.post(
+                f"https://api.notion.com/v1/databases/{self.database_id}/query",
+                headers={
+                    "Authorization": f"Bearer {self.access_token}",
+                    "Notion-Version": NOTION_QUERY_VERSION,
+                    "Content-Type": "application/json",
+                },
+                json=body,
+                verify=self.verify_ssl,
+                timeout=30.0,
+            )
+            response.raise_for_status()
+            data = response.json()
+            for page in data.get("results", []):
+                done = self._page_done(page)
+                if done is not None and page.get("id"):
+                    states[page["id"]] = done
+            if not data.get("has_more") or not data.get("next_cursor"):
+                return states
+            body["start_cursor"] = data["next_cursor"]
+        raise RuntimeError("Notion database has too many recently edited pages to read in one run")
 
     async def check_duplicate(self, content_hash: str) -> Optional[str]:
         """

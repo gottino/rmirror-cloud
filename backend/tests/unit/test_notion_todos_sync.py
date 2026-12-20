@@ -7,6 +7,8 @@ Tests cover:
 - Validation and error handling
 """
 
+import time
+
 import pytest
 from datetime import datetime
 from unittest.mock import MagicMock, patch
@@ -800,3 +802,116 @@ class TestNotionTodosReadCompleted:
         fake = FakeNotion()
         fake.client.pages.retrieve.side_effect = Exception("Can't edit block that is archived")
         assert await make_target(fake).read_completed("page-1") is None
+
+
+# ---------------------------------------------------------------------------
+# Shared schema cache and remote_states (the hourly reconcile)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _fresh_schema_cache():
+    from app.integrations.notion_todos_sync import clear_schema_cache
+
+    clear_schema_cache()
+    yield
+    clear_schema_cache()
+
+
+class TestSchemaCache:
+    @pytest.mark.asyncio
+    async def test_two_targets_for_the_same_database_fetch_the_schema_once(self):
+        fake = FakeNotion()
+        fake.page(status="In progress", completed=False)
+        await make_target(fake).read_completed("page-1")
+        await make_target(fake).update_item("page-1", todo_item(completed=True))
+        assert fake.client.data_sources.retrieve.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_another_token_or_database_does_not_share_the_entry(self):
+        fake = FakeNotion()
+        fake.page(status="In progress", completed=False)
+        await make_target(fake).read_completed("page-1")
+        with patch("app.integrations.notion_todos_sync.NotionClient", return_value=fake.client):
+            with patch("app.integrations.notion_todos_sync.httpx.Client"):
+                from app.integrations.notion_todos_sync import NotionTodosSyncTarget
+
+                other = NotionTodosSyncTarget(access_token="other-token", database_id="db-123")
+        await other.read_completed("page-1")
+        assert fake.client.data_sources.retrieve.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_entries_expire(self):
+        import app.integrations.notion_todos_sync as mod
+
+        fake = FakeNotion()
+        fake.page(status="In progress", completed=False)
+        await make_target(fake).read_completed("page-1")
+        with patch.object(mod.time, "monotonic", return_value=time.monotonic() + mod.SCHEMA_TTL_SECONDS + 1):
+            await make_target(fake).read_completed("page-1")
+        assert fake.client.data_sources.retrieve.call_count == 2
+
+    def test_cache_is_bounded_and_never_holds_the_token(self):
+        import app.integrations.notion_todos_sync as mod
+
+        for n in range(mod.SCHEMA_CACHE_MAX + 10):
+            mod._schema_cache_put((f"db-{n}", "hash"), {"complete": []})
+        assert len(mod._SCHEMA_CACHE) == mod.SCHEMA_CACHE_MAX
+        fake = FakeNotion()
+        fake.page(status="In progress")
+        make_target(fake)._load_schema()
+        assert all("test-token" not in repr(key) for key in mod._SCHEMA_CACHE)
+
+
+def _query_response(pages, has_more=False, next_cursor=None, status_code=200):
+    response = MagicMock()
+    response.status_code = status_code
+    response.json.return_value = {"results": pages, "has_more": has_more, "next_cursor": next_cursor}
+    if status_code >= 400:
+        response.raise_for_status.side_effect = RuntimeError(f"HTTP {status_code}")
+    return response
+
+
+class TestRemoteStates:
+    @staticmethod
+    def _page(fake, page_id, status, completed=False, **kw):
+        fake.page(status=status, completed=completed, **kw)
+        page = dict(fake.client.pages.retrieve.return_value)
+        page["id"] = page_id
+        return page
+
+    @pytest.mark.asyncio
+    async def test_uses_the_done_rule_and_follows_the_cursor(self):
+        fake = FakeNotion()
+        p1 = self._page(fake, "p1", "In progress")
+        p2 = self._page(fake, "p2", "Done")
+        p3 = self._page(fake, "p3", None, completed=True, has_status=False)
+        with patch(
+            "app.integrations.notion_todos_sync.httpx.post",
+            side_effect=[_query_response([p1, p2], True, "next"), _query_response([p3])],
+        ) as post:
+            states = await make_target(fake).remote_states(datetime(2026, 12, 20, 10, 0, 0))
+        assert states == {"p1": False, "p2": True, "p3": True}
+        first, second = post.call_args_list
+        assert first.args[0].endswith("/databases/db-123/query")
+        assert first.kwargs["json"]["filter"] == {
+            "timestamp": "last_edited_time",
+            "last_edited_time": {"on_or_after": "2026-12-20T10:00:00Z"},
+        }
+        assert second.kwargs["json"]["start_cursor"] == "next"
+
+    @pytest.mark.asyncio
+    async def test_archived_pages_are_left_out(self):
+        fake = FakeNotion()
+        gone = self._page(fake, "gone", "Done", in_trash=True)
+        ok = self._page(fake, "ok", "Done")
+        with patch("app.integrations.notion_todos_sync.httpx.post", return_value=_query_response([gone, ok])):
+            states = await make_target(fake).remote_states(datetime(2026, 12, 20, 10, 0, 0))
+        assert states == {"ok": True}
+
+    @pytest.mark.asyncio
+    async def test_a_failed_query_raises(self):
+        fake = FakeNotion()
+        with patch("app.integrations.notion_todos_sync.httpx.post", return_value=_query_response([], status_code=429)):
+            with pytest.raises(Exception):
+                await make_target(fake).remote_states(datetime(2026, 12, 20, 10, 0, 0))

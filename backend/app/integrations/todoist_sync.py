@@ -1,6 +1,7 @@
 """Todoist sync target implementation for rmirror Cloud."""
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 import httpx
@@ -11,6 +12,10 @@ from app.models.sync_record import SyncItemType, SyncStatus
 logger = logging.getLogger(__name__)
 
 TODOIST_API_URL = "https://api.todoist.com/api/v1"
+
+# remote_states reads at most STATES_MAX_PAGES pages of STATES_PAGE_SIZE tasks per list.
+STATES_PAGE_SIZE = 200
+STATES_MAX_PAGES = 25
 
 
 class TodoistSyncTarget(SyncTarget):
@@ -206,6 +211,65 @@ class TodoistSyncTarget(SyncTarget):
             return f"Could not {action} task: {e}"
         self.logger.info(f"Todoist task {task_id}: {action}d")
         return None
+
+    async def remote_states(self, since: datetime) -> Dict[str, bool]:
+        """Task id -> completed: open tasks of the project, plus tasks completed since ``since``.
+
+        A task in neither list is simply absent (deleted, moved, or completed
+        long ago), so the caller leaves it alone. A task that is both open and
+        in the completed list was reopened after it was completed: open wins.
+        Any failed request (429 included) raises: a half-read answer could
+        report a reopened task as completed.
+        """
+        since_utc = since if since.tzinfo else since.replace(tzinfo=timezone.utc)
+        since_utc = since_utc.astimezone(timezone.utc)
+        until = datetime.now(timezone.utc)
+        fmt = "%Y-%m-%dT%H:%M:%SZ"
+        states: Dict[str, bool] = {}
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            completed_ids: list[str] = []
+            async for task in self._paged(
+                client,
+                f"{TODOIST_API_URL}/tasks",
+                {"project_id": self.project_id, "limit": STATES_PAGE_SIZE},
+            ):
+                if task.get("id") is not None:
+                    states[str(task["id"])] = False
+            async for task in self._paged(
+                client,
+                f"{TODOIST_API_URL}/tasks/completed/by_completion_date",
+                {
+                    "since": since_utc.strftime(fmt),
+                    "until": until.strftime(fmt),
+                    "project_id": self.project_id,
+                    "limit": STATES_PAGE_SIZE,
+                },
+            ):
+                task_id = task.get("task_id") or task.get("id")
+                if task_id is not None:
+                    completed_ids.append(str(task_id))
+
+        for task_id in completed_ids:
+            states.setdefault(task_id, True)
+        return states
+
+    async def _paged(self, client: httpx.AsyncClient, url: str, params: Dict[str, Any]):
+        """Yield the entries of a cursor-paginated list, bounded to STATES_MAX_PAGES pages."""
+        cursor: Optional[str] = None
+        for _ in range(STATES_MAX_PAGES):
+            page_params = dict(params)
+            if cursor:
+                page_params["cursor"] = cursor
+            response = await client.get(url, headers=self._headers(), params=page_params)
+            response.raise_for_status()
+            body = response.json()
+            for entry in body.get("results") or body.get("items") or []:
+                yield entry
+            cursor = body.get("next_cursor")
+            if not cursor:
+                return
+        raise RuntimeError("Todoist list has too many pages to read in one run")
 
     async def delete_item(self, external_id: str) -> SyncResult:
         """Delete a Todoist task."""
