@@ -119,7 +119,7 @@ export function PickerPanel({ title, note, what, load, current, freshName, go, o
 
   return (
     <div ref={root} tabIndex={-1} aria-labelledby={titleId} role="group" className={panelClass}>
-      <h3 id={titleId} className={titleClass}>{title}</h3>
+      <h4 id={titleId} className={titleClass}>{title}</h4>
       {note && <p className={noteClass}>{note}</p>}
       {options === null ? (
         <p role="status" className={`${noteClass} mt-2`}>Loading your {what}…</p>
@@ -177,11 +177,11 @@ export function AskPanel({ title, body, yes, no, onYes, onNo }: AskPanelProps) {
 
   return (
     <div ref={root} tabIndex={-1} role="group" aria-labelledby={titleId} className={panelClass}>
-      <h3 id={titleId} className={titleClass}>{title}</h3>
+      <h4 id={titleId} className={titleClass}>{title}</h4>
       <p className={noteClass}>{body}</p>
       {error && <ErrorLine>{error}</ErrorLine>}
       <div className={actsClass}>
-        <Button variant="primary" className={mainButton} onClick={() => void confirm()} disabled={busy}>
+        <Button variant="secondary" className={mainButton} onClick={() => void confirm()} disabled={busy}>
           {yes}
         </Button>
         <button ref={noRef} type="button" onClick={onNo} disabled={busy} className={textButton}>
@@ -213,7 +213,7 @@ export function KeyPanel({ apiKey, onDone }: { apiKey: string; onDone: () => voi
 
   return (
     <div ref={root} tabIndex={-1} role="group" aria-labelledby={titleId} className={panelClass}>
-      <h3 id={titleId} className={titleClass}>Paste this key into the rMirror plugin in Obsidian</h3>
+      <h4 id={titleId} className={titleClass}>Paste this key into the rMirror plugin in Obsidian</h4>
       <p className={noteClass}>You find the field in Obsidian under Settings, rMirror. The key is shown only this once.</p>
       <code className="mb-2 mt-3 block break-all rounded-lg border border-border bg-background px-3 py-2.5 font-mono text-sm font-medium leading-[1.4]">
         {apiKey}

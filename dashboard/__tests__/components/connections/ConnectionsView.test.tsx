@@ -48,7 +48,7 @@ const none = (): ConnectionsData => ({ integrations: [], obsidian: null, todoist
 function feed(data: ConnectionsData | null, extra: Record<string, unknown> = {}) {
   hook.current = { data, states: data ? connectionStates(data) : null, loading: !data, error: null, reload, ...extra };
 }
-const row = (name: string, nth = 0) => screen.getAllByRole('heading', { level: 2, name })[nth].closest('section') as HTMLElement;
+const row = (name: string, nth = 0) => screen.getAllByRole('heading', { level: 3, name })[nth].closest('section') as HTMLElement;
 const view = (props: Parameters<typeof ConnectionsView>[0] = {}) => render(<ConnectionsView now={NOW} {...props} />);
 
 beforeEach(() => {
@@ -67,11 +67,12 @@ describe('ConnectionsView', () => {
 
   it('groups rows under Pages and Todos and ends on Readwise', () => {
     view();
-    const headings = screen.getAllByRole('heading').map((h) => h.textContent);
+    const headings = screen.getAllByRole('heading').map((h) => [h.tagName, h.textContent]);
     expect(headings.slice(1)).toEqual([
-      'Pages Sent as soon as they are transcribed', 'Notion', 'Obsidian',
-      'Todos Lines you wrote with a box in front', 'Todoist', 'Notion',
+      ['H2', 'Pages Sent as soon as they are transcribed'], ['H3', 'Notion'], ['H3', 'Obsidian'],
+      ['H2', 'Todos Lines you wrote with a box in front'], ['H3', 'Todoist'], ['H3', 'Notion'],
     ]);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByText('Readwise, for highlights, is planned and not built yet.')).toBeInTheDocument();
   });
 
@@ -80,7 +81,7 @@ describe('ConnectionsView', () => {
     const confirmSpy = vi.spyOn(window, 'confirm');
     view();
     fireEvent.click(within(row('Todoist')).getByRole('button', { name: 'Disconnect' }));
-    expect(within(row('Todoist')).getByRole('heading', { name: 'Disconnect Todoist?' })).toBeInTheDocument();
+    expect(within(row('Todoist')).getByRole('heading', { level: 4, name: 'Disconnect Todoist?' })).toBeInTheDocument();
     expect(within(row('Todoist')).getByText('Tasks already in Todoist stay there. New todos stay in rMirror only.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Keep connected' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Keep connected' }));
@@ -240,7 +241,8 @@ describe('ConnectionsView', () => {
     fireEvent.click(button);
     await waitFor(() => expect(button).toBeDisabled());
     release({ authorization_url: 'https://todoist.example' });
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(trackEvent).toHaveBeenCalled());
+    expect(button).toBeDisabled();
     vi.unstubAllGlobals();
   });
 
@@ -281,5 +283,157 @@ describe('ConnectionsView', () => {
     expect(screen.queryByRole('button', { name: /Connect/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(reload).toHaveBeenCalled();
+  });
+
+  const primaries = () => document.querySelectorAll('button.bg-primary').length;
+
+  it('has at most one primary button: the open panel’s main action', async () => {
+    api.listNotionDatabases.mockResolvedValue([{ id: 'db1', title: 'Notebooks' }]);
+    api.enableObsidian.mockResolvedValue({ api_key: 'rm_obs_k', enabled: true });
+    view();
+    expect(primaries()).toBe(0);
+    fireEvent.click(within(row('Notion')).getByRole('button', { name: 'Change database' }));
+    await screen.findByRole('radio', { name: 'Notebooks' });
+    expect(primaries()).toBe(1);
+    expect(screen.getByRole('button', { name: 'Use this database' })).toHaveClass('bg-primary');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(row('Todoist')).getByRole('button', { name: 'Disconnect' }));
+    expect(primaries()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep connected' }));
+  });
+
+  it('has no primary button on a row that is off, and one on the key panel', async () => {
+    feed(none());
+    api.enableObsidian.mockResolvedValue({ api_key: 'rm_obs_k', enabled: true });
+    view();
+    expect(primaries()).toBe(0);
+    fireEvent.click(within(row('Obsidian')).getByRole('button', { name: 'Connect Obsidian' }));
+    await screen.findByText('rm_obs_k');
+    expect(primaries()).toBe(1);
+  });
+
+  it('runs one action at a time on the whole screen', async () => {
+    let release: (v: unknown) => void = () => {};
+    api.disconnectTodoist.mockReturnValue(new Promise((r) => { release = r; }));
+    view();
+    fireEvent.click(within(row('Todoist')).getByRole('button', { name: 'Disconnect' }));
+    const yes = within(row('Todoist')).getByRole('button', { name: 'Disconnect' });
+    fireEvent.click(yes);
+    fireEvent.click(yes);
+    await waitFor(() => expect(api.disconnectTodoist).toHaveBeenCalledTimes(1));
+    expect(within(row('Notion')).getByRole('button', { name: 'Check the connection' })).toBeDisabled();
+    expect(within(row('Obsidian')).getByRole('button', { name: 'Make a new key' })).toBeDisabled();
+    release({});
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(row('Notion')).getByRole('button', { name: 'Check the connection' })).toBeEnabled());
+    expect(api.disconnectTodoist).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not blame the action when the refresh after it fails', async () => {
+    reload.mockRejectedValue(new Error('refresh failed'));
+    api.disconnectTodoist.mockResolvedValue({});
+    view();
+    fireEvent.click(within(row('Todoist')).getByRole('button', { name: 'Disconnect' }));
+    fireEvent.click(within(row('Todoist')).getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Disconnect Todoist?' })).not.toBeInTheDocument());
+    expect(screen.queryByText(/try again/i)).not.toBeInTheDocument();
+    expect(trackEvent).toHaveBeenCalledWith({ name: 'integration_disconnected', data: { service: 'todoist' } });
+  });
+
+  it('gives focus back to the row when a panel closes', async () => {
+    api.listNotionDatabases.mockResolvedValue([]);
+    view();
+    fireEvent.click(within(row('Notion')).getByRole('button', { name: 'Change database' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(within(row('Notion')).getByRole('button', { name: 'Change database' })).toHaveFocus());
+  });
+
+  it('gives focus back after the key panel is done', async () => {
+    feed(none());
+    api.enableObsidian.mockResolvedValue({ api_key: 'rm_obs_k', enabled: true });
+    view();
+    fireEvent.click(within(row('Obsidian')).getByRole('button', { name: 'Connect Obsidian' }));
+    await screen.findByText('rm_obs_k');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(within(row('Obsidian')).getByRole('button', { name: 'Connect Obsidian' })).toHaveFocus());
+  });
+
+  it('can close a picker while its list still loads', async () => {
+    let release: (v: unknown[]) => void = () => {};
+    api.listNotionDatabases.mockReturnValue(new Promise((r) => { release = r; }));
+    view();
+    fireEvent.click(within(row('Notion')).getByRole('button', { name: 'Change database' }));
+    expect(screen.getByText('Loading your Notion databases…')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Loading your Notion databases…')).not.toBeInTheDocument();
+    release([{ id: 'a', title: 'Late' }]);
+    await Promise.resolve();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
+
+  it('shows an Obsidian key that could not be renewed, and keeps the question open', async () => {
+    api.regenerateObsidianKey.mockRejectedValue(new Error('denied'));
+    view();
+    fireEvent.click(within(row('Obsidian')).getByRole('button', { name: 'Make a new key' }));
+    fireEvent.click(within(row('Obsidian')).getByRole('button', { name: 'Make a new key' }));
+    expect(await screen.findByText('denied')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Make a new key?' })).toBeInTheDocument();
+  });
+
+  it('shows Notion todos half set up', () => {
+    feed(three({ integrations: [cfg('notion'), cfg('notion-todos', { is_enabled: false })] }));
+    view();
+    const r = row('Notion', 1);
+    expect(within(r).getByText('Not finished: choose a database')).toBeInTheDocument();
+    expect(within(r).getByRole('button', { name: 'Choose a database' })).toBeInTheDocument();
+    expect(within(r).getByRole('button', { name: 'Stop sending' })).toBeInTheDocument();
+  });
+
+  it('shows Notion todos broken with only Stop sending', () => {
+    feed(three({ integrations: [cfg('notion'), cfg('notion-todos', { needs_reconnect: true })] }));
+    view();
+    const r = row('Notion', 1);
+    expect(within(r).getByText('Each todo is a row in your Notion database.')).toBeInTheDocument();
+    expect(within(r).getByText('Not sending')).toHaveClass('text-status-wait');
+    expect(within(r).getAllByRole('button').map((b) => b.textContent)).toEqual(['Stop sending']);
+  });
+
+  it('asks for Notion first when Notion todos are off and Notion is not on', () => {
+    feed(none());
+    view();
+    const r = row('Notion', 1);
+    expect(within(r).getByText('Todos get a Notion database of their own, apart from your pages. Connect Notion for pages first.')).toBeInTheDocument();
+    expect(within(r).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('offers Send todos to Notion once Notion is on', () => {
+    view();
+    const r = row('Notion', 1);
+    expect(within(r).getByText('Todos get a Notion database of their own, apart from your pages.')).toBeInTheDocument();
+    expect(within(r).getByRole('button', { name: 'Send todos to Notion' })).toBeInTheDocument();
+  });
+
+  it('shows Todoist half set up', () => {
+    feed(three({ todoist: { connected: true, project_id: null, project_name: null, last_sync: null, todos_synced: 0 } }));
+    view();
+    const r = row('Todoist');
+    expect(within(r).getByText('Not finished: choose a project')).toBeInTheDocument();
+    expect(within(r).getByRole('button', { name: 'Choose a project' })).toBeInTheDocument();
+    expect(within(r).getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
+  });
+
+  it('shows Todoist broken with Reconnect', () => {
+    feed(three({ todoist: { connected: false, needs_reconnect: true, project_id: null, project_name: null, last_sync: null, todos_synced: 0 } }));
+    view();
+    const r = row('Todoist');
+    expect(within(r).getByText('rMirror can no longer reach your Todoist. Todos are still kept here.')).toBeInTheDocument();
+    expect(within(r).getByText('Not sending')).toBeInTheDocument();
+    expect(within(r).getByRole('button', { name: 'Reconnect Todoist' })).toBeInTheDocument();
+  });
+
+  it('ignores initialPanel for a Notion row that is not connected', () => {
+    feed(none());
+    view({ initialPanel: 'notion.db' });
+    expect(screen.queryByRole('heading', { name: /Which Notion database/ })).not.toBeInTheDocument();
   });
 });

@@ -41,10 +41,10 @@ function link(label: string, onClick: () => void, opts: { quiet?: boolean; disab
   );
 }
 
-/** The one main action of an off or broken row. */
-function main(label: string, onClick: () => void, opts: { disabled?: boolean; quiet?: boolean } = {}) {
+/** The main action of an off or broken row. Secondary: the one primary button is the open panel's. */
+function main(label: string, onClick: () => void, opts: { disabled?: boolean } = {}) {
   return (
-    <Button key={label} variant={opts.quiet ? 'secondary' : 'primary'} className={mainButton} onClick={onClick} disabled={opts.disabled}>
+    <Button key={label} variant="secondary" className={mainButton} onClick={onClick} disabled={opts.disabled}>
       {label}
     </Button>
   );
@@ -56,12 +56,18 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
   const [panel, setPanel] = useState<Panel | null>(null);
   // The Obsidian key lives here and nowhere else; closing its panel drops it.
   const [obsidianKey, setObsidianKey] = useState<string | null>(null);
-  const [busy, setBusy] = useState<ConnectionKey | null>(null);
+  // One action runs at a time on the whole screen; `redirecting` stays set once we leave for an OAuth page.
+  const [busy, setBusy] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const busyRef = useRef(false);
+  const panelRef = useRef<Panel | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<ConnectionKey | null>(null);
   const [rowError, setRowError] = useState<{ key: ConnectionKey; message: string } | null>(null);
   const [said, setSaid] = useState<{ key: ConnectionKey; ok: boolean; text: string } | null>(null);
 
   function go(next: Panel | null) {
     if (next !== 'obsidian.key') setObsidianKey(null);
+    panelRef.current = next;
     setPanel(next);
     setRowError(null);
     setSaid(null);
@@ -75,7 +81,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
     appliedPanel.current = initialPanel;
     const key = initialPanel.split('.')[0] as ConnectionKey;
     const allowed = initialPanel.endsWith('.db') || initialPanel === 'todoist.project' ? panelForPick(TARGET[key], states) : null;
-    if (allowed === initialPanel) setPanel(initialPanel);
+    if (allowed === initialPanel) go(initialPanel);
     // only the first time the states exist, or when the requested panel changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, initialPanel]);
@@ -86,18 +92,45 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
     return t;
   }
 
-  /** A row action: disables the row's buttons while it runs and shows a failure in the row. */
-  async function run(key: ConnectionKey, fn: () => Promise<void>) {
-    setBusy(key);
-    setRowError(null);
-    setSaid(null);
+  /** Runs one action at a time for the whole screen; a second call while one runs does nothing. */
+  async function exclusive<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    if (busyRef.current) return undefined;
+    busyRef.current = true;
+    setBusy(true);
     try {
-      await fn();
-    } catch (err) {
-      setRowError({ key, message: messageOf(err, 'Please try again') });
+      return await fn();
     } finally {
-      setBusy(null);
+      busyRef.current = false;
+      setBusy(false);
     }
+  }
+
+  /** A row action: a failure shows in the row. */
+  const run = (key: ConnectionKey, fn: () => Promise<void>) =>
+    exclusive(async () => {
+      setRowError(null);
+      setSaid(null);
+      try {
+        await fn();
+      } catch (err) {
+        setRowError({ key, message: messageOf(err, 'Please try again') });
+      }
+    });
+
+  /** The action succeeded; a failing refresh is the screen's own load error, not this action's. */
+  async function refresh() {
+    try {
+      await reload();
+    } catch {
+      /* the hook reports it */
+    }
+  }
+
+  /** Closes `started`, only if it is still the open panel, and gives focus back to its row. */
+  function close(started: Panel) {
+    if (panelRef.current !== started) return;
+    go(null);
+    setPendingFocus(started.split('.')[0] as ConnectionKey);
   }
 
   const connectOAuth = (key: 'notion' | 'todoist') =>
@@ -106,15 +139,16 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
       const { authorization_url } = key === 'notion' ? await getNotionOAuthUrl(t) : await getTodoistOAuthUrl(t);
       trackEvent({ name: 'integration_setup_started', data: { service: key } });
       window.location.href = authorization_url;
+      setRedirecting(true);
     });
 
   const connectObsidian = () =>
     run('obsidian', async () => {
       const result = await enableObsidian(await token());
       trackEvent({ name: 'integration_setup_started', data: { service: 'obsidian' } });
+      go('obsidian.key');
       setObsidianKey(result.api_key);
-      setPanel('obsidian.key');
-      void reload();
+      void refresh();
     });
 
   const check = (key: 'notion' | 'ntodos') =>
@@ -132,7 +166,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
       }
     });
 
-  const pickNotion = (type: 'notebooks' | 'todos') => async (choice: PickerChoice | { create: string }) => {
+  const pickNotion = (from: Panel, type: 'notebooks' | 'todos') => (choice: PickerChoice | { create: string }) => exclusive(async () => {
     const t = await token();
     if ('create' in choice) {
       await createNotionDatabase(t, choice.create, type);
@@ -141,25 +175,26 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
       await selectNotionDatabase(t, choice.id, type);
       trackEvent({ name: 'notion_database_configured', data: { action: 'select' } });
     }
-    await reload();
-    go(null);
-  };
+    await refresh();
+    close(from);
+  });
 
-  const pickTodoist = async (choice: PickerChoice | { create: string }) => {
+  const pickTodoist = (choice: PickerChoice | { create: string }) => exclusive(async () => {
     const t = await token();
     const project = 'create' in choice ? await createTodoistProject(t, choice.create) : choice;
     await setTodoistProject(t, project.id, project.name);
     trackEvent({ name: 'todoist_project_configured', data: { project_id: project.id } });
-    await reload();
-    go(null);
-  };
+    await refresh();
+    close('todoist.project');
+  });
 
-  const disconnect = (service: string, call: (t: string) => Promise<unknown>) => async () => {
-    await call(await token());
-    trackEvent({ name: 'integration_disconnected', data: { service } });
-    await reload();
-    go(null);
-  };
+  const disconnect = (from: Panel, service: string, call: (t: string) => Promise<unknown>) => () =>
+    exclusive(async () => {
+      await call(await token());
+      trackEvent({ name: 'integration_disconnected', data: { service } });
+      await refresh();
+      close(from);
+    });
 
   const loadNotion = async () => (await listNotionDatabases(await token())).map((d) => ({ id: d.id, name: d.title }));
   const loadTodoist = async () => {
@@ -172,9 +207,9 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
   };
 
   function panelFor(p: Panel): ReactNode {
-    const close = () => go(null);
+    const cancel = () => close(p);
     const ask = (title: string, body: string, yes: string, no: string, onYes: () => Promise<void>) => (
-      <AskPanel title={title} body={body} yes={yes} no={no} onYes={onYes} onNo={close} />
+      <AskPanel title={title} body={body} yes={yes} no={no} onYes={onYes} onNo={cancel} />
     );
     switch (p) {
       case 'notion.db':
@@ -183,7 +218,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
             title="Which Notion database should your pages go to?"
             note={states?.notion.phase === 'on' ? 'Pages already sent stay in the old database.' : 'You get here after allowing rMirror in Notion.'}
             what="Notion databases" load={loadNotion} current={null} freshName="rMirror" go="Use this database"
-            onPick={pickNotion('notebooks')} onCancel={close}
+            onPick={pickNotion('notion.db', 'notebooks')} onCancel={cancel}
           />
         );
       case 'ntodos.db':
@@ -191,7 +226,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
           <PickerPanel
             title="Which Notion database should your todos go to?" note="Keep it separate from the one for pages."
             what="Notion databases" load={loadNotion} current={null} freshName="rMirror todos" go="Use this database"
-            onPick={pickNotion('todos')} onCancel={close}
+            onPick={pickNotion('ntodos.db', 'todos')} onCancel={cancel}
           />
         );
       case 'todoist.project':
@@ -200,32 +235,42 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
             title="Which Todoist project should your todos go to?"
             note={states?.todoist.phase === 'on' ? 'Todos already sent stay where they are.' : 'You get here after allowing rMirror in Todoist.'}
             what="Todoist projects" load={loadTodoist} current={data?.todoist?.project_id ?? null} freshName="reMarkable Notes" go="Use this project"
-            onPick={pickTodoist} onCancel={close}
+            onPick={pickTodoist} onCancel={cancel}
           />
         );
       case 'notion.off':
         return ask('Disconnect Notion?', 'Pages already in Notion stay there. New pages stop going to Notion.', 'Disconnect', 'Keep connected',
-          disconnect('notion', (t) => deleteIntegration(t, 'notion')));
+          disconnect('notion.off', 'notion', (t) => deleteIntegration(t, 'notion')));
       case 'ntodos.off':
         return ask('Stop sending todos to Notion?', 'Todos already in Notion stay there.', 'Stop sending', 'Keep sending',
-          disconnect('notion-todos', (t) => deleteIntegration(t, 'notion-todos')));
+          disconnect('ntodos.off', 'notion-todos', (t) => deleteIntegration(t, 'notion-todos')));
       case 'obsidian.off':
         return ask('Disconnect Obsidian?', 'The files already in your vault stay. The plugin stops fetching new pages.', 'Disconnect', 'Keep connected',
-          disconnect('obsidian', disableObsidian));
+          disconnect('obsidian.off', 'obsidian', disableObsidian));
       case 'todoist.off':
         return ask('Disconnect Todoist?', 'Tasks already in Todoist stay there. New todos stay in rMirror only.', 'Disconnect', 'Keep connected',
-          disconnect('todoist', disconnectTodoist));
+          disconnect('todoist.off', 'todoist', disconnectTodoist));
       case 'obsidian.renew':
         return ask('Make a new key?', 'The current key stops working. Obsidian fetches nothing until you paste in the new one.', 'Make a new key', 'Keep the current key',
-          async () => {
+          () => exclusive(async () => {
             const result = await regenerateObsidianKey(await token());
+            if (panelRef.current !== 'obsidian.renew') return;
+            go('obsidian.key');
             setObsidianKey(result.api_key);
-            setPanel('obsidian.key');
-          });
+          }));
       case 'obsidian.key':
-        return obsidianKey ? <KeyPanel apiKey={obsidianKey} onDone={() => go(null)} /> : null;
+        return obsidianKey ? <KeyPanel apiKey={obsidianKey} onDone={cancel} /> : null;
     }
   }
+
+  // A panel closed: focus goes back to its row's first action, or to the row's name when it has none.
+  useEffect(() => {
+    if (!pendingFocus || busy || panel !== null) return;
+    const row = document.querySelector(`[data-row="${pendingFocus}"]`);
+    const target = row?.querySelector<HTMLElement>('[data-actions] button:not(:disabled)') ?? row?.querySelector<HTMLElement>('h3');
+    target?.focus();
+    setPendingFocus(null);
+  }, [pendingFocus, busy, panel]);
 
   if (error && !data) {
     return (
@@ -251,7 +296,9 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
 
   const lead = connectionsLead(states);
   const phase = (k: ConnectionKey) => states[k].phase;
-  const busyOn = (k: ConnectionKey) => busy === k;
+  const off = busy || redirecting;
+  const L = (label: string, onClick: () => void, o: { quiet?: boolean } = {}) => link(label, onClick, { ...o, disabled: off });
+  const M = (label: string, onClick: () => void) => main(label, onClick, { disabled: off });
   const notionOn = phase('notion') === 'on';
 
   const text = (children: ReactNode, off = false) => (
@@ -264,7 +311,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
   /** The open panel when this row owns it, else the actions; then the row's failure and answer. */
   const tail = (key: ConnectionKey, actions: ReactNode) => (
     <>
-      {panel && panel.startsWith(`${key}.`) ? panelFor(panel) : actions ? <div className={acts}>{actions}</div> : null}
+      {panel && panel.startsWith(`${key}.`) ? panelFor(panel) : actions ? <div className={acts} data-actions>{actions}</div> : null}
       {rowError?.key === key && <ErrorLine>{rowError.message}</ErrorLine>}
       {said?.key === key && (
         <p role="status" className={cn('mt-3 text-sm font-semibold', said.ok ? 'text-status-sent' : 'text-status-wait')}>{said.text}</p>
@@ -273,16 +320,16 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
   );
   /** A row whose status request failed: no way to connect or disconnect until it answers. */
   const unknownRow = (key: ConnectionKey, name: string, offText: string) => (
-    <ConnectionRow name={name}>
+    <ConnectionRow name={name} rowKey={key}>
       {text(offText, true)}
       {status(key)}
-      <div className={acts}>{link('Try again', () => void reload())}</div>
+      <div className={acts} data-actions>{L('Try again', () => void reload())}</div>
     </ConnectionRow>
   );
 
   const notionPhase = phase('notion');
   const notionRow = (
-    <ConnectionRow name="Notion">
+    <ConnectionRow name="Notion" rowKey="notion">
       {text(
         notionPhase === 'off' ? 'Each notebook becomes a page in a Notion database of your choice, and grows as you write.'
           : notionPhase === 'broken' ? 'rMirror can no longer reach your Notion. Pages are still transcribed and kept here.'
@@ -291,13 +338,13 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
       )}
       {status('notion')}
       {tail('notion',
-        notionPhase === 'off' ? main('Connect Notion', () => void connectOAuth('notion'), { disabled: busyOn('notion') }) :
-        notionPhase === 'half' ? [main('Choose a database', () => go('notion.db')), link('Disconnect', () => go('notion.off'), { quiet: true })] :
+        notionPhase === 'off' ? M('Connect Notion', () => void connectOAuth('notion')) :
+        notionPhase === 'half' ? [M('Choose a database', () => go('notion.db')), L('Disconnect', () => go('notion.off'), { quiet: true })] :
         notionPhase === 'on' ? [
-          link('Change database', () => go('notion.db')),
-          link('Check the connection', () => void check('notion'), { disabled: busyOn('notion') }),
-          link('Disconnect', () => go('notion.off'), { quiet: true }),
-        ] : [main('Reconnect Notion', () => void connectOAuth('notion'), { disabled: busyOn('notion') }), link('Disconnect', () => go('notion.off'), { quiet: true })],
+          L('Change database', () => go('notion.db')),
+          L('Check the connection', () => void check('notion')),
+          L('Disconnect', () => go('notion.off'), { quiet: true }),
+        ] : [M('Reconnect Notion', () => void connectOAuth('notion')), L('Disconnect', () => go('notion.off'), { quiet: true })],
       )}
     </ConnectionRow>
   );
@@ -305,13 +352,13 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
   const obsidianPhase = phase('obsidian');
   const obsidianOff = 'The rMirror plugin in Obsidian saves each notebook as a Markdown file in your vault. You connect it with a key.';
   const obsidianRow = obsidianPhase === 'unknown' ? unknownRow('obsidian', 'Obsidian', obsidianOff) : (
-    <ConnectionRow name="Obsidian">
+    <ConnectionRow name="Obsidian" rowKey="obsidian">
       {text(obsidianPhase === 'on' ? 'The rMirror plugin in Obsidian saves each notebook as a Markdown file in your vault.' : obsidianOff, obsidianPhase !== 'on')}
       {status('obsidian')}
       {tail('obsidian',
         obsidianPhase === 'on'
-          ? [link('Make a new key', () => go('obsidian.renew')), link('Disconnect', () => go('obsidian.off'), { quiet: true })]
-          : main('Connect Obsidian', () => void connectObsidian(), { disabled: busyOn('obsidian') }),
+          ? [L('Make a new key', () => go('obsidian.renew')), L('Disconnect', () => go('obsidian.off'), { quiet: true })]
+          : M('Connect Obsidian', () => void connectObsidian()),
       )}
     </ConnectionRow>
   );
@@ -320,35 +367,35 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
   const todoistOff = 'Each todo becomes a task in a Todoist project of your choice.';
   const projectName = data.todoist?.project_name;
   const todoistRow = todoistPhase === 'unknown' ? unknownRow('todoist', 'Todoist', todoistOff) : (
-    <ConnectionRow name="Todoist">
+    <ConnectionRow name="Todoist" rowKey="todoist">
       {todoistPhase === 'off' ? text(todoistOff, true)
         : todoistPhase === 'broken' ? text('rMirror can no longer reach your Todoist. Todos are still kept here.')
         : text(<>Each todo is a task in your Todoist project{todoistPhase === 'on' && projectName ? <> <b>{projectName}</b></> : null}. A box ticked on paper arrives as done.</>)}
       {status('todoist')}
       {tail('todoist',
-        todoistPhase === 'off' ? main('Connect Todoist', () => void connectOAuth('todoist'), { disabled: busyOn('todoist') }) :
-        todoistPhase === 'half' ? [main('Choose a project', () => go('todoist.project')), link('Disconnect', () => go('todoist.off'), { quiet: true })] :
-        todoistPhase === 'on' ? [link('Change project', () => go('todoist.project')), link('Disconnect', () => go('todoist.off'), { quiet: true })] :
-        [main('Reconnect Todoist', () => void connectOAuth('todoist'), { disabled: busyOn('todoist') }), link('Disconnect', () => go('todoist.off'), { quiet: true })],
+        todoistPhase === 'off' ? M('Connect Todoist', () => void connectOAuth('todoist')) :
+        todoistPhase === 'half' ? [M('Choose a project', () => go('todoist.project')), L('Disconnect', () => go('todoist.off'), { quiet: true })] :
+        todoistPhase === 'on' ? [L('Change project', () => go('todoist.project')), L('Disconnect', () => go('todoist.off'), { quiet: true })] :
+        [M('Reconnect Todoist', () => void connectOAuth('todoist')), L('Disconnect', () => go('todoist.off'), { quiet: true })],
       )}
     </ConnectionRow>
   );
 
   const ntodosPhase = phase('ntodos');
   const ntodosRow = (
-    <ConnectionRow name="Notion">
+    <ConnectionRow name="Notion" rowKey="ntodos">
       {ntodosPhase === 'off'
         ? text(`Todos get a Notion database of their own, apart from your pages.${notionOn ? '' : ' Connect Notion for pages first.'}`, true)
         : text('Each todo is a row in your Notion database.')}
       {status('ntodos')}
       {tail('ntodos',
-        ntodosPhase === 'off' ? (notionOn ? main('Send todos to Notion', () => go('ntodos.db'), { quiet: true }) : null) :
-        ntodosPhase === 'half' ? [main('Choose a database', () => go('ntodos.db')), link('Stop sending', () => go('ntodos.off'), { quiet: true })] :
+        ntodosPhase === 'off' ? (notionOn ? M('Send todos to Notion', () => go('ntodos.db')) : null) :
+        ntodosPhase === 'half' ? [M('Choose a database', () => go('ntodos.db')), L('Stop sending', () => go('ntodos.off'), { quiet: true })] :
         ntodosPhase === 'on' ? [
-          link('Change database', () => go('ntodos.db')),
-          link('Check the connection', () => void check('ntodos'), { disabled: busyOn('ntodos') }),
-          link('Stop sending', () => go('ntodos.off'), { quiet: true }),
-        ] : link('Stop sending', () => go('ntodos.off'), { quiet: true }),
+          L('Change database', () => go('ntodos.db')),
+          L('Check the connection', () => void check('ntodos')),
+          L('Stop sending', () => go('ntodos.off'), { quiet: true }),
+        ] : L('Stop sending', () => go('ntodos.off'), { quiet: true }),
       )}
     </ConnectionRow>
   );
@@ -366,10 +413,10 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
       </h1>
       <p className="mb-2 text-[16.5px] text-muted-foreground sm:text-lg">{lead.line}</p>
 
-      <h3 className={group}>Pages <span className="ml-2 font-normal">Sent as soon as they are transcribed</span></h3>
+      <h2 className={group}>Pages <span className="ml-2 font-normal">Sent as soon as they are transcribed</span></h2>
       {notionRow}
       {obsidianRow}
-      <h3 className={group}>Todos <span className="ml-2 font-normal">Lines you wrote with a box in front</span></h3>
+      <h2 className={group}>Todos <span className="ml-2 font-normal">Lines you wrote with a box in front</span></h2>
       {todoistRow}
       {ntodosRow}
       <p className="mt-7 text-[14.5px] text-muted-foreground">Readwise, for highlights, is planned and not built yet.</p>

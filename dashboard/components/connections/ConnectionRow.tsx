@@ -12,16 +12,17 @@ export const softTextButton = cn(textButton, 'text-muted-foreground hover:text-f
 export const mainButton = 'w-full sm:w-auto';
 
 /** One connection: its name in a 150 px column on desktop, above its content on a phone. */
-export function ConnectionRow({ name, children }: { name: string; children: ReactNode }) {
+export function ConnectionRow({ name, rowKey, children }: { name: string; rowKey?: string; children: ReactNode }) {
   const id = useId();
   return (
     <section
       aria-labelledby={id}
+      data-row={rowKey}
       className="grid max-w-[860px] grid-cols-1 gap-y-1 border-b border-border py-[18px] sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-x-6 sm:pb-6 sm:pt-[22px]"
     >
-      <h2 id={id} className="font-display text-[21px] font-bold leading-[1.3] tracking-[-0.02em] text-foreground">
+      <h3 id={id} tabIndex={-1} className="font-display text-[21px] font-bold leading-[1.3] tracking-[-0.02em] text-foreground">
         {name}
-      </h2>
+      </h3>
       <div className="min-w-0">{children}</div>
     </section>
   );
