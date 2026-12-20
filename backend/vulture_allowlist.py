@@ -18,6 +18,9 @@ _.Config
 _.dispatch  # BaseHTTPMiddleware.dispatch
 _.from_attributes
 _.model_config
+_._serialize_arrived_at  # Pydantic @field_serializer methods (Stream / todo group responses)
+_._serialize_bounds
+_._serialize_last_todo_at
 
 # Interface methods of abstract base classes (SyncTarget, StorageBackend);
 # implementations exist for every target/backend and tests call them.
@@ -137,6 +140,7 @@ _.generate_master_key  # helper for creating INTEGRATION_MASTER_KEY
 _.get_next_sync_items  # sync-queue helper used by tests
 _.is_enterprise_tier  # Subscription model properties (Stripe phase 2)
 _.is_free_tier
+_.clear_schema_cache  # Notion schema cache reset, called only by tests
 _.is_pro_tier
 _.JobType  # ProcessingJob model enum (model left in place, see audit report)
 _.ocr_quota  # User model property
@@ -151,6 +155,7 @@ _.first_connected_at
 _.last_activity_at
 _.notebook_count  # StoredPagesResponse fields (GET /sync/stored-pages), read by the Mac app
 _.page_count
+_.has_pdf  # RecentPage response field (GET /pages/recent), read by the Mac app
 
 # Point fields of the reMarkable .lines v3/v5 format (app/core/rm_v5.py):
 # parsed so the record matches the file, but the renderer draws only x, y

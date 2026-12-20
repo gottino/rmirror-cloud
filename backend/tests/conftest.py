@@ -14,7 +14,7 @@ from typing import Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -51,6 +51,10 @@ def db_engine():
     pg_url = os.environ.get("TEST_DB_URL")
     if pg_url:
         engine = create_engine(pg_url)
+        # The models declare trigram search indexes (the Alembic migrations
+        # create the extension); a fresh database needs it before create_all.
+        with engine.begin() as conn:
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
     else:
         engine = create_engine(
             TEST_DATABASE_URL,
