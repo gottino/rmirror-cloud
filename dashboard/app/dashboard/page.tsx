@@ -63,8 +63,9 @@ function DashboardContent() {
   const debounceTimer = useRef<NodeJS.Timeout>();
   // The key (query, range, folder) of the search last started from the URL; null when none
   const lastSearchKey = useRef<string | null>(null);
-  // The ?q= value this page wrote last, so the input is only synced from URLs it did not write
-  const writtenQuery = useRef(searchParams.get('q') ?? '');
+  // ?q= values this page wrote that the router has not shown back yet (value -> count). A URL that
+  // arrives late with one of them is the page's own and must not overwrite what is being typed.
+  const pendingWrites = useRef(new Map<string, number>());
   // Incremented per new search so a late "load more" for an old query is dropped
   const searchGeneration = useRef(0);
   // Parameters of the search currently shown, reused by "load more"
@@ -145,7 +146,10 @@ function DashboardContent() {
     const params = new URLSearchParams(window.location.search);
     const set = (key: string, value: string | undefined) => (value ? params.set(key, value) : params.delete(key));
     if ('query' in changes) {
-      writtenQuery.current = changes.query ?? '';
+      const written = changes.query ?? '';
+      if (written !== (params.get('q') ?? '')) {
+        pendingWrites.current.set(written, (pendingWrites.current.get(written) ?? 0) + 1);
+      }
       set('q', changes.query);
     }
     if ('range' in changes) set('range', changes.range && changes.range !== 'any' ? changes.range : undefined);
@@ -245,7 +249,7 @@ function DashboardContent() {
 
     // Short queries: client-side filter only
     if (query.length < 2) {
-      updateUrlParams({ query: '', range: 'any' });
+      updateUrlParams({ query: '' });
       return;
     }
 
@@ -258,6 +262,9 @@ function DashboardContent() {
     setSearchQuery('');
     updateUrlParams({ query: '', range: 'any' });
   };
+
+  // The same search again after a failure (the effect's key would otherwise skip it)
+  const retrySearch = () => void executeSearch(urlQuery, dateRange, searchFolderUuid);
 
   // Drops the folder filter; the URL change then runs the same query again, once
   const searchAllNotebooks = () => setCurrentFolderPath([]);
@@ -284,8 +291,14 @@ function DashboardContent() {
 
   // Back / forward and deep links: show the query from a URL this page did not write
   useEffect(() => {
-    if (urlQuery === writtenQuery.current) return;
-    writtenQuery.current = urlQuery;
+    const pending = pendingWrites.current.get(urlQuery) ?? 0;
+    if (pending > 0) {
+      if (pending === 1) pendingWrites.current.delete(urlQuery);
+      else pendingWrites.current.set(urlQuery, pending - 1);
+      return;
+    }
+    // Not one of ours: back / forward or a link
+    pendingWrites.current.clear();
     setSearchQuery(urlQuery);
   }, [urlQuery]);
 
@@ -298,12 +311,13 @@ function DashboardContent() {
       if (lastSearchKey.current !== null) cancelSearch();
       return;
     }
-    if (folderPending) return;
+    // Not before sign-in is ready: the key below would lock a search that failed for want of a token
+    if (!effectiveIsSignedIn || folderPending) return;
     const key = JSON.stringify([urlQuery, dateRange, searchFolderUuid ?? null]);
     if (key === lastSearchKey.current) return;
     lastSearchKey.current = key;
     void executeSearch(urlQuery, dateRange, searchFolderUuid);
-  }, [urlQuery, dateRange, searchFolderUuid, folderPending, executeSearch, cancelSearch]);
+  }, [urlQuery, dateRange, searchFolderUuid, folderPending, effectiveIsSignedIn, executeSearch, cancelSearch]);
 
   // Derived tree data is memoised: the tree walk only reruns when the tree or
   // folder changes, and the filter/grouping only when the query changes, not
@@ -430,6 +444,9 @@ function DashboardContent() {
           ) : content === 'search-error' ? (
             <div role="alert">
               <h1 className={searchLeadClass}>The search didn’t work.</h1>
+              <button type="button" onClick={retrySearch} className="mr-5 text-base text-foreground underline underline-offset-4 sm:text-lg">
+                Try again
+              </button>
               <button type="button" onClick={clearSearch} className="text-base text-foreground underline underline-offset-4 sm:text-lg">
                 Clear the search
               </button>
