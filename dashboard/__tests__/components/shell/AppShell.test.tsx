@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { AppShell } from '../../../components/shell/AppShell';
@@ -34,6 +34,10 @@ const connections = vi.hoisted(() => ({ value: { data: null, states: null as unk
 vi.mock('../../../lib/useConnections', () => ({
   useConnections: () => connections.value,
   invalidateConnections: () => {},
+}));
+const openTodos = vi.hoisted(() => ({ value: null as number | null }));
+vi.mock('../../../lib/useTodoCounts', () => ({
+  useOpenTodoCount: () => openTodos.value,
 }));
 vi.mock('../../../components/UserMenu', () => ({
   default: () => <button type="button">Account</button>,
@@ -72,6 +76,7 @@ function renderShell(path: string[] = [], extra: { search?: boolean; busy?: bool
 describe('AppShell', () => {
   beforeEach(() => {
     pathname.value = '/dashboard';
+    openTodos.value = null;
     connections.value = { data: null, states: null, loading: false, error: null, reload: async () => {} };
   });
 
@@ -277,6 +282,35 @@ describe('AppShell', () => {
     renderShell();
     expect(screen.getByRole('searchbox')).not.toHaveAttribute('aria-busy');
     expect(screen.queryByTestId('search-spinner')).not.toBeInTheDocument();
+  });
+
+  it('shows Todos with the open count and marks it on /todos', () => {
+    openTodos.value = 12;
+    pathname.value = '/todos';
+    renderShell();
+    const link = screen.getByRole('link', { name: /^Todos/ });
+    expect(link).toHaveAttribute('href', '/todos');
+    expect(link).toHaveAttribute('aria-current', 'page');
+    expect(link).toHaveAccessibleName('Todos 12 open todos');
+    expect(within(link).getByText('12 open todos')).toBeInTheDocument();
+  });
+
+  it('shows Todos without a number while it loads or when nothing is open', () => {
+    renderShell();
+    const link = screen.getByRole('link', { name: 'Todos' });
+    expect(link).not.toHaveAttribute('aria-current');
+    openTodos.value = 0;
+    cleanup();
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Todos' })).toBeInTheDocument();
+  });
+
+  it('puts Todos above Connections in the same block', () => {
+    renderShell();
+    const todos = screen.getByRole('link', { name: 'Todos' });
+    const conn = screen.getByRole('link', { name: /^Connections/ });
+    expect(todos.parentElement).toBe(conn.parentElement);
+    expect(todos.compareDocumentPosition(conn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('uses the dynamic viewport height', () => {

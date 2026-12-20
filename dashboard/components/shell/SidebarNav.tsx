@@ -10,6 +10,7 @@ import { folderFilter } from '@/lib/folders';
 import { useQuota } from '@/lib/quota-context';
 import { useAgentStatus } from '@/lib/useAgentStatus';
 import { useConnections } from '@/lib/useConnections';
+import { useOpenTodoCount } from '@/lib/useTodoCounts';
 import { connectedCount, hasUnknown, sidebarPlaces } from '@/lib/connections';
 import { describeAgentActivity } from '@/lib/agentActivity';
 import { isDevAuthMode } from '@/lib/useApiToken';
@@ -41,7 +42,7 @@ const DEV_LINKS = [
 
 const countClass = 'text-[13px] tabular-nums';
 
-/** Everything inside the sidebar: wordmark, search, folder filter, Connections, usage and account. */
+/** Everything inside the sidebar: wordmark, search, folder filter, Todos, Connections, usage and account. */
 export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNavProps) {
   const pathname = usePathname() ?? '';
   const { isSignedIn } = useAuth();
@@ -54,6 +55,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
   // With any connection unknown, say nothing rather than "Nothing connected yet".
   const places = connections && !hasUnknown(connections) ? sidebarPlaces(connections) : null;
   const connectionCount = connections ? connectedCount(connections) : 0;
+  const openTodos = useOpenTodoCount(filter?.path.at(-1) ?? null, signedIn);
 
   const model = useMemo(
     () => (filter ? folderFilter(filter.tree, filter.path) : null),
@@ -173,7 +175,21 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
         )}
       </nav>
 
-      <div className="border-t border-border pt-3.5">
+      <div className="flex flex-col gap-1 border-t border-border pt-3.5">
+        <Link
+          href="/todos"
+          onClick={onNavigate}
+          aria-current={pathname.startsWith('/todos') ? 'page' : undefined}
+          className={itemClass(pathname.startsWith('/todos'))}
+        >
+          Todos
+          {openTodos !== null && openTodos > 0 && (
+            <>
+              <span aria-hidden="true" className={countClass}>{openTodos}</span>
+              <span className="sr-only">{openTodos === 1 ? '1 open todo' : `${openTodos} open todos`}</span>
+            </>
+          )}
+        </Link>
         <Link
           href="/integrations"
           onClick={onNavigate}

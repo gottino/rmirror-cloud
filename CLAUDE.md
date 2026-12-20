@@ -304,7 +304,7 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 - **Server vs Client Components**: Default is Server Components (add `'use client'` for hooks)
 - **Clerk auth on Server**: Use `await auth()` from `@clerk/nextjs/server` (Clerk v6); `middleware.ts` uses `clerkMiddleware` from the same module
 - **API URL**: Must use `process.env.NEXT_PUBLIC_API_URL` (prefixed with NEXT_PUBLIC_; it already includes `/api/v1`, e.g. `http://localhost:8000/v1` locally)
-- **Protected routes**: See `middleware.ts` - everything except `/`, `/sign-in`, `/sign-up`, `/legal` and `/agent` requires sign-in
+- **Protected routes**: See `middleware.ts` - everything except `/`, `/sign-in`, `/sign-up`, `/legal` and `/agent` requires sign-in (so `/todos`, the Todos screen, needs no middleware change)
 - **Connections**: they live at `/integrations`. The old setup pages (`/integrations/notion/setup?type=todos`, `/integrations/todoist/setup`) only redirect to `/integrations?pick=notion|notion-todos|todoist`, which opens the picker in the row; the OAuth callbacks (`app/integrations/OAuthCallback.tsx`) return there too. Old links in sent emails rely on those redirects.
 - **Quota errors**: Handle 402 status code, show `QuotaExceededModal`
 
