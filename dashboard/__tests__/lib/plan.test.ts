@@ -63,8 +63,12 @@ describe('knownPlanLabel', () => {
     expect(knownPlanLabel('free', { is_beta: true }, false)).toBe('Beta');
     expect(knownPlanLabel('free', { is_beta: false }, false)).toBe('Free');
   });
-  it('falls back to the quota when the tier could not be loaded', () => {
-    expect(knownPlanLabel(null, { is_beta: true }, false)).toBe('Beta');
+  it('is null when the tier could not be loaded: an unknown plan is not "Free"', () => {
+    expect(knownPlanLabel(null, { is_beta: true }, false)).toBeNull();
+    expect(knownPlanLabel(null, { is_beta: false }, false)).toBeNull();
+  });
+  it('is null for the free tier when the quota could not be loaded', () => {
+    expect(knownPlanLabel('free', null, false)).toBeNull();
   });
 });
 

@@ -11,17 +11,20 @@ import { useQuota } from '@/lib/quota-context';
 import { knownPlanLabel } from '@/lib/plan';
 import { parseServerDate } from '@/lib/serverDate';
 import { formatDay } from '@/lib/dates';
-import { Button, Card, Input, Modal, PageHeader } from '@/components/ui';
+import { Button, Card, Input, LoadError, Modal, PageHeader } from '@/components/ui';
 import { getAccountDataSummary, exportAccountData, deleteAccount, type AccountDataSummary } from '@/lib/api';
 
 export default function SettingsPage() {
-  const { isSignedIn, signOut } = useAuth();
+  const { isLoaded, isSignedIn, signOut } = useAuth();
   const getToken = useApiToken();
   const { user: clerkUser } = useUser();
   const router = useRouter();
   const { quota, loading: quotaLoading } = useQuota();
   const [dataSummary, setDataSummary] = useState<AccountDataSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [summaryFailed, setSummaryFailed] = useState(false);
+  // Incremented by "Try again" after the account summary failed to load
+  const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
@@ -30,7 +33,8 @@ export default function SettingsPage() {
   const [deleteError, setDeleteError] = useState('');
 
   const isDevelopmentMode = isDevAuthMode();
-  const effectiveIsSignedIn = isDevelopmentMode || isSignedIn;
+  const authReady = isDevelopmentMode || isLoaded;
+  const effectiveIsSignedIn = isDevelopmentMode || (isLoaded && isSignedIn === true);
 
   const getAuthToken = async (): Promise<string> => {
     const token = await getToken();
@@ -39,6 +43,9 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
+    // Until Clerk has loaded, stay on the loading state
+    if (!authReady) return;
+    const controller = new AbortController();
     const fetchSummary = async () => {
       if (!effectiveIsSignedIn) {
         setLoading(false);
@@ -46,16 +53,21 @@ export default function SettingsPage() {
       }
 
       try {
+        setSummaryFailed(false);
         const token = await getAuthToken();
-        setDataSummary(await getAccountDataSummary(token));
+        const summary = await getAccountDataSummary(token, controller.signal);
+        if (!controller.signal.aborted) setDataSummary(summary);
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error('Error fetching data summary:', err);
+        setSummaryFailed(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
     fetchSummary();
-  }, [effectiveIsSignedIn]);
+    return () => controller.abort();
+  }, [authReady, effectiveIsSignedIn, attempt]);
 
   const handleExport = async () => {
     setExporting(true);
@@ -150,10 +162,20 @@ export default function SettingsPage() {
                       {formatDate(dataSummary?.member_since ?? null)}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between py-2">
+                  <div className="flex items-center justify-between gap-4 py-2">
                     <dt className="text-body-sm text-muted-foreground">Plan</dt>
                     <dd className="m-0 text-body-sm font-medium text-foreground">
-                      {knownPlanLabel(loading ? undefined : dataSummary?.subscription ?? null, quota, quotaLoading)}
+                      {summaryFailed ? (
+                        <LoadError
+                          message="Couldn’t load your plan."
+                          onRetry={() => {
+                            setLoading(true);
+                            setAttempt((n) => n + 1);
+                          }}
+                        />
+                      ) : (
+                        knownPlanLabel(loading ? undefined : dataSummary?.subscription ?? null, quota, quotaLoading)
+                      )}
                     </dd>
                   </div>
                 </dl>

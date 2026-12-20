@@ -936,8 +936,8 @@ export interface AccountDataSummary {
   subscription: string;
 }
 
-export async function getAccountDataSummary(token: string): Promise<AccountDataSummary> {
-  return apiFetch<AccountDataSummary>('/account/data-summary', { token });
+export async function getAccountDataSummary(token: string, signal?: AbortSignal): Promise<AccountDataSummary> {
+  return apiFetch<AccountDataSummary>('/account/data-summary', { token, signal });
 }
 
 /** Download a ZIP of all the user's data */

@@ -12,6 +12,9 @@ const h = vi.hoisted(() => {
   quota: null as unknown,
   quotaLoading: false,
   tier: 'free',
+  authLoaded: true,
+  summaryFails: false,
+  summarySignal: undefined as unknown,
   loaded: true,
   userId: 'admin_1' as string | null,
   getAdminUsers: vi.fn(),
@@ -23,7 +26,12 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock('@clerk/nextjs', () => ({
-  useAuth: () => ({ isSignedIn: true, signOut: h.signOut, userId: h.userId }),
+  useAuth: () => ({
+    isLoaded: h.authLoaded,
+    isSignedIn: h.authLoaded ? true : undefined,
+    signOut: h.signOut,
+    userId: h.userId,
+  }),
   useUser: () => ({
     isLoaded: h.loaded,
     user: { primaryEmailAddress: { emailAddress: 'me@example.com' }, fullName: 'Me' },
@@ -37,9 +45,11 @@ vi.mock('@/lib/quota-context', () => ({
   useQuota: () => ({ quota: h.quota, loading: h.quotaLoading, error: null, refetch: async () => {} }),
 }));
 vi.mock('@/lib/api', () => ({
-  getAccountDataSummary: vi.fn(async () => ({
-    notebooks: 3, pages: 20, files: 5, integrations: [], member_since: '2026-01-05T10:00:00', subscription: h.tier,
-  })),
+  getAccountDataSummary: vi.fn(async (_token: string, signal?: AbortSignal) => {
+    h.summarySignal = signal;
+    if (h.summaryFails) throw new Error('HTTP 500');
+    return { notebooks: 3, pages: 20, files: 5, integrations: [], member_since: '2026-01-05T10:00:00', subscription: h.tier };
+  }),
   exportAccountData: vi.fn(),
   deleteAccount: (...args: unknown[]) => h.deleteAccount(...args),
   getWaitlistAdmin: (...a: unknown[]) => h.fetchWaitlist(...a),
@@ -50,6 +60,7 @@ vi.mock('@/lib/api', () => ({
 
 import SettingsPage from '@/app/settings/page';
 import BillingPage from '@/app/billing/page';
+import { getAccountDataSummary } from '@/lib/api';
 import AdminPage from '@/app/admin/waitlist/page';
 
 const betaQuota = { is_beta: true, used: 12, limit: 200, reset_at: '2027-01-01T00:00:00', is_exhausted: false, is_near_limit: false };
@@ -59,6 +70,9 @@ beforeEach(() => {
   h.quota = betaQuota;
   h.quotaLoading = false;
   h.tier = 'free';
+  h.authLoaded = true;
+  h.summaryFails = false;
+  h.summarySignal = undefined;
   h.loaded = true;
   h.userId = 'admin_1';
   h.getAdminUsers.mockImplementation(async () => h.users);
@@ -71,6 +85,65 @@ describe('Admin loading', () => {
     h.userId = null;
     render(<AdminPage />);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+});
+
+describe('Plan label, whatever answers first', () => {
+  it('Settings waits for Clerk before asking, and passes an abort signal', async () => {
+    h.authLoaded = false;
+    const { rerender } = render(<SettingsPage />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(getAccountDataSummary).not.toHaveBeenCalled();
+    h.authLoaded = true;
+    rerender(<SettingsPage />);
+    await screen.findByText('Beta');
+    expect(h.summarySignal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each([
+    ['Settings', SettingsPage, () => screen.queryByText(/^(Free|Beta)$/)],
+    ['Billing', BillingPage, () => screen.queryByText(/Free plan|Beta plan/)],
+  ])('%s: tier first, quota later, never flips from Free to Beta', async (_name, Page, plan) => {
+    h.quota = null;
+    h.quotaLoading = true;
+    const { rerender } = render(<Page />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(plan()).toBeNull();
+    h.quota = betaQuota;
+    h.quotaLoading = false;
+    rerender(<Page />);
+    expect(await screen.findByText(/^Beta( plan)?$/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Free( plan)?$/)).toBeNull();
+  });
+
+  it('Billing: with no quota answer, names no plan and shows no "Active" beside an empty heading', async () => {
+    h.quota = null;
+    h.quotaLoading = false;
+    render(<BillingPage />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(screen.queryByText(/Free plan|Beta plan/)).toBeNull();
+    expect(screen.queryByText('Active')).toBeNull();
+  });
+
+  it('Billing: a failed tier lookup shows the shared load error, not a plan', async () => {
+    h.summaryFails = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<BillingPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load your plan.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText(/Free plan|Beta plan/)).toBeNull();
+    expect(screen.queryByText('Active')).toBeNull();
+  });
+
+  it('Settings: a failed tier lookup shows the shared load error, not a plan', async () => {
+    h.summaryFails = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<SettingsPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load your plan.');
+    expect(screen.queryByText(/^(Free|Beta)$/)).toBeNull();
+    h.summaryFails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Beta')).toBeInTheDocument();
   });
 });
 

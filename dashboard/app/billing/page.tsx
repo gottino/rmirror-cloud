@@ -11,16 +11,16 @@ import { getAccountDataSummary, type AccountDataSummary } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useApiToken } from '@/lib/useApiToken';
 import { ProTierInfoCard } from '@/components/ProTierInfoCard';
-import { Badge, Card, PageHeader } from '@/components/ui';
+import { Badge, Card, LoadError, PageHeader } from '@/components/ui';
 
 export default function BillingPage() {
   const { quota, loading } = useQuota();
   const getToken = useApiToken();
   // The tier comes from the account summary, so a Pro or Enterprise account never reads "Free plan"
-  const summary = useApiQuery<AccountDataSummary>('account-data-summary', async () => {
+  const summary = useApiQuery<AccountDataSummary>('account-data-summary', async (signal) => {
     const token = await getToken();
     if (!token) throw new Error('Failed to get authentication token');
-    return getAccountDataSummary(token);
+    return getAccountDataSummary(token, signal);
   });
   const tier = summary.loading ? undefined : summary.data?.subscription ?? null;
   const plan = knownPlanLabel(tier, quota, loading);
@@ -61,9 +61,13 @@ export default function BillingPage() {
                     {plan && (
                       <h2 className="mb-1 font-display text-2xl font-bold text-foreground">{plan} plan</h2>
                     )}
-                    <p className="text-body-sm text-muted-foreground">Your current plan</p>
+                    {summary.error ? (
+                      <LoadError message="Couldn’t load your plan." onRetry={() => void summary.reload()} />
+                    ) : (
+                      <p className="text-body-sm text-muted-foreground">Your current plan</p>
+                    )}
                   </div>
-                  <Badge tone="success">Active</Badge>
+                  {plan && <Badge tone="success">Active</Badge>}
                 </div>
 
                 <div className="mb-6 space-y-2">

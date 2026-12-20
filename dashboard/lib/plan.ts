@@ -16,19 +16,21 @@ export function planLabel(tier: string | null | undefined, isBeta: boolean | und
 }
 
 /**
- * The plan label once it is known, else null (show nothing rather than flip from Free to Beta).
+ * The plan label once it is known, else null: show nothing rather than a wrong plan
+ * (never "Free" first and "Beta" a moment later).
  * `tier`: the account's subscription tier; undefined while it loads, null when it could not be loaded.
+ * Free and Beta need the quota (`is_beta`); without a quota answer the plan is unknown.
  */
 export function knownPlanLabel(
   tier: string | null | undefined,
   quota: { is_beta?: boolean } | null,
   quotaLoading: boolean,
 ): PlanLabel | null {
-  if (tier === undefined) return null;
+  if (tier === undefined || tier === null) return null;
   const label = planLabel(tier, undefined);
   if (label === 'Pro' || label === 'Enterprise') return label;
-  if (quotaLoading) return null;
-  return planLabel(tier, quota?.is_beta);
+  if (quotaLoading || !quota) return null;
+  return planLabel(tier, quota.is_beta);
 }
 
 export interface QuotaFigures {
