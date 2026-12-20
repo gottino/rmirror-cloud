@@ -98,22 +98,22 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
 
       {/* Stats */}
       {!neutral && (
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-2xl font-semibold text-foreground">
-            {figures.used}
-            {ofLimit && <span className="text-body-sm text-muted-foreground font-normal">{ofLimit}</span>}
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-2xl font-semibold text-foreground">
+              {figures.used}
+              {ofLimit && <span className="text-body-sm text-muted-foreground font-normal">{ofLimit}</span>}
+            </div>
+            <div className="text-caption text-muted-foreground mt-1">transcribed this month</div>
           </div>
-          <div className="text-caption text-muted-foreground mt-1">transcribed this month</div>
+          <div className="text-right">
+            {figures.left !== null && (
+              <div className="text-body-sm font-medium text-foreground">{figures.left} left</div>
+            )}
+            {figures.unlimited && <div className="text-body-sm font-medium text-foreground">Unlimited</div>}
+            {resetDate && <div className="text-caption text-muted-foreground mt-1">Resets {resetDate}</div>}
+          </div>
         </div>
-        <div className="text-right">
-          {figures.left !== null && (
-            <div className="text-body-sm font-medium text-foreground">{figures.left} left</div>
-          )}
-          {figures.unlimited && <div className="text-body-sm font-medium text-foreground">Unlimited</div>}
-          {resetDate && <div className="text-caption text-muted-foreground mt-1">Resets {resetDate}</div>}
-        </div>
-      </div>
       )}
     </div>
   );

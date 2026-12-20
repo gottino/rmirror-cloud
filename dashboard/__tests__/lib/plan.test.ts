@@ -73,6 +73,11 @@ describe('numeric strings from JSON', () => {
     expect(quotaState({ used: 3, limit: '-1' })).toBe('unlimited');
   });
 
+  it('accept plain decimals only, not hex or exponent forms', () => {
+    expect(quotaFigures({ used: '0x1E', limit: '1e1' })).toMatchObject({ used: 0, limit: null });
+    expect(quotaFigures({ used: ' 7 ', limit: '30.0' })).toMatchObject({ used: 7, limit: 30 });
+  });
+
   it('leave anything else unknown', () => {
     expect(quotaFigures({ used: 'abc', limit: '' })).toMatchObject({ used: 0, limit: null });
     expect(quotaState({ used: 'x', limit: 'y' })).toBe('unknown');

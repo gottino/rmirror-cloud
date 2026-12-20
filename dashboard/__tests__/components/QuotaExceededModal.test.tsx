@@ -52,11 +52,22 @@ describe('QuotaExceededModal', () => {
   it('copes with an unlimited plan', () => {
     render(<QuotaExceededModal isOpen onClose={vi.fn()} quota={{ ...quota, limit: -1, used: 40 }} />);
     expect(document.body.textContent).not.toMatch(/undefined|NaN|-1|of 30/);
-    expect(screen.getByText('Your notebooks keep syncing.')).toBeInTheDocument();
+    expect(screen.getByText('That couldn’t be done on your current plan.')).toBeInTheDocument();
   });
 
   it('shows the counts at and over the limit', () => {
     render(<QuotaExceededModal isOpen onClose={vi.fn()} quota={{ ...quota, used: 35, is_exhausted: false }} />);
     expect(screen.getByText('35 of 30 pages transcribed this month.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['unlimited', { limit: -1, used: 40, is_exhausted: true }],
+    ['unknown', { limit: 0, used: 0, is_exhausted: false }],
+  ])('says only what is known when the state is %s', (_n, o) => {
+    render(<QuotaExceededModal isOpen onClose={vi.fn()} quota={{ ...quota, ...o }} />);
+    expect(screen.getByText('That couldn’t be done on your current plan.')).toBeInTheDocument();
+    expect(screen.queryByText(/waits|keep syncing|Notion/)).toBeNull();
+    expect(document.body.textContent).not.toContain(RESET as string);
+    expect(screen.getByRole('link', { name: /see plans/i })).toHaveAttribute('href', '/billing');
   });
 });

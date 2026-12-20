@@ -42,34 +42,40 @@ export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModa
         <X className="w-5 h-5" />
       </button>
 
-      {figures.limit !== null && (
-        <p className="text-base text-muted-foreground mb-6">
-          {figures.used} of {figures.limit} pages transcribed this month.
-        </p>
+      {state !== 'used-up' ? (
+        <p className="text-base text-muted-foreground m-0">That couldn’t be done on your current plan.</p>
+      ) : (
+        <>
+          {figures.limit !== null && (
+            <p className="text-base text-muted-foreground mb-6">
+              {figures.used} of {figures.limit} pages transcribed this month.
+            </p>
+          )}
+
+          <CardInset className="mb-6">
+            <ul className="text-body-sm text-muted-foreground m-0 pl-5 list-disc space-y-1">
+              <li>Your notebooks keep syncing.</li>
+              <li>Original pages stay available.</li>
+              <li>{resetDate ? `Transcription waits until ${resetDate}.` : 'Transcription waits until the month resets.'}</li>
+              <li>Sending to Notion, Obsidian and Todoist waits too.</li>
+            </ul>
+          </CardInset>
+
+          <ProTierInfoCard />
+
+          <CardInset className="mt-6">
+            <p className="text-body-sm text-foreground mb-1">
+              <strong>Beta tester who needs more pages?</strong>
+            </p>
+            <p className="text-body-sm text-muted-foreground m-0">
+              <a href="mailto:support@rmirror.io" className="text-foreground underline">
+                Contact us
+              </a>{' '}
+              for early access to more pages.
+            </p>
+          </CardInset>
+        </>
       )}
-
-      <CardInset className="mb-6">
-        <ul className="text-body-sm text-muted-foreground m-0 pl-5 list-disc space-y-1">
-          <li>Your notebooks keep syncing.</li>
-          <li>Original pages stay available.</li>
-          <li>{resetDate ? `Transcription waits until ${resetDate}.` : 'Transcription waits until the month resets.'}</li>
-          <li>Sending to Notion, Obsidian and Todoist waits too.</li>
-        </ul>
-      </CardInset>
-
-      <ProTierInfoCard />
-
-      <CardInset className="mt-6">
-        <p className="text-body-sm text-foreground mb-1">
-          <strong>Beta tester who needs more pages?</strong>
-        </p>
-        <p className="text-body-sm text-muted-foreground m-0">
-          <a href="mailto:support@rmirror.io" className="text-foreground underline">
-            Contact us
-          </a>{' '}
-          for early access to more pages.
-        </p>
-      </CardInset>
     </Modal>
   );
 }

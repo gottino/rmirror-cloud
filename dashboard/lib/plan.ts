@@ -30,7 +30,7 @@ export interface QuotaFigures {
 /** A finite number, or a finite numeric string read as one; anything else is null. */
 function toNumber(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value === 'string' && value.trim() !== '') {
+  if (typeof value === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(value)) {
     const n = Number(value);
     return Number.isFinite(n) ? n : null;
   }
