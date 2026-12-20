@@ -19,6 +19,9 @@ from app.services.page_title import apply_page_title, derive_title, derive_writt
         ("Just text\n- [ ] a todo", None),
         ("", None),
         (None, None),
+        ("## Überschrift für Größe", "Überschrift für Größe"),
+        ("# Città è così", "Città è così"),
+        ("## plan for snake_case names", "plan for snake_case names"),
     ],
 )
 def test_derive_title(text, expected):

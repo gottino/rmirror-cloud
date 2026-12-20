@@ -219,6 +219,10 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 5. Test production PostgreSQL before deploying
 6. **CRITICAL**: Always use `poetry run alembic` (never bare `alembic`)
 
+### Backfilling Page Titles
+
+`Page.title` and `Page.written_on` are set on every transcript write; pages transcribed earlier are filled by a hand-run job (not part of deploy). Counts only, no transcript text: `cd backend && poetry run python -m app.jobs.backfill_page_titles` reports and writes nothing, `... --apply` writes (`app/jobs/backfill_page_titles.py`; read-only check SQL in its docstring).
+
 ### Adding Backend API Endpoint
 
 1. Add route in `backend/app/api/[resource].py`
