@@ -10,6 +10,9 @@ const h = vi.hoisted(() => {
   waitlist: null as unknown,
   users: null as unknown,
   quota: null as unknown,
+  loaded: true,
+  userId: 'admin_1' as string | null,
+  getAdminUsers: vi.fn(),
   getToken: async () => 'token',
   approve: vi.fn(),
   bulk: vi.fn(),
@@ -18,9 +21,9 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock('@clerk/nextjs', () => ({
-  useAuth: () => ({ isSignedIn: true, signOut: h.signOut, userId: 'admin_1' }),
+  useAuth: () => ({ isSignedIn: true, signOut: h.signOut, userId: h.userId }),
   useUser: () => ({
-    isLoaded: true,
+    isLoaded: h.loaded,
     user: { primaryEmailAddress: { emailAddress: 'me@example.com' }, fullName: 'Me' },
   }),
 }));
@@ -40,7 +43,7 @@ vi.mock('@/lib/api', () => ({
   getWaitlistAdmin: (...a: unknown[]) => h.fetchWaitlist(...a),
   approveWaitlistEntry: (...a: unknown[]) => h.approve(...a),
   approveWaitlistBulk: (...a: unknown[]) => h.bulk(...a),
-  getAdminUsers: vi.fn(async () => h.users),
+  getAdminUsers: (...a: unknown[]) => h.getAdminUsers(...a),
 }));
 
 import SettingsPage from '@/app/settings/page';
@@ -52,6 +55,9 @@ const betaQuota = { is_beta: true, used: 12, limit: 200, reset_at: '2027-01-01T0
 beforeEach(() => {
   vi.clearAllMocks();
   h.quota = betaQuota;
+  h.loaded = true;
+  h.userId = 'admin_1';
+  h.getAdminUsers.mockImplementation(async () => h.users);
   h.fetchWaitlist.mockImplementation(async () => h.waitlist);
 });
 
@@ -246,5 +252,93 @@ describe('Admin waitlist', () => {
     expect(screen.getAllByText('Pending').length).toBeGreaterThan(0);
     expect(screen.getByText('Rejected')).toBeInTheDocument();
     expect(document.querySelector('a[href*="@"]')).toBeNull();
+  });
+});
+
+describe('Admin action failures', () => {
+  beforeEach(() => {
+    h.users = { users: [], total: 0, stats: null };
+    h.waitlist = {
+      total: 2,
+      stats: { pending: 2, approved: 0, claimed: 0 },
+      entries: [entry(1, 'a@example.com'), entry(2, 'b@example.com')],
+    };
+  });
+
+  it('single approve: says so, keeps the row, and Try again succeeds', async () => {
+    h.approve.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await openWaitlist();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve a@example.com' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't approve a@example.com.");
+    expect(screen.getByRole('button', { name: 'Approve a@example.com' })).toBeEnabled();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(h.approve).toHaveBeenCalledTimes(2));
+    expect(h.approve).toHaveBeenLastCalledWith('token', 1);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('bulk approve: failure keeps the selection and reports the count', async () => {
+    h.bulk.mockRejectedValueOnce(new Error('boom'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await openWaitlist();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a@example.com' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b@example.com' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve selected' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't approve 2 people.");
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+  });
+
+  it('bulk approve: counts only the items the API reports as failed', async () => {
+    h.bulk.mockResolvedValueOnce({ approved: 1, errors: [{ id: 2, error: 'x' }] });
+    await openWaitlist();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a@example.com' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b@example.com' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve selected' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't approve 1 person.");
+    h.bulk.mockResolvedValueOnce({ approved: 1, errors: [] });
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(h.bulk).toHaveBeenLastCalledWith('token', [2]));
+  });
+
+  it('a double click sends one approval', async () => {
+    let release: () => void = () => {};
+    h.approve.mockImplementation(() => new Promise<void>((r) => { release = r; }));
+    await openWaitlist();
+    const btn = screen.getByRole('button', { name: 'Approve a@example.com' });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await waitFor(() => expect(h.approve).toHaveBeenCalledTimes(1));
+    fireEvent.click(btn);
+    expect(h.approve).toHaveBeenCalledTimes(1);
+    release();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Approve a@example.com' })).toBeEnabled());
+  });
+});
+
+describe('Admin access gate', () => {
+  beforeEach(() => {
+    h.users = { users: [], total: 0, stats: null };
+  });
+
+  it('fetches nothing and renders no table before Clerk has loaded', () => {
+    h.loaded = false;
+    h.userId = null;
+    render(<AdminPage />);
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(h.getAdminUsers).not.toHaveBeenCalled();
+    expect(h.fetchWaitlist).not.toHaveBeenCalled();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Waitlist/ })).toBeNull();
+  });
+
+  it('fetches nothing and shows access denied for a non-admin', () => {
+    h.userId = 'someone_else';
+    render(<AdminPage />);
+    expect(screen.getByRole('heading', { name: 'Access denied' })).toBeInTheDocument();
+    expect(h.getAdminUsers).not.toHaveBeenCalled();
+    expect(h.fetchWaitlist).not.toHaveBeenCalled();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 });

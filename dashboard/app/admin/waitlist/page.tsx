@@ -2,7 +2,7 @@
 
 import { useAuth, useUser } from '@clerk/nextjs';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Check, AlertCircle, Users, Clock, UserCheck, ChevronLeft, ClipboardList } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -44,6 +44,7 @@ export default function AdminPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [approving, setApproving] = useState<Set<number>>(new Set());
   const [bulkApproving, setBulkApproving] = useState(false);
+  const [actionError, setActionError] = useState<{ message: string; retry: () => void } | null>(null);
 
   // In dev mode, trust the admin check since Clerk may not return userId
   const isAdmin = isDevelopmentMode || (isLoaded && userId && ADMIN_USER_IDS.includes(userId));
@@ -75,11 +76,16 @@ export default function AdminPage() {
     }
   }, [isAdmin, isLoaded, fetchWaitlistData, activeTab]);
 
+  const inFlight = useRef(false);
+
   const handleApprove = async (entryId: number) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setActionError(null);
     setApproving(prev => new Set(prev).add(entryId));
     try {
       const token = await getAuthToken();
-      if (!token) return;
+      if (!token) throw new Error('No token');
       await approveWaitlistEntry(token, entryId);
       await fetchWaitlistData();
       setSelected(prev => {
@@ -89,7 +95,10 @@ export default function AdminPage() {
       });
     } catch (err) {
       console.error('Approve failed:', err);
+      const email = data?.entries.find(e => e.id === entryId)?.email ?? 'this person';
+      setActionError({ message: `Couldn't approve ${email}.`, retry: () => handleApprove(entryId) });
     } finally {
+      inFlight.current = false;
       setApproving(prev => {
         const next = new Set(prev);
         next.delete(entryId);
@@ -98,18 +107,34 @@ export default function AdminPage() {
     }
   };
 
-  const handleBulkApprove = async () => {
-    if (selected.size === 0) return;
+  const handleBulkApprove = async (ids: number[] = Array.from(selected)) => {
+    if (ids.length === 0 || inFlight.current) return;
+    inFlight.current = true;
+    setActionError(null);
     setBulkApproving(true);
     try {
       const token = await getAuthToken();
-      if (!token) return;
-      await approveWaitlistBulk(token, Array.from(selected));
-      setSelected(new Set());
+      if (!token) throw new Error('No token');
+      const result = await approveWaitlistBulk(token, ids);
+      const failedIds = Array.isArray(result?.errors) ? result.errors.map(e => e.id) : [];
+      if (failedIds.length > 0) {
+        setSelected(new Set(failedIds));
+        setActionError({
+          message: `Couldn't approve ${failedIds.length} ${failedIds.length === 1 ? 'person' : 'people'}.`,
+          retry: () => handleBulkApprove(failedIds),
+        });
+      } else {
+        setSelected(new Set());
+      }
       await fetchWaitlistData();
     } catch (err) {
       console.error('Bulk approve failed:', err);
+      setActionError({
+        message: `Couldn't approve ${ids.length} ${ids.length === 1 ? 'person' : 'people'}.`,
+        retry: () => handleBulkApprove(ids),
+      });
     } finally {
+      inFlight.current = false;
       setBulkApproving(false);
     }
   };
@@ -154,6 +179,17 @@ export default function AdminPage() {
           </Link>
         </div>
       </div>
+    );
+  }
+
+  // Hold everything, including the Users request, until the admin check has resolved.
+  if (!isAdmin) {
+    return (
+      <AppShell>
+        <main className="flex-1 overflow-auto">
+          <div className="py-12 text-center text-muted-foreground">Loading...</div>
+        </main>
+      </AppShell>
     );
   }
 
@@ -246,7 +282,7 @@ export default function AdminPage() {
                 <span className="text-sm font-medium text-foreground">
                   {selected.size} selected
                 </span>
-                <Button variant="primary" onClick={handleBulkApprove} disabled={bulkApproving}>
+                <Button variant="primary" onClick={() => handleBulkApprove()} disabled={bulkApproving}>
                   {bulkApproving ? 'Approving...' : 'Approve selected'}
                 </Button>
                 <button
@@ -255,6 +291,13 @@ export default function AdminPage() {
                 >
                   Clear
                 </button>
+              </div>
+            )}
+
+            {actionError && (
+              <div role="alert" className="mb-4 flex items-center gap-3 text-body-sm text-status-wait">
+                <span>{actionError.message}</span>
+                <Button size="sm" onClick={actionError.retry} disabled={bulkApproving || approving.size > 0}>Try again</Button>
               </div>
             )}
 
@@ -346,7 +389,7 @@ export default function AdminPage() {
                               size="sm"
                               aria-label={`Approve ${entry.email}`}
                               onClick={() => handleApprove(entry.id)}
-                              disabled={approving.has(entry.id)}
+                              disabled={approving.has(entry.id) || bulkApproving}
                             >
                               {approving.has(entry.id) ? 'Sending...' : 'Approve'}
                             </Button>
