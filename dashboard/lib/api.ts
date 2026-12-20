@@ -1024,11 +1024,13 @@ export async function getTodosByPage(
 export async function updateTodo(
   token: string,
   id: number,
-  patch: { completed: boolean }
+  patch: { completed: boolean },
+  signal?: AbortSignal
 ): Promise<{ id: number; completed: boolean }> {
   return apiFetch<{ id: number; completed: boolean }>(`/todos/${id}`, {
     token,
     method: 'PATCH',
     body: patch,
+    signal,
   });
 }

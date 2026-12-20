@@ -140,7 +140,7 @@ describe('useTodos', () => {
     await flush();
 
     act(() => result.current.tick(1, true));
-    expect(save).toHaveBeenCalledWith(1, true);
+    expect(save).toHaveBeenCalledWith(1, true, expect.any(AbortSignal));
     expect(result.current.groups[0].todos[0].completed).toBe(true);
     expect(result.current.counts).toEqual({ open: 2, done: 2, pages: 2 });
     expect(result.current.sticky.has(1)).toBe(true);
@@ -218,6 +218,155 @@ describe('useTodos', () => {
     expect(counts.publish).toHaveBeenCalledTimes(1);
   });
 
+  describe('a save that times out', () => {
+    const open = (id: number, completed: boolean) => group(1, [{ id, completed }]);
+    const setup = (second: Promise<TodosByPageResponse> | TodosByPageResponse) => {
+      const fetchTodos = vi
+        .fn<Parameters<FetchTodos>, ReturnType<FetchTodos>>()
+        .mockResolvedValueOnce(response([open(1, false)], null, { open: 3, done: 1, pages: 1 }))
+        .mockReturnValueOnce(Promise.resolve(second));
+      const signals: AbortSignal[] = [];
+      const first = deferred<unknown>();
+      const save = vi.fn<Parameters<SaveTick>, ReturnType<SaveTick>>().mockImplementation((_i, _c, signal) => {
+        signals.push(signal);
+        return signals.length === 1 ? new Promise(() => {}) : first.promise;
+      });
+      const hook = renderHook(() => useTodos('all:all', fetchTodos, save));
+      return { fetchTodos, save, signals, first, ...hook };
+    };
+    const timeOut = async () => {
+      await act(async () => {
+        vi.advanceTimersByTime(SAVE_TIMEOUT_MS);
+      });
+    };
+
+    it('aborts the request at 15 seconds, not before', async () => {
+      const { result, signals } = setup(response([open(1, false)]));
+      await flush();
+      act(() => result.current.tick(1, true));
+      await act(async () => {
+        vi.advanceTimersByTime(SAVE_TIMEOUT_MS - 1);
+      });
+      expect(signals[0].aborted).toBe(false);
+      await act(async () => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(signals[0].aborted).toBe(true);
+    });
+
+    it('ends ticked, counted and without the error when the server had applied it', async () => {
+      counts.publish.mockClear();
+      const { result } = setup(response([open(1, true)], null, { open: 2, done: 2, pages: 1 }));
+      await flush();
+      act(() => result.current.tick(1, true));
+      await timeOut();
+      await flush();
+      expect(result.current.groups[0].todos[0].completed).toBe(true);
+      expect(result.current.counts).toEqual({ open: 2, done: 2, pages: 1 });
+      expect(result.current.tickError).toBeNull();
+      expect(counts.publish).toHaveBeenLastCalledWith(null, 2, 'user_1');
+      expect(result.current.lastConfirmed).toBeNull();
+    });
+
+    it('ends unticked with the error line when the server had not applied it', async () => {
+      const { result } = setup(response([open(1, false)], null, { open: 3, done: 1, pages: 1 }));
+      await flush();
+      act(() => result.current.tick(1, true));
+      await timeOut();
+      await flush();
+      expect(result.current.groups[0].todos[0].completed).toBe(false);
+      expect(result.current.counts).toEqual({ open: 3, done: 1, pages: 1 });
+      expect(result.current.tickError).toBe(FAIL_TEXT);
+      expect(result.current.lastConfirmed).toBeNull();
+    });
+
+    it('queues a re-tick behind the refresh and sends it once, afterwards', async () => {
+      const refreshed = deferred<TodosByPageResponse>();
+      const { result, save, fetchTodos, first } = setup(refreshed.promise);
+      await flush();
+      act(() => result.current.tick(1, true));
+      await timeOut();
+      expect(fetchTodos).toHaveBeenCalledTimes(2); // the refresh is under way
+      act(() => result.current.tick(1, true));
+      await flush();
+      expect(save).toHaveBeenCalledTimes(1); // nothing new has gone out yet
+      expect(result.current.groups[0].todos[0].completed).toBe(true);
+
+      await act(async () => refreshed.resolve(response([open(1, false)], null, { open: 3, done: 1, pages: 1 })));
+      await flush();
+      expect(save).toHaveBeenCalledTimes(2);
+      await act(async () => first.resolve({}));
+      expect(result.current.groups[0].todos[0].completed).toBe(true);
+      expect(result.current.counts).toEqual({ open: 2, done: 2, pages: 1 });
+      expect(result.current.lastConfirmed).toEqual({ text: 'todo 1', completed: true });
+      expect(save).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends nothing more when the refresh shows the re-tick is already the server state', async () => {
+      const refreshed = deferred<TodosByPageResponse>();
+      const { result, save } = setup(refreshed.promise);
+      await flush();
+      act(() => result.current.tick(1, true));
+      await timeOut();
+      act(() => result.current.tick(1, true));
+      await act(async () => refreshed.resolve(response([open(1, true)], null, { open: 2, done: 2, pages: 1 })));
+      await flush();
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(result.current.groups[0].todos[0].completed).toBe(true);
+      expect(result.current.counts).toEqual({ open: 2, done: 2, pages: 1 });
+    });
+
+    it('clears its timer when the save settles and when the hook unmounts', async () => {
+      const { result, save, unmount } = setup(response([open(1, false)]));
+      await flush();
+      const base = vi.getTimerCount();
+      save.mockReset();
+      const d = deferred<unknown>();
+      save.mockReturnValue(d.promise);
+      act(() => result.current.tick(1, true));
+      expect(vi.getTimerCount()).toBe(base + 1);
+      await act(async () => d.resolve({}));
+      expect(vi.getTimerCount()).toBe(base);
+
+      const e = deferred<unknown>();
+      save.mockReturnValue(e.promise);
+      act(() => result.current.tick(1, false));
+      expect(vi.getTimerCount()).toBe(base + 1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe('the confirmed tick', () => {
+    it('is exposed with the text from tick time only once the save is confirmed', async () => {
+      const fetchTodos = vi
+        .fn<Parameters<FetchTodos>, ReturnType<FetchTodos>>()
+        .mockResolvedValue(response([group(1, [{ id: 1 }])]));
+      const saving = deferred<unknown>();
+      const save = vi.fn<Parameters<SaveTick>, ReturnType<SaveTick>>().mockReturnValue(saving.promise);
+      const { result } = renderHook(() => useTodos('open:all', fetchTodos, save));
+      await flush();
+      act(() => result.current.tick(1, true));
+      expect(result.current.lastConfirmed).toBeNull();
+      // The list changes under it (the group is gone) before the save answers
+      fetchTodos.mockResolvedValue(response([group(2, [{ id: 2 }])]));
+      await act(async () => saving.resolve({}));
+      expect(result.current.lastConfirmed).toEqual({ text: 'todo 1', completed: true });
+    });
+
+    it('is not set by a failed save', async () => {
+      const fetchTodos = vi
+        .fn<Parameters<FetchTodos>, ReturnType<FetchTodos>>()
+        .mockResolvedValue(response([group(1, [{ id: 1 }])]));
+      const save = vi.fn<Parameters<SaveTick>, ReturnType<SaveTick>>().mockRejectedValue(new Error('no'));
+      const { result } = renderHook(() => useTodos('open:all', fetchTodos, save));
+      await flush();
+      act(() => result.current.tick(1, true));
+      await flush();
+      expect(result.current.lastConfirmed).toBeNull();
+    });
+  });
+
   it('settles on the last intent when the same todo is ticked twice', async () => {
     const fetchTodos = vi
       .fn<Parameters<FetchTodos>, ReturnType<FetchTodos>>()
@@ -258,10 +407,10 @@ describe('useTodos', () => {
     act(() => result.current.tick(1, false));
     act(() => result.current.tick(1, true));
     act(() => result.current.tick(1, false));
-    expect(save.mock.calls).toEqual([[1, true]]); // the rest wait for the first
+    expect(save.mock.calls.map((c) => c.slice(0, 2))).toEqual([[1, true]]); // the rest wait for the first
     await act(async () => d1.resolve({}));
     // Only the newest intent is sent after it
-    expect(save.mock.calls).toEqual([
+    expect(save.mock.calls.map((c) => c.slice(0, 2))).toEqual([
       [1, true],
       [1, false],
     ]);

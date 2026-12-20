@@ -54,29 +54,20 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
     },
     [getToken, tab, folder]
   );
-  // One polite announcement per tick, made once the save is confirmed; a failed save
-  // is the alert line's business. The text comes from what is on screen.
-  const [announcement, setAnnouncement] = useState('');
-  const textOf = useRef(new Map<number, string>());
   const saveTick = useCallback<SaveTick>(
-    async (id, completed) => {
+    async (id, completed, signal) => {
       const token = await getToken();
       if (token === null) throw new Error('Failed to get authentication token');
-      const saved = await updateTodo(token, id, { completed });
-      const text = textOf.current.get(id);
-      if (text) setAnnouncement(`${completed ? 'Ticked' : 'Unticked'}: ${text}`);
-      return saved;
+      return updateTodo(token, id, { completed }, signal);
     },
     [getToken]
   );
 
-  const { groups, counts, hasMore, loading, error, tickError, tickErrorText, sticky, loadMore, tick } = useTodos(
+  const { groups, counts, hasMore, loading, error, tickError, tickErrorText, sticky, lastConfirmed, loadMore, tick } = useTodos(
     signedIn ? `${tab}:${folder ?? 'all'}` : null,
     fetchTodos,
     saveTick
   );
-
-  textOf.current = new Map(groups.flatMap((g) => g.todos).map((t) => [t.id, t.text]));
 
   // The tabs keep the last counts while another tab loads, so they do not blink
   const lastCounts = useRef<TodoCounts | null>(null);
@@ -123,6 +114,8 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
     </div>
   );
 
+  // One polite announcement per tick, made once the hook has the save confirmed
+  const announcement = lastConfirmed ? `${lastConfirmed.completed ? 'Ticked' : 'Unticked'}: ${lastConfirmed.text}` : '';
   const live = <p role="status" className="sr-only">{announcement}</p>;
 
   if (!counts) {

@@ -16,7 +16,20 @@ export type FetchTodos = (
   opts: { cursor: string | null; limit: number },
   signal: AbortSignal
 ) => Promise<TodosByPageResponse>;
-export type SaveTick = (id: number, completed: boolean) => Promise<unknown>;
+/** `signal` is aborted when the save has taken too long. */
+export type SaveTick = (id: number, completed: boolean, signal: AbortSignal) => Promise<unknown>;
+
+/** The todo's text and box as the last confirmed save left them, for the screen to announce. */
+export interface ConfirmedTick {
+  text: string;
+  completed: boolean;
+}
+
+class SaveTimeout extends Error {
+  constructor() {
+    super('Saving timed out');
+  }
+}
 
 export interface TodosState {
   groups: TodoPageGroup[];
@@ -31,6 +44,8 @@ export interface TodosState {
   tickErrorText: string | null;
   /** Todos ticked in this view: they stay in the open tab until it is left. */
   sticky: ReadonlySet<number>;
+  /** The newest save the server confirmed (after it was confirmed, never before). */
+  lastConfirmed: ConfirmedTick | null;
 }
 
 interface Held extends TodosState {
@@ -50,6 +65,7 @@ const initialState = (key: string | null): Held => ({
   tickError: null,
   tickErrorText: null,
   sticky: EMPTY_STICKY,
+  lastConfirmed: null,
 });
 
 function appendGroups(existing: TodoPageGroup[], incoming: TodoPageGroup[]): TodoPageGroup[] {
@@ -72,6 +88,12 @@ interface TickEntry {
   failed: boolean;
   /** Settles when the newest save asked for has; never rejects. Saves of one todo go out in order. */
   tail: Promise<void>;
+  /** The newest box asked for. */
+  latest: boolean;
+  /** Set after a save timed out: the server's state is unknown until a refresh has landed. */
+  holding: { promise: Promise<void>; release: () => void } | null;
+  /** The box the timed-out save asked for. */
+  timedOutIntent: boolean | null;
 }
 
 /** A save that was never sent: a newer tick replaced it while it waited its turn. */
@@ -101,6 +123,13 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
   const ticks = useRef(new Map<number, TickEntry>());
   const tickCount = useRef(0); // ticks started in this generation
   const pendingSaves = useRef(0);
+  const inFlightSaves = useRef(0); // requests actually sent and not yet answered or abandoned
+  const freeTicks = useRef(0); // ticks started on todos that are not held
+  const holds = useRef(new Map<number, TickEntry>());
+  const errorId = useRef<number | null>(null);
+  const saveTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const saveControllers = useRef(new Set<AbortController>());
+  const resyncRef = useRef<() => Promise<void>>(async () => {});
   const owner = useCountOwner();
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
@@ -171,6 +200,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         });
       } finally {
         if (loadInFlight.current === request) loadInFlight.current = null;
+        void resyncRef.current();
       }
     })();
     loadInFlight.current = request;
@@ -184,6 +214,8 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
     if (keyRef.current === null || !signal) return;
     // Nothing to refresh before the first window, and one request at a time.
     if (loadInFlight.current || refreshInFlight.current) return;
+    // A todo whose save timed out waits for its own refresh (`resync`)
+    if (holds.current.size > 0) return;
     const before = stateRef.current;
     if (before.loading) return;
 
@@ -214,11 +246,100 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         // Silent: the list on screen is still good, the next round tries again.
       } finally {
         if (refreshInFlight.current === request) refreshInFlight.current = null;
+        void resyncRef.current();
       }
     })();
     refreshInFlight.current = request;
     return request;
   }, [commit, publishServerCount]);
+
+  /** Free a held todo: its queued ticks may go out now. */
+  const release = useCallback((entry: TickEntry, id: number) => {
+    entry.holding?.release();
+    entry.holding = null;
+    holds.current.delete(id);
+    if (entry.pending === 0 && ticks.current.get(id) === entry) ticks.current.delete(id);
+  }, []);
+
+  /**
+   * After a save timed out the server may or may not have applied it. Once no save is on its
+   * way, look again (the normal refresh, adopting the server's groups and counts), settle each
+   * held todo on what the server says, and let the ticks queued behind it go.
+   */
+  const resync = useCallback(async (): Promise<void> => {
+    const gen = generation.current;
+    const signal = aborter.current?.signal;
+    if (keyRef.current === null || !signal) return;
+    if (holds.current.size === 0 || inFlightSaves.current > 0) return;
+    if (loadInFlight.current || refreshInFlight.current) return;
+    const before = stateRef.current;
+    if (before.loading) return;
+
+    const limit = Math.min(MAX_REFRESH_WINDOW, Math.max(FIRST_WINDOW, before.groups.length));
+    const startedAt = freeTicks.current;
+    const tab = keyRef.current.slice(0, keyRef.current.indexOf(':'));
+
+    let again = false;
+    let request: Promise<void> | null = null;
+    request = (async () => {
+      try {
+        const res = await fetchRef.current({ cursor: null, limit }, signal);
+        if (gen !== generation.current) return;
+        // Another todo was ticked meanwhile, or a save is on its way: ask again afterwards.
+        if (inFlightSaves.current > 0 || freeTicks.current !== startedAt) {
+          again = true;
+          return;
+        }
+        const prev = stateRef.current;
+        const serverTodos = new Map(res.groups.flatMap((g) => g.todos).map((t) => [t.id, t]));
+        let sticky = prev.sticky;
+        let counts = res.counts;
+        const finals: [number, boolean][] = [];
+        let clearError = false;
+        for (const [id, entry] of holds.current) {
+          const found = serverTodos.get(id);
+          // A tab only lists the todos in its state: absent from Open means done, from Done open
+          const serverState = found ? found.completed : tab === 'open' ? true : tab === 'done' ? false : entry.confirmed;
+          entry.confirmed = serverState;
+          const queued = entry.pending > 0;
+          const shown = queued ? entry.latest : serverState;
+          finals.push([id, shown]);
+          if (shown && tab === 'open') sticky = new Set(sticky).add(id);
+          if (!queued && errorId.current === id && serverState === entry.timedOutIntent) clearError = true;
+        }
+        let groups = tab === 'open' ? keepTicked(res.groups, prev.groups, sticky) : res.groups;
+        for (const [id, shown] of finals) {
+          const entry = holds.current.get(id) as TickEntry;
+          const present = groups.some((g) => g.todos.some((t) => t.id === id));
+          groups = applyTick(groups, id, shown);
+          if (present && shown !== entry.confirmed) counts = shiftCounts(counts, shown);
+        }
+        cursorRef.current = res.next_cursor;
+        publishServerCount(res.counts.open);
+        commit({
+          ...prev,
+          groups,
+          counts,
+          sticky,
+          hasMore: res.next_cursor !== null,
+          error: null,
+          tickError: clearError ? null : prev.tickError,
+          tickErrorText: clearError ? null : prev.tickErrorText,
+        });
+        if (clearError) errorId.current = null;
+        for (const [id, entry] of [...holds.current]) release(entry, id);
+      } catch {
+        // Could not look: let the queued ticks go rather than hold them for ever
+        if (gen === generation.current) for (const [id, entry] of [...holds.current]) release(entry, id);
+      } finally {
+        if (refreshInFlight.current === request) refreshInFlight.current = null;
+        if (again && gen === generation.current) void resyncRef.current();
+      }
+    })();
+    refreshInFlight.current = request;
+    return request;
+  }, [commit, publishServerCount, release]);
+  resyncRef.current = resync;
 
   // Reset and load the first window whenever the key changes.
   useEffect(() => {
@@ -232,6 +353,10 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
     ticks.current = new Map();
     tickCount.current = 0;
     pendingSaves.current = 0;
+    inFlightSaves.current = 0;
+    freeTicks.current = 0;
+    holds.current = new Map();
+    errorId.current = null;
     commit(initialState(key));
     if (key !== null) void loadMore();
     return () => {
@@ -240,6 +365,13 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
       controller.abort();
       loadInFlight.current = null;
       refreshInFlight.current = null;
+      // Saves under way: stop their clocks and requests, and let anything queued behind them go
+      saveTimers.current.forEach((t) => clearTimeout(t));
+      saveTimers.current.clear();
+      saveControllers.current.forEach((c) => c.abort());
+      saveControllers.current.clear();
+      holds.current.forEach((e) => e.holding?.release());
+      holds.current = new Map();
     };
   }, [key, loadMore, commit]);
 
@@ -279,6 +411,9 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
           wasSticky: current.sticky.has(id),
           failed: false,
           tail: Promise.resolve(),
+          latest: todo.completed,
+          holding: null,
+          timedOutIntent: null,
         };
         ticks.current.set(id, entry);
       }
@@ -286,7 +421,9 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
       const seq = ++mine.seq;
       mine.pending += 1;
       mine.failed = false;
+      mine.latest = completed;
       tickCount.current += 1;
+      if (!mine.holding) freeTicks.current += 1;
       pendingSaves.current += 1;
 
       const changes = todo.completed !== completed;
@@ -326,26 +463,53 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         if (gen === generation.current) pendingSaves.current -= 1;
         if (mine.pending === 0 && ticks.current.get(id) === mine) {
           if (gen === generation.current && mine.failed) rollBack();
-          ticks.current.delete(id);
+          if (!mine.holding) ticks.current.delete(id);
         }
+        if (gen === generation.current) void resyncRef.current();
       };
 
-      const waited = mine.pending > 1;
+      const waited = mine.pending > 1 || mine.holding !== null;
       const send = (): Promise<unknown> => {
         if (seq !== mine.seq) return Promise.resolve(SUPERSEDED);
         if (waited && mine.confirmed === completed) return Promise.resolve(UNCHANGED);
-        let call: Promise<unknown>;
-        try {
-          call = Promise.resolve(saveRef.current(id, completed));
-        } catch (err) {
-          return Promise.reject(err);
-        }
-        // A save that never answers must not hold the todo for ever.
         return new Promise<unknown>((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error('Saving timed out')), SAVE_TIMEOUT_MS);
+          const controller = new AbortController();
+          saveControllers.current.add(controller);
+          inFlightSaves.current += 1;
+          let over = false;
+          const finish = () => {
+            over = true;
+            clearTimeout(timer);
+            saveTimers.current.delete(timer);
+            saveControllers.current.delete(controller);
+            if (gen === generation.current) inFlightSaves.current -= 1;
+          };
+          // A save that never answers must not hold the todo for ever. The server may still
+          // have applied it: this todo is held until a refresh says what the server has.
+          const timer = setTimeout(() => {
+            if (over) return;
+            finish();
+            controller.abort();
+            let release!: () => void;
+            const promise = new Promise<void>((r) => { release = r; });
+            mine.holding = { promise, release };
+            mine.timedOutIntent = completed;
+            holds.current.set(id, mine);
+            mine.tail = mine.tail.then(() => promise);
+            reject(new SaveTimeout());
+          }, SAVE_TIMEOUT_MS);
+          saveTimers.current.add(timer);
+          let call: Promise<unknown>;
+          try {
+            call = Promise.resolve(saveRef.current(id, completed, controller.signal));
+          } catch (err) {
+            finish();
+            reject(err);
+            return;
+          }
           call.then(
-            (v) => { clearTimeout(timer); resolve(v); },
-            (e) => { clearTimeout(timer); reject(e); }
+            (v) => { if (!over) { finish(); resolve(v); } },
+            (e) => { if (!over) { finish(); reject(e); } }
           );
         });
       };
@@ -362,6 +526,9 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
             mine.confirmed = completed;
             mine.confirmedSeq = seq;
             if (was !== completed) noteOpenTodoChange(countOwner, countFolder, completed ? -1 : 1);
+            if (gen === generation.current) {
+              commit({ ...stateRef.current, lastConfirmed: { text: todo.text, completed } });
+            }
           }
           settle();
         },
@@ -369,6 +536,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
           // Only the newest tick for a todo speaks for it; an older one failing late changes nothing.
           if (gen === generation.current && seq === mine.seq) {
             mine.failed = true;
+            errorId.current = id;
             commit({ ...stateRef.current, tickError: TICK_FAILED, tickErrorText: todo.text });
           }
           settle();

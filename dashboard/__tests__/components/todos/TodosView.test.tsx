@@ -108,7 +108,7 @@ describe('TodosView', () => {
     expect(box).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(box);
     expect(screen.getByRole('checkbox', { name: 'Measure alcove' })).toHaveAttribute('aria-checked', 'true');
-    await waitFor(() => expect(updateTodo).toHaveBeenCalledWith('tok', 11, { completed: true }));
+    await waitFor(() => expect(updateTodo).toHaveBeenCalledWith('tok', 11, { completed: true }, expect.any(AbortSignal)));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 open todo.');
   });
 
@@ -139,7 +139,7 @@ describe('TodosView', () => {
     renderView();
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Order tiles' }));
     expect(screen.queryByRole('checkbox', { name: 'Order tiles' })).not.toBeInTheDocument();
-    await waitFor(() => expect(updateTodo).toHaveBeenCalledWith('tok', 10, { completed: false }));
+    await waitFor(() => expect(updateTodo).toHaveBeenCalledWith('tok', 10, { completed: false }, expect.any(AbortSignal)));
   });
 
   it('drops a todo ticked in the open tab at the next load', async () => {
