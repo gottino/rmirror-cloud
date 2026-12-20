@@ -194,6 +194,7 @@ def recent_pages(
             Page.title,
             Page.written_on,
             Page.page_uuid,
+            Page.pdf_s3_key,
             Page.ocr_completed_at,
             arrived.label("arrived"),
         )
@@ -235,6 +236,7 @@ def recent_pages(
             title=r.title,
             written_on=r.written_on,
             sent_to=sent_to.get(r[0], []),
+            has_pdf=bool(r.pdf_s3_key),
             arrived_at=r.arrived,
         )
         for r in window

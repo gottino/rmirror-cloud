@@ -25,6 +25,7 @@ class RecentPage(BaseModel):
     title: str | None
     written_on: date | None
     sent_to: list[str]
+    has_pdf: bool  # the page has an original PDF to show
     arrived_at: datetime  # UTC; the database stores naive UTC
 
     @field_serializer("arrived_at")

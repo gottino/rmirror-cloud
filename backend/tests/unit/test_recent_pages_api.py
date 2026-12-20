@@ -32,7 +32,7 @@ def _notebook(db, user, name, parent=None, document_type="notebook", full_path=N
     return nb
 
 
-def _page(db, nb, number, arrived, status="completed", title=None, text="text", removed=False):
+def _page(db, nb, number, arrived, status="completed", title=None, text="text", removed=False, pdf_s3_key=None):
     """A page that arrived at `arrived` (transcribed time, or updated_at while pending)."""
     page = Page(
         notebook_id=nb.id,
@@ -40,6 +40,7 @@ def _page(db, nb, number, arrived, status="completed", title=None, text="text", 
         ocr_status=status,
         ocr_text=text,
         title=title,
+        pdf_s3_key=pdf_s3_key,
         ocr_completed_at=arrived if status == "completed" else None,
         updated_at=arrived,
         removed_at=datetime(2026, 12, 1) if removed else None,
@@ -76,6 +77,16 @@ def test_newest_first_with_notebook_and_destinations(client_user, db):
     assert body["next_cursor"] is None
     assert body["today_count"] is None
     assert body["first_sync"] is None
+
+
+def test_has_pdf_is_true_only_when_the_page_has_a_pdf(client_user, db):
+    client, user = client_user
+    nb = _notebook(db, user, "Kitchen")
+    _page(db, nb, 2, datetime(2026, 12, 18, 18, 42), pdf_s3_key="pdfs/2.pdf")
+    _page(db, nb, 1, datetime(2026, 12, 18, 9, 10))
+    db.commit()
+    items = client.get(URL).json()["items"]
+    assert [(i["page_number"], i["has_pdf"]) for i in items] == [(2, True), (1, False)]
 
 
 def test_arrived_at_is_utc_with_z(client_user, db):
