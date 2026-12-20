@@ -11,8 +11,8 @@ import { getNotebooksTree, searchNotebooks, getOnboardingProgress, dismissOnboar
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useQuota } from '@/lib/quota-context';
 import { QuotaWarning } from '@/components/QuotaWarning';
-import { QuotaDisplay } from '@/components/QuotaDisplay';
 import { QuotaExceededModal } from '@/components/QuotaExceededModal';
+import { useQuotaExceededOnce } from '@/components/QuotaDisplay';
 import { SearchView } from '@/components/search/SearchView';
 import { OnboardingChecklist, getDefaultOnboardingSteps } from '@/components/OnboardingChecklist';
 import { TermsAcceptanceModal } from '@/components/TermsAcceptanceModal';
@@ -110,6 +110,8 @@ function DashboardContent() {
 
   // Quota comes from QuotaProvider, which already fetches and polls it
   const { quota } = useQuota();
+  // Used up: the quota dialog opens once per browser session (the warning banner stays)
+  useQuotaExceededOnce(() => setShowQuotaModal(true));
   const { data: onboarding, setData: setOnboarding, loading: onboardingLoading } = useApiQuery<OnboardingProgress>(
     signedInKey('onboarding-progress'),
     async (signal) => getOnboardingProgress(await authed(), signal)
@@ -380,6 +382,7 @@ function DashboardContent() {
       <AppShell
         filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
         search={{ value: searchQuery, onChange: onSidebarSearch, busy: searchLoading }}
+        busy
       >
         <LibrarySkeleton />
       </AppShell>
@@ -411,20 +414,9 @@ function DashboardContent() {
       filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
       search={{ value: searchQuery, onChange: onSidebarSearch, busy: searchLoading }}
     >
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Quota Warning Banner */}
+        {/* The quota warning; the sidebar line is the other place the quota shows */}
         <QuotaWarning onUpgradeClick={() => setShowQuotaModal(true)} />
 
-        {/* Header */}
-        <header className="bg-card shadow-sm sticky top-0 z-30 border-b border-border">
-          <div className="max-w-full mx-auto px-6 lg:px-8 py-4">
-            <div className="flex min-h-10 items-center justify-end gap-4">
-              {/* Quota Display */}
-              <QuotaDisplay variant="compact" onQuotaExceeded={() => setShowQuotaModal(true)} />
-            </div>
-          </div>
-        </header>
-        <main className="flex-1 overflow-y-auto px-6 lg:px-8 py-8">
           {/* Onboarding Checklist (only after first sync, trimmed to post-sync steps) */}
           {onboarding && !onboarding.onboarding_dismissed && !searchActive && !showWizard && notebooks.length > 0 && (
             <div className="mb-6">
@@ -535,7 +527,6 @@ function DashboardContent() {
               )}
             </>
           )}
-        </main>
 
         {/* Quota Exceeded Modal */}
         <QuotaExceededModal
@@ -558,7 +549,6 @@ function DashboardContent() {
           getToken={getToken}
           onDeleted={() => reloadNotebooks()}
         />
-      </div>
     </AppShell>
   );
 }
@@ -566,7 +556,7 @@ function DashboardContent() {
 // Placeholder for the library: same grid as NotebookCards, hairline borders, no shadow
 function LibrarySkeleton() {
   return (
-    <main className="flex-1 overflow-y-auto px-6 py-8 lg:px-8" aria-busy="true">
+    <>
       <h1 className="sr-only">Loading notebooks</h1>
       <Skeleton className="mb-6 h-[30px] w-[260px]" />
       <Skeleton className="mb-3 h-4 w-[120px]" />
@@ -581,14 +571,14 @@ function LibrarySkeleton() {
           </div>
         ))}
       </div>
-    </main>
+    </>
   );
 }
 
 // Loading fallback for Suspense, inside the shell so the sidebar does not pop in
 function DashboardLoading() {
   return (
-    <AppShell>
+    <AppShell busy>
       <LibrarySkeleton />
     </AppShell>
   );

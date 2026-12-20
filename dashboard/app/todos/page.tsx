@@ -53,7 +53,7 @@ function TodosContent() {
   const folderPending = folderParam !== null && notebooks.data === null && !notebooks.error;
 
   return (
-    <AppShell filter={{ tree, path, onChange }}>
+    <AppShell filter={{ tree, path, onChange }} busy={folderPending}>
       {folderPending ? <TodosSkeleton /> : <TodosView folder={folder} folderName={folderName} />}
     </AppShell>
   );
@@ -61,7 +61,7 @@ function TodosContent() {
 
 function TodosSkeleton() {
   return (
-    <div role="status" aria-label="Loading todos" aria-busy="true" className="max-w-[860px]">
+    <div role="status" aria-label="Loading todos" className="max-w-[860px]">
       <h1 className="sr-only">Todos</h1>
       <Skeleton className="mb-3 h-11 w-2/3 max-w-md" />
       <Skeleton className="mb-10 h-5 w-1/2 max-w-sm" />
@@ -77,7 +77,7 @@ export default function TodosPage() {
   return (
     <Suspense
       fallback={
-        <AppShell>
+        <AppShell busy>
           <TodosSkeleton />
         </AppShell>
       }

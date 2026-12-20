@@ -15,7 +15,7 @@ export interface PageHeaderProps {
 /** The header at the top of every signed-in page. Its title is the page's only `<h1>`. */
 export function PageHeader({ title, subtitle, leading, action, className }: PageHeaderProps) {
   return (
-    <header className={cn('px-6 py-4', className)}>
+    <header className={cn('pb-6', className)}>
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           {leading}

@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
+import { renderToString } from 'react-dom/server';
 import { AppShell } from '../../../components/shell/AppShell';
 import type { NotebookTreeNode } from '../../../lib/api';
 
@@ -350,6 +351,57 @@ describe('AppShell', () => {
   it('uses the dynamic viewport height', () => {
     renderShell();
     expect(document.getElementById('app-nav')!.parentElement).toHaveClass('h-dvh');
+  });
+
+  it('owns the one scrolling main landmark, with the page inside it', () => {
+    renderShell();
+    const mains = screen.getAllByRole('main');
+    expect(mains).toHaveLength(1);
+    expect(within(mains[0]).getByText('page')).toBeInTheDocument();
+    expect(mains[0]).toHaveClass('overflow-y-auto');
+    expect(mains[0].className).toMatch(/\bpx-/);
+  });
+
+  it('passes the main element to mainRef and marks it busy on request', () => {
+    const ref = vi.fn();
+    render(<AppShell mainRef={ref} busy><p>page</p></AppShell>);
+    expect(ref).toHaveBeenCalledWith(screen.getByRole('main'));
+    expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('makes the page behind the open drawer inert and gives focus back to the menu on Escape', () => {
+    renderShell();
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    const content = screen.getByRole('main').parentElement!;
+    expect(content).not.toHaveAttribute('inert');
+    fireEvent.click(menu);
+    expect(content).toHaveAttribute('inert');
+    expect(menu.closest('header')).toHaveAttribute('inert');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(content).not.toHaveAttribute('inert');
+    expect(menu).toHaveFocus();
+  });
+
+  it('carries the current folder on the Todos link and the home link', () => {
+    renderShell(['house', 'renovation']);
+    expect(screen.getByRole('link', { name: /^Todos/ })).toHaveAttribute('href', '/todos?folder=renovation');
+    expect(screen.getByRole('link', { name: 'rMirror' })).toHaveAttribute('href', '/dashboard?folder=renovation');
+  });
+
+  it('keeps the folder out of the links at the top level', () => {
+    renderShell();
+    expect(screen.getByRole('link', { name: /^Todos/ })).toHaveAttribute('href', '/todos');
+    expect(screen.getByRole('link', { name: 'rMirror' })).toHaveAttribute('href', '/dashboard');
+  });
+
+  describe('in dev-auth mode', () => {
+    beforeEach(() => { vi.stubEnv('NEXT_PUBLIC_DEV_MODE', 'true'); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it('renders the dev links only after mount, so the server HTML matches the first client render', () => {
+      const html = renderToString(<AppShell><p>page</p></AppShell>);
+      expect(html).not.toContain('Dev mode');
+    });
   });
 
   describe('in dev-auth mode', () => {

@@ -75,6 +75,7 @@ export default function StyleguidePage() {
   return (
     <div className="min-h-screen bg-background">
       <PageHeader
+        className="px-6 py-4"
         title="Styleguide"
         subtitle="Every token and shared component. Source: design/tokens.json and components/ui."
       />
@@ -213,6 +214,7 @@ export default function StyleguidePage() {
             <Demo name="PageHeader" rule="Title, one line of description, at most one action. See the top of this page.">
               <div className="overflow-hidden rounded-card border border-border">
                 <PageHeader
+                  className="px-6 py-4"
                   title="Integrations"
                   subtitle="Connect your rMirror notebooks and todos to external services"
                   action={<Button>Sync now</Button>}

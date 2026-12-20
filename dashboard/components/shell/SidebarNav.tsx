@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@clerk/nextjs';
-import { useMemo, type Ref } from 'react';
+import { useEffect, useMemo, useState, type Ref } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { NotebookTreeNode } from '@/lib/api';
 import { folderFilter } from '@/lib/folders';
@@ -48,8 +48,11 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
   const pathname = usePathname() ?? '';
   const { isSignedIn } = useAuth();
   const { quota } = useQuota();
-  const isDevelopmentMode = isDevAuthMode()
-    && typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  // Decided after mount: the server cannot see the hostname, so the first client render must match it
+  const [isDevelopmentMode, setDevelopmentMode] = useState(false);
+  useEffect(() => {
+    setDevelopmentMode(isDevAuthMode() && window.location.hostname === 'localhost');
+  }, []);
   const signedIn = !!(isDevelopmentMode || isSignedIn);
   const agentStatus = useAgentStatus({ enabled: signedIn, pollMs: 60000 });
   const { states: connections } = useConnections(signedIn);
@@ -57,7 +60,10 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
   const places = connections && !hasUnknown(connections) ? sidebarPlaces(connections) : null;
   const connectionCount = connections ? connectedCount(connections) : 0;
   const onTodos = pathname === '/todos' || pathname.startsWith('/todos/');
-  const openTodos = useOpenTodoCount(filter?.path.at(-1) ?? null, signedIn);
+  const currentFolder = filter?.path.at(-1) ?? null;
+  const openTodos = useOpenTodoCount(currentFolder, signedIn);
+  // Todos and Home keep the folder filter, so the count beside Todos is what the link opens
+  const withFolder = (path: string) => (currentFolder ? `${path}?folder=${encodeURIComponent(currentFolder)}` : path);
 
   const model = useMemo(
     () => (filter ? folderFilter(filter.tree, filter.path) : null),
@@ -86,7 +92,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
 
   return (
     <>
-      <Link href="/dashboard" onClick={onNavigate} className="px-2.5 text-foreground">
+      <Link href={withFolder('/dashboard')} onClick={onNavigate} className="px-2.5 text-foreground">
         <Wordmark />
       </Link>
 
@@ -181,7 +187,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
 
       <div className="flex flex-col gap-1 border-t border-border pt-3.5">
         <Link
-          href="/todos"
+          href={withFolder('/todos')}
           onClick={onNavigate}
           aria-current={onTodos ? 'page' : undefined}
           aria-label={openTodos !== null && openTodos > 0 ? `Todos, ${openTodos} open` : undefined}

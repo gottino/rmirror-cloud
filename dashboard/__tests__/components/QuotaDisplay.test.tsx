@@ -55,7 +55,7 @@ describe('QuotaDisplay', () => {
     render(<QuotaDisplay />);
 
     expect(screen.getByText('15')).toBeInTheDocument();
-    expect(screen.getByText(/\/ 30 pages transcribed/)).toBeInTheDocument();
+    expect(screen.getByText('/ 30')).toBeInTheDocument();
   });
 
   it('shows green status when quota is under 67%', () => {
@@ -66,7 +66,7 @@ describe('QuotaDisplay', () => {
       refetch: vi.fn(),
     });
 
-    render(<QuotaDisplay variant="full" />);
+    render(<QuotaDisplay />);
 
     expect(screen.getByText('Available')).toBeInTheDocument();
   });
@@ -79,7 +79,7 @@ describe('QuotaDisplay', () => {
       refetch: vi.fn(),
     });
 
-    render(<QuotaDisplay variant="full" />);
+    render(<QuotaDisplay />);
 
     expect(screen.getByText('Almost used up')).toBeInTheDocument();
   });
@@ -92,7 +92,7 @@ describe('QuotaDisplay', () => {
       refetch: vi.fn(),
     });
 
-    render(<QuotaDisplay variant="full" />);
+    render(<QuotaDisplay />);
 
     expect(screen.getByText('Used up')).toBeInTheDocument();
   });
@@ -144,23 +144,6 @@ describe('QuotaDisplay', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders compact variant correctly', () => {
-    mockUseQuota.mockReturnValue({
-      quota: mockQuota() as any,
-      loading: false,
-      error: null,
-      refetch: vi.fn(),
-    });
-
-    render(<QuotaDisplay variant="compact" />);
-
-    expect(screen.getByText('15')).toBeInTheDocument();
-    expect(screen.getByText(/\/ 30 pages transcribed/)).toBeInTheDocument();
-
-    // Should NOT show "Available" in compact mode
-    expect(screen.queryByText('Available')).not.toBeInTheDocument();
-  });
-
   it('renders full variant with reset date', () => {
     mockUseQuota.mockReturnValue({
       quota: mockQuota() as any,
@@ -169,7 +152,7 @@ describe('QuotaDisplay', () => {
       refetch: vi.fn(),
     });
 
-    render(<QuotaDisplay variant="full" />);
+    render(<QuotaDisplay />);
 
     expect(screen.getByText('15 left')).toBeInTheDocument();
     expect(screen.getByText(/Resets/)).toBeInTheDocument();
@@ -183,10 +166,10 @@ describe('QuotaDisplay', () => {
       refetch: vi.fn(),
     });
 
-    render(<QuotaDisplay variant="compact" />);
+    render(<QuotaDisplay />);
 
     // Should render without crashing
-    expect(screen.getByText(/transcribed/)).toBeInTheDocument();
+    expect(screen.getByText('Pages transcribed')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NaN|undefined|-\d/);
   });
 
@@ -195,7 +178,7 @@ describe('QuotaDisplay', () => {
       quota: mockQuota({ used: 120, limit: -1, remaining: -1, percentage_used: 0 }) as any,
       loading: false, error: null, refetch: vi.fn(),
     });
-    const { container } = render(<QuotaDisplay variant="full" />);
+    const { container } = render(<QuotaDisplay />);
     expect(screen.getByText('Unlimited')).toBeInTheDocument();
     expect(screen.getByText('Available')).toBeInTheDocument();
     expect(container.querySelector('.h-2')).toBeNull();
@@ -210,7 +193,7 @@ describe('QuotaDisplay', () => {
       quota: mockQuota({ used, percentage_used: 100, is_exhausted: false, is_near_limit: false }) as any,
       loading: false, error: null, refetch: vi.fn(),
     });
-    render(<QuotaDisplay variant="full" />);
+    render(<QuotaDisplay />);
     expect(screen.getByText('Used up')).toBeInTheDocument();
     expect(screen.getByText('0 left')).toBeInTheDocument();
   });
@@ -220,7 +203,7 @@ describe('QuotaDisplay', () => {
       quota: mockQuota({ used: 299, limit: 300, percentage_used: 99.67, is_near_limit: true }) as any,
       loading: false, error: null, refetch: vi.fn(),
     });
-    const { container } = render(<QuotaDisplay variant="full" />);
+    const { container } = render(<QuotaDisplay />);
     expect((container.querySelector('.h-full') as HTMLElement).style.width).toBe('99%');
     expect(screen.getByText('1 left')).toBeInTheDocument();
   });
@@ -250,7 +233,7 @@ describe('QuotaDisplay', () => {
       quota: mockQuota({ limit: 0, used: 0, percentage_used: NaN }) as any,
       loading: false, error: null, refetch: vi.fn(),
     });
-    const { container } = render(<QuotaDisplay variant="full" />);
+    const { container } = render(<QuotaDisplay />);
     expect(screen.queryByText('Available')).toBeNull();
     expect(container.querySelector('.h-2')).toBeNull();
     expect(container.querySelector('.text-status-sent')).toBeNull();

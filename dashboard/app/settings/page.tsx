@@ -119,14 +119,12 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-
-      <main className="flex-1 overflow-auto">
         <PageHeader
           title="Settings"
           subtitle="Manage your account and data"
         />
 
-        <div className="p-6">
+        <div>
           {loading ? (
             <div className="py-12 text-center">
               <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
@@ -220,7 +218,6 @@ export default function SettingsPage() {
             </div>
           )}
         </div>
-      </main>
 
       {/* Delete Confirmation Modal */}
       <Modal

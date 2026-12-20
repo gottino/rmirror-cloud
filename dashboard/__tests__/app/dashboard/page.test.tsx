@@ -147,6 +147,14 @@ describe('home page search', () => {
     expect(await screen.findByRole('heading', { name: 'Next steps' })).toBeInTheDocument();
   });
 
+  it('has no top bar: the quota shows in the sidebar and the warning banner only', async () => {
+    const { container } = render(<Harness />);
+    await screen.findByRole('heading', { name: 'Next steps' });
+    expect(container.querySelector('header.sticky')).toBeNull();
+    expect(container.innerHTML).not.toContain('shadow-sm');
+    expect(screen.queryByText(/pages transcribed$/)).toBeNull();
+  });
+
   it('renders matches without title or written_on as "Page N" with no date', async () => {
     setParams('q=oak');
     render(<Harness />);

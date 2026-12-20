@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Menu, Search, X } from 'lucide-react';
 import type { NotebookTreeNode } from '@/lib/api';
 import { Wordmark } from '@/components/Wordmark';
@@ -13,15 +13,23 @@ export interface AppShellProps {
   filter?: { tree: NotebookTreeNode[]; path: string[]; onChange: (path: string[]) => void };
   /** `busy` while a search request is in flight. */
   search?: { value: string; onChange: (q: string) => void; busy?: boolean };
+  /** The page's scroll container, for pages that observe scrolling (the notebook page). */
+  mainRef?: Ref<HTMLElement>;
+  /** Marks the page as loading (`aria-busy`). */
+  busy?: boolean;
 }
 
 const iconButton = 'grid h-11 w-11 place-items-center rounded-control text-foreground hover:bg-secondary';
 
+/** Padding and scrolling of every signed-in page; pages bring no `<main>` or outer padding of their own. */
+export const MAIN_CLASS = 'flex-1 overflow-y-auto px-5 py-8 sm:px-6 lg:px-8';
+
 /**
  * The signed-in frame: the sidebar (folder filter, Connections, usage, account) beside the page.
- * Below 1024 px the sidebar is a drawer, opened from a top bar, over a scrim.
+ * Below 1024 px the sidebar is a drawer, opened from a top bar, over a scrim; while it is open
+ * the page behind it is inert.
  */
-export function AppShell({ children, filter, search }: AppShellProps) {
+export function AppShell({ children, filter, search, mainRef, busy }: AppShellProps) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -52,9 +60,12 @@ export function AppShell({ children, filter, search }: AppShellProps) {
     setOpen(true);
   };
 
+  // React 18 does not know `inert`; an empty string sets the attribute
+  const inert = open ? ({ inert: '' } as Record<string, string>) : {};
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background lg:flex-row">
-      <header className="flex items-center justify-between border-b border-border bg-muted px-2 py-1.5 lg:hidden">
+      <header {...inert} className="flex items-center justify-between border-b border-border bg-muted px-2 py-1.5 lg:hidden">
         <button
           ref={menuRef}
           type="button"
@@ -106,7 +117,11 @@ export function AppShell({ children, filter, search }: AppShellProps) {
         <SidebarNav filter={filter} search={search} searchRef={searchRef} onNavigate={close} />
       </aside>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+      <div {...inert} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <main ref={mainRef} aria-busy={busy ? true : undefined} className={MAIN_CLASS}>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

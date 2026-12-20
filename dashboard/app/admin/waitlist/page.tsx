@@ -185,20 +185,17 @@ export default function AdminPage() {
   // Hold everything, including the Users request, until the admin check has resolved.
   if (!isAdmin) {
     return (
-      <AppShell>
-        <main className="flex-1 overflow-auto">
-          <div className="py-12 text-center text-muted-foreground">Loading...</div>
-        </main>
+      <AppShell busy>
+        <h1 className="sr-only">Admin</h1>
+        <div className="py-12 text-center text-muted-foreground">Loading...</div>
       </AppShell>
     );
   }
 
   return (
     <AppShell>
-      <main className="flex-1 overflow-auto">
-      <div className="max-w-6xl mx-auto px-6 py-8">
+      <div className="max-w-6xl mx-auto">
         <PageHeader
-          className="px-0 pb-6 pt-0"
           leading={
             <Link href="/dashboard" aria-label="Back to dashboard" className="rounded-lg p-2 text-muted-foreground transition-colors">
               <ChevronLeft className="h-5 w-5" />
@@ -415,7 +412,6 @@ export default function AdminPage() {
           </>
         )}
       </div>
-      </main>
     </AppShell>
   );
 }

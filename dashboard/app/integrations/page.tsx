@@ -34,8 +34,8 @@ function ConnectionsContent() {
 
 function ConnectionsLoading() {
   return (
-    <AppShell>
-      <div aria-busy="true">
+    <AppShell busy>
+      <div className="max-w-[860px]">
         <Skeleton className="mb-3 h-11 w-2/3 max-w-md" />
         <Skeleton className="mb-10 h-5 w-1/2 max-w-sm" />
         {[0, 1, 2].map((i) => (

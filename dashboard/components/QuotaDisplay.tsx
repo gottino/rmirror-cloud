@@ -9,12 +9,15 @@ import { cn } from '@/lib/cn';
 const QUOTA_MODAL_SEEN_KEY = 'rmirror_quota_modal_shown';
 
 interface QuotaDisplayProps {
-  variant?: 'compact' | 'full';
   onQuotaExceeded?: () => void;
 }
 
-export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisplayProps) {
-  const { quota, loading } = useQuota();
+/**
+ * Calls `onQuotaExceeded` once per browser session when the quota becomes used up (the home page
+ * opens the quota dialog with it).
+ */
+export function useQuotaExceededOnce(onQuotaExceeded?: () => void) {
+  const { quota } = useQuota();
   const isExhausted = !!quota && quotaState(quota) === 'used-up';
   const callbackRef = useRef(onQuotaExceeded);
   callbackRef.current = onQuotaExceeded;
@@ -31,6 +34,12 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
     }
     callbackRef.current();
   }, [isExhausted]);
+}
+
+/** The quota panel on Billing: pages transcribed, a bar against the limit, what is left and the reset date. */
+export function QuotaDisplay({ onQuotaExceeded }: QuotaDisplayProps) {
+  const { quota, loading } = useQuota();
+  useQuotaExceededOnce(onQuotaExceeded);
 
   if (loading || !quota) {
     return null;
@@ -54,24 +63,6 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
 
   const resetDate = formatQuotaDate(quota.reset_at);
   const ofLimit = figures.limit !== null ? ` / ${figures.limit}` : '';
-
-  if (variant === 'compact') {
-    return (
-      <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted border border-border text-body-sm">
-        {icon && <div className={tone.text}>{icon}</div>}
-        {neutral ? (
-          <span className="text-muted-foreground">Pages transcribed</span>
-        ) : (
-          <div className="flex items-center gap-1">
-            <span className="font-semibold text-foreground">{figures.used}</span>
-            <span className="text-muted-foreground">
-              {figures.limit !== null ? `/ ${figures.limit} pages transcribed` : 'pages transcribed'}
-            </span>
-          </div>
-        )}
-      </div>
-    );
-  }
 
   return (
     <div className="p-4 rounded-lg bg-card border border-border">

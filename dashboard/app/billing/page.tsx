@@ -30,13 +30,12 @@ export default function BillingPage() {
 
   return (
     <AppShell>
-      <main className="flex-1 overflow-auto">
         <PageHeader
           title="Billing"
           subtitle="Your plan and your monthly quota"
         />
 
-        <div className="p-6">
+        <div>
           {loading ? (
             <div className="py-12 text-center">
               <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-primary"></div>
@@ -71,7 +70,7 @@ export default function BillingPage() {
 
                 {quota && (
                   <div className="border-t border-border pt-4">
-                    <QuotaDisplay variant="full" />
+                    <QuotaDisplay />
                   </div>
                 )}
               </Card>
@@ -95,7 +94,6 @@ export default function BillingPage() {
             </div>
           )}
         </div>
-      </main>
     </AppShell>
   );
 }
