@@ -97,7 +97,7 @@ async function fetchAll(token: string): Promise<ConnectionsData> {
   };
 }
 
-/** Drops everything when nobody is signed in. */
+/** Drops everything the last user had (sign-out). */
 function clearConnections(): void {
   if (snapshot.owner === null && snapshot.data === null && snapshot.error === null && !inFlight) return;
   invalidateConnections();
@@ -133,7 +133,8 @@ function load(
       if (!incomplete) retries = 0;
       // A round with an unknown connection is never fresh: try again shortly, a few times.
       publish({ ...snapshot, data, error: null, pending: false, at: incomplete ? 0 : Date.now() });
-      if (incomplete && retries < MAX_RETRIES) {
+      // Only while someone listens: a request that outlived its last consumer retries for no one.
+      if (incomplete && retries < MAX_RETRIES && listeners.size > 0) {
         retries += 1;
         retryTimer = setTimeout(() => {
           retryTimer = null;
@@ -160,11 +161,10 @@ function load(
 }
 
 /**
- * The state of the three connections, for the Connections screen and the sidebar.
- * `data` and `states` stay null until the list has loaded, and stay null if it
- * failed; `error` then says why. A failing Obsidian or Todoist status is neither:
- * the connection is `unknown` (listed in `data.unknown`, retried a few times), never "off". Nothing is fetched while
- * `enabled` is false.
+ * The three connections' state, shared by the Connections screen and the sidebar.
+ * `data` and `states` stay null until the list has loaded; if it failed, `error` says why.
+ * A failed Obsidian or Todoist status is `unknown` (in `data.unknown`), never "off".
+ * Nothing is fetched while `enabled` is false.
  */
 export function useConnections(enabled = true): {
   data: ConnectionsData | null;
@@ -189,13 +189,13 @@ export function useConnections(enabled = true): {
   }, [enabled, token, owner, snap.generation]);
 
   // Sign-out: forget what the last user had.
-  // Only a real transition counts: in dev-auth mode the id is null while the hook is enabled.
+  // Only a real transition counts: in dev-auth mode the id is always null.
   const previousUserId = useRef(userId);
   useEffect(() => {
     const signedOut = previousUserId.current && userId === null;
     previousUserId.current = userId;
-    if (signedOut || (!enabled && userId === null)) clearConnections();
-  }, [userId, enabled]);
+    if (signedOut) clearConnections();
+  }, [userId]);
 
   // A tab left open: look again when it comes back, if the data has gone stale.
   useEffect(() => {

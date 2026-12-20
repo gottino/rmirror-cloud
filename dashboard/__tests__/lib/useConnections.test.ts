@@ -234,4 +234,27 @@ describe('useConnections', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTIONS_RETRY_MS); });
     expect(api.getTodoistStatus).toHaveBeenCalledTimes(7); // a reload starts a fresh set of retries
   });
+
+  it('schedules no retry for a request that outlived its last consumer', async () => {
+    vi.useFakeTimers();
+    let settle!: (v: unknown) => void;
+    api.getTodoistStatus.mockReturnValue(new Promise((_, reject) => { settle = reject; }));
+    const { unmount } = renderHook(() => useConnections());
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    unmount();
+    await act(async () => { settle(new Error('down')); await vi.advanceTimersByTimeAsync(CONNECTIONS_RETRY_MS * 5); });
+    expect(api.getTodoistStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('a disabled consumer mounting beside an enabled one does not clear the cache or refetch', async () => {
+    auth.userId = null;
+    const live = renderHook(() => useConnections());
+    await waitFor(() => expect(live.result.current.data).not.toBeNull());
+    const data = live.result.current.data;
+    const idle = renderHook(() => useConnections(false));
+    await act(async () => {});
+    expect(live.result.current.data).toBe(data);
+    expect(idle.result.current.data).toBe(data);
+    expect(api.getIntegrations).toHaveBeenCalledTimes(1);
+  });
 });

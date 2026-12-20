@@ -3,6 +3,7 @@ import {
   connectionStates, connectionsLead, rowStatus, sidebarPlaces, connectedCount, panelForPick, when, joinNames,
   type ConnectionsData,
 } from '@/lib/connections';
+import type { ConnectionKey } from '@/lib/connections';
 
 const now = new Date(2026, 10, 16, 12, 0);
 const iso = (d: Date) => d.toISOString();
@@ -220,5 +221,36 @@ describe('unknown connections', () => {
       obsidian: null, todoist: null, unknown: ['todoist'],
     });
     expect(connectionsLead(s)).toEqual({ headline: 'Pages go to Notion.', line: 'Couldn’t check where todos go.' });
+  });
+
+  it('never says pages or todos stay here while a destination of that kind is unknown', () => {
+    const phases = ['off', 'on', 'broken', 'unknown'] as const;
+    const mk = (k: ConnectionKey, phase: (typeof phases)[number]) => ({ key: k, phase, lastSent: null });
+    let checked = 0;
+    for (const notion of ['off', 'on', 'broken'] as const)
+      for (const obsidian of phases)
+        for (const todoist of phases)
+          for (const ntodos of ['off', 'on', 'broken'] as const) {
+            const s = {
+              notion: mk('notion', notion), obsidian: mk('obsidian', obsidian),
+              todoist: mk('todoist', todoist), ntodos: mk('ntodos', ntodos),
+            };
+            const { headline, line } = connectionsLead(s);
+            const text = `${headline} ${line}`;
+            const pageSentence = text.split(/(?<=\.)\s/).filter((t) => /^(Your pages|Pages) stay here/.test(t));
+            const todoSentence = text.split(/(?<=\.)\s/).filter((t) => /^Todos stay here/.test(t));
+            if (obsidian === 'unknown') expect(pageSentence, JSON.stringify(s)).toEqual([]);
+            if (todoist === 'unknown') expect(todoSentence, JSON.stringify(s)).toEqual([]);
+            checked++;
+          }
+    expect(checked).toBe(3 * 4 * 4 * 3);
+  });
+
+  it('a broken connection with Obsidian unknown does not claim pages stay here', () => {
+    const s = connectionStates({
+      integrations: [{ target_name: 'notion-todos', is_enabled: true, needs_reconnect: true, last_synced_at: null } as never],
+      obsidian: null, todoist: null, unknown: ['obsidian'],
+    });
+    expect(connectionsLead(s).line).toBe('Couldn’t check where pages go.');
   });
 });

@@ -105,8 +105,11 @@ export function connectionsLead(s: States): { headline: string; line: string } {
   }
   if (broken.length > 0) {
     const headline = `${joinNames(broken)} ${broken.length > 1 ? 'need' : 'needs'} reconnecting.`;
-    let line = pages.length > 0 ? `Pages still go to ${joinNames(pages)}.` : 'Pages stay here for now.';
+    let line = pages.length > 0
+      ? `Pages still go to ${joinNames(pages)}.`
+      : s.obsidian.phase === 'unknown' ? 'Couldn’t check where pages go.' : 'Pages stay here for now.';
     if (todos.length > 0) line += ` Todos still go to ${joinNames(todos)}.`;
+    else if (s.todoist.phase === 'unknown') line += ' Couldn’t check where todos go.';
     return { headline, line };
   }
   const pagesUnknown = s.obsidian.phase === 'unknown';
