@@ -387,6 +387,24 @@ class SyncWorker:
         self._pending_quota_cursor = 0
         self._last_queue_prune: Optional[float] = None
         self._last_page_purge: Optional[float] = None
+        # Set by wake() to end the poll wait early; cleared once the wait ends
+        self._wake = asyncio.Event()
+
+    def wake(self) -> None:
+        """Ask the worker to poll now instead of waiting out the interval.
+
+        Never blocks. Safe to call from a request handler on the worker's loop;
+        repeated calls before the worker loops again count as one.
+        """
+        self._wake.set()
+
+    async def _wait_for_next_poll(self) -> None:
+        """Sleep until the poll interval passes or wake() is called."""
+        try:
+            await asyncio.wait_for(self._wake.wait(), timeout=self.poll_interval)
+        except asyncio.TimeoutError:
+            pass  # the normal case: nobody woke us
+        self._wake.clear()
 
     async def start(self):
         """Start the background worker."""
@@ -444,7 +462,7 @@ class SyncWorker:
                         logger.error(f"Error processing drip emails: {e}")
 
                 # Wait before next poll
-                await asyncio.sleep(self.poll_interval)
+                await self._wait_for_next_poll()
 
             except asyncio.CancelledError:
                 logger.info("Sync worker cancelled")
@@ -452,7 +470,7 @@ class SyncWorker:
             except Exception as e:
                 logger.error(f"Error in sync worker loop: {e}", exc_info=True)
                 # Continue running even if there's an error
-                await asyncio.sleep(self.poll_interval)
+                await self._wait_for_next_poll()
 
     async def _process_pending_items(self, limit: int = 10):
         """
@@ -1528,3 +1546,13 @@ async def stop_sync_worker():
 
     await _worker.stop()
     _worker = None
+
+
+def wake_sync_worker() -> None:
+    """Wake this process's sync worker; does nothing when none is running.
+
+    Other uvicorn processes have their own workers and are not reached, which is
+    enough: any worker can claim a queued row (FOR UPDATE SKIP LOCKED).
+    """
+    if _worker is not None:
+        _worker.wake()

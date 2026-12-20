@@ -16,6 +16,7 @@ from app.models.todo import REMOVED_BY_USER, Todo
 from app.models.user import User
 from app.processors.todo_extractor import process_notebook_todos
 from app.services.sync_queue import queue_stored_todos, queue_todo_sync
+from app.services.sync_worker import wake_sync_worker
 
 logger = logging.getLogger(__name__)
 # Todos are dashboard-only; the Mac agent never calls them, so block agent tokens.
@@ -195,6 +196,7 @@ async def update_todo(
     # Send the change to the user's todo targets (queued; the worker syncs it).
     notebook = db.query(Notebook).filter(Notebook.id == todo.notebook_id).first()
     queue_todo_sync(db, todo, notebook.notebook_uuid if notebook else None)
+    wake_sync_worker()
 
     return TodoSchema(
         id=todo.id,
