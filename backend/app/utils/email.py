@@ -149,7 +149,7 @@ class EmailService:
 
         return self.send_email(
             to_email=user_email,
-            subject=f"{notebook_count} Notebook(s) Synced",
+            subject=f"{notebook_count} notebook(s) synced",
             html_content=html_content,
             to_name=user_name
         )
@@ -189,7 +189,7 @@ class EmailService:
         html_content = _render(
             "admin_alert",
             color=_e(color),
-            severity_upper=_e(severity.upper()),
+            severity_label=_e(severity.capitalize()),
             emoji=emoji,
             subject=_e(subject),
             message=_e(message),

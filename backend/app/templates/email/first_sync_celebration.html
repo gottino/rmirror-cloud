@@ -9,7 +9,7 @@
                     <!-- Header -->
                     <div style="text-align: center; margin-bottom: 32px;">
                         <div style="display: inline-block; padding: 12px 24px; background-color: ${t_success}; border-radius: 8px; margin-bottom: 16px;">
-                            <p style="color: ${t_primary_foreground}; font-size: 14px; font-weight: 600; margin: 0; text-transform: uppercase; letter-spacing: 0.5px;">Sync Complete</p>
+                            <p style="color: ${t_primary_foreground}; font-size: 14px; font-weight: 600; margin: 0;">Sync complete</p>
                         </div>
                         <h1 style="color: ${t_foreground}; font-size: 28px; font-weight: 600; margin: 0;">Your notebooks are in the cloud!</h1>
                     </div>
@@ -22,26 +22,26 @@
                         <!-- Stats callout -->
                         <div style="background-color: ${t_muted}; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 28px; display: flex; justify-content: center; gap: 32px;">
                             <div>
-                                <p style="color: ${t_muted_foreground}; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 8px 0;">Notebooks</p>
+                                <p style="color: ${t_muted_foreground}; font-size: 13px; margin: 0 0 8px 0;">Notebooks</p>
                                 <p style="color: ${t_foreground}; font-size: 36px; font-weight: 700; margin: 0; line-height: 1;">${notebook_count}</p>
                             </div>
                             <div>
-                                <p style="color: ${t_muted_foreground}; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 8px 0;">Pages</p>
+                                <p style="color: ${t_muted_foreground}; font-size: 13px; margin: 0 0 8px 0;">Pages</p>
                                 <p style="color: ${t_foreground}; font-size: 36px; font-weight: 700; margin: 0; line-height: 1;">${page_count}</p>
                             </div>
                         </div>
 
                         <h2 style="color: ${t_foreground}; font-size: 20px; font-weight: 600; margin: 0 0 16px 0;">Here's what happens next:</h2>
-                        <div style="background-color: ${t_status_sent_bg}; padding: 16px; border-radius: 8px; margin-bottom: 28px;">
-                            <p style="color: ${t_status_sent}; font-size: 15px; margin: 0 0 8px 0;"><strong>OCR is processing your handwriting.</strong></p>
-                            <p style="color: ${t_muted_foreground}; font-size: 14px; margin: 0;">Our AI is reading your handwritten notes and converting them to searchable text. This usually takes a few minutes per page. We'll email you when it's done.</p>
+                        <div style="background-color: ${t_muted}; padding: 16px; border-radius: 8px; margin-bottom: 28px;">
+                            <p style="color: ${t_status_wait}; font-size: 15px; margin: 0 0 8px 0;"><strong>Your handwriting is being transcribed.</strong></p>
+                            <p style="color: ${t_foreground}; font-size: 14px; margin: 0;">Our AI is reading your handwritten notes and converting them to searchable text. This usually takes a few minutes per page. We'll email you when it's done.</p>
                         </div>
 
                         <!-- CTA Button -->
                         <div style="text-align: center; margin: 32px 0 0 0;">
                             <a href="https://rmirror.io/dashboard"
                                style="display: inline-block; padding: 14px 32px; background-color: ${t_primary}; color: ${t_primary_foreground}; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px;">
-                                View Your Notebooks
+                                View your notebooks
                             </a>
                         </div>
                     </div>
