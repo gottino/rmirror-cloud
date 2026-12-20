@@ -6,7 +6,7 @@ Statements are counted with SQLAlchemy's ``before_cursor_execute`` event.
 
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -517,3 +517,50 @@ def test_first_sync_query_count_is_constant(client_user, db, db_engine):
     assert len(many) == len(few), (len(few), len(many))
     # auth user, folder, minimum, window count, items, destinations, today count, summary, summary destinations
     assert len(many) <= 9
+
+
+# ---------------------------------------------------------------------------
+# GET /search
+# ---------------------------------------------------------------------------
+
+
+def _seed_search(db, user, notebooks, pages_each, offset=0):
+    for n in range(notebooks):
+        nb = _add_notebook(db, user, f"Oak {offset + n}", [])
+        for number in range(1, pages_each + 1):
+            page = Page(
+                notebook_id=nb.id,
+                page_uuid=str(uuid.uuid4()),
+                ocr_status="completed",
+                ocr_text="oak worktop samples",
+                title=f"Title {offset + n}-{number}",
+                written_on=date(2026, 11, 1) + timedelta(days=number),
+            )
+            db.add(page)
+            db.flush()
+            db.add(NotebookPage(notebook_id=nb.id, page_id=page.id, page_number=number))
+    db.flush()
+
+
+def test_search_query_count_is_constant(client_user, db, db_engine):
+    client, user = client_user
+    _seed_search(db, user, notebooks=2, pages_each=1)
+    db.commit()
+    url = f"{API}/search?q=oak&limit=50"
+
+    with count_statements(db_engine) as few:
+        resp = client.get(url)
+    assert resp.status_code == 200, resp.text
+    assert len(resp.json()["results"]) == 2
+
+    _seed_search(db, user, notebooks=25, pages_each=6, offset=100)
+    db.commit()
+    with count_statements(db_engine) as many:
+        resp = client.get(url)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert len(body["results"]) == 27
+    page = body["results"][0]["matched_pages"][0]
+    assert page["title"] and page["written_on"]
+
+    assert len(many) == len(few), (len(few), len(many))

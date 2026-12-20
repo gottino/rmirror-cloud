@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -31,6 +31,13 @@ def compute_ranking_score(name_score: float, content_score: float) -> float:
     return min(base + bonus, 1.0)
 
 
+def _as_date(value: date | str | None) -> date | None:
+    """Raw SQL rows can hand back a date as an ISO string on some drivers."""
+    if isinstance(value, str):
+        return date.fromisoformat(value)
+    return value
+
+
 @dataclass
 class RawSearchMatch:
     """Raw search match from database query."""
@@ -47,6 +54,8 @@ class RawSearchMatch:
     ocr_text: str | None
     name_score: float
     content_score: float
+    title: str | None = None
+    written_on: date | None = None
 
 
 class SearchBackend(ABC):
@@ -235,6 +244,7 @@ class PostgreSQLSearchBackend(SearchBackend):
         # Phase 2: Page matches for the paginated notebooks only
         phase2_sql = text("""
             SELECT np.notebook_id, p.id as page_id, p.page_uuid, np.page_number, p.ocr_text,
+                   p.title, p.written_on,
                    strict_word_similarity(:query, p.ocr_text) as content_score
             FROM pages p
             JOIN notebook_pages np ON np.page_id = p.id
@@ -292,6 +302,8 @@ class PostgreSQLSearchBackend(SearchBackend):
                         ocr_text=page_row.ocr_text,
                         name_score=0.0,
                         content_score=float(page_row.content_score) if page_row.content_score else 0.0,
+                        title=page_row.title,
+                        written_on=_as_date(page_row.written_on),
                     )
                 )
             # If notebook matched only via content (no name match, no page rows fetched
@@ -416,6 +428,8 @@ class SQLiteSearchBackend(SearchBackend):
                     ocr_text=page.ocr_text,
                     name_score=0.0,
                     content_score=1.0,  # Binary match for SQLite
+                    title=page.title,
+                    written_on=page.written_on,
                 )
             )
 
@@ -583,6 +597,8 @@ def aggregate_results(
                 page_number=p.page_number,
                 snippet=create_snippet(p.ocr_text or "", query),
                 score=p.content_score,
+                title=p.title,
+                written_on=p.written_on,
             )
             for p in top_pages
         ]

@@ -7,7 +7,7 @@ Tests cover:
 - Edge cases (empty results, special characters)
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from sqlalchemy.orm import Session
@@ -627,6 +627,51 @@ class TestSearchResponseStructure:
         assert matched_page.score >= 0
         assert matched_page.score <= 1
 
+    def test_matched_page_carries_title_and_written_on(self, db: Session, search_user: User):
+        """Matched pages expose the page's title and written date (None when unset)."""
+        notebook = Notebook(
+            notebook_uuid="title-test-nb",
+            user_id=search_user.id,
+            visible_name="Kitchen",
+            document_type="notebook",
+            deleted=False,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        db.add(notebook)
+        db.flush()
+        pages = [
+            Page(
+                notebook_id=notebook.id,
+                page_uuid="title-page-1",
+                ocr_status=OcrStatus.COMPLETED,
+                ocr_text="## Worktop samples\nOak",
+                title="Worktop samples",
+                written_on=date(2026, 11, 16),
+            ),
+            Page(
+                notebook_id=notebook.id,
+                page_uuid="title-page-2",
+                ocr_status=OcrStatus.COMPLETED,
+                ocr_text="oak again",
+            ),
+        ]
+        db.add_all(pages)
+        db.flush()
+        for number, page in enumerate(pages, start=1):
+            db.add(NotebookPage(notebook_id=notebook.id, page_id=page.id, page_number=number))
+        db.commit()
+
+        response = search_service.search(
+            db=db, user_id=search_user.id, query="oak", skip=0, limit=20
+        )
+        by_number = {p.page_number: p for p in response.results[0].matched_pages}
+        assert (by_number[1].title, by_number[1].written_on) == (
+            "Worktop samples",
+            date(2026, 11, 16),
+        )
+        assert (by_number[2].title, by_number[2].written_on) == (None, None)
+
     def test_search_result_has_required_fields(self, db: Session, search_user: User):
         """SearchResult should have all required fields."""
         notebook = Notebook(
@@ -918,3 +963,26 @@ class TestRankingConsistency:
         assert strong_name > weak_content
         assert strong_name == 0.9 * 0.6  # 0.54
         assert weak_content == 0.3
+
+
+class TestAggregateTitle:
+    def test_aggregate_results_passes_title_through(self):
+        match = RawSearchMatch(
+            notebook_id=1,
+            notebook_uuid="nb-1",
+            visible_name="Garden",
+            document_type="notebook",
+            full_path="Garden",
+            updated_at=datetime.utcnow(),
+            page_id=1,
+            page_uuid="p-1",
+            page_number=3,
+            ocr_text="oak",
+            name_score=0.0,
+            content_score=1.0,
+            title="Beds",
+            written_on=date(2026, 11, 3),
+        )
+        page = aggregate_results([match], "oak")[0].matched_pages[0].model_dump()
+        assert page["title"] == "Beds"
+        assert page["written_on"] == date(2026, 11, 3)
