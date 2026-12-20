@@ -83,6 +83,7 @@ _.max_retries
 _.modified_client
 _.name_match
 _.needs_reconnect
+_.authorized  # TodoistStatusResponse field (GET /integrations/todoist/status), read by the dashboard
 _.not_synced_pages
 _.note
 _.notebooks_processed

@@ -72,6 +72,9 @@ class TodoistStatusResponse(BaseModel):
     # The stored credentials cannot be read (e.g. encrypted under another
     # environment's key): connected is false and the user must reconnect.
     needs_reconnect: bool = False
+    # Signed in to Todoist with readable credentials. Stays true while
+    # connected is still false because no project has been chosen yet.
+    authorized: bool = False
     project_name: Optional[str] = None
     project_id: Optional[str] = None
     last_sync: Optional[str] = None
@@ -320,6 +323,7 @@ async def get_status(
 
     return TodoistStatusResponse(
         connected=config.is_enabled,
+        authorized=True,
         project_name=config_dict.get("project_name"),
         project_id=config_dict.get("project_id"),
         last_sync=config.last_synced_at.isoformat() if config.last_synced_at else None,

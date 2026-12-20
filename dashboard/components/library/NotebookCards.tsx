@@ -30,7 +30,7 @@ export function LibraryEmpty({ folderName }: { folderName?: string }) {
 /** Date heading with its count, used by Cards and List. */
 export function GroupHeading({ label, count }: { label: string; count: number }) {
   return (
-    <h2 className="mb-3 mt-10 flex items-baseline gap-2.5 font-display text-[15px] font-medium text-muted-foreground first:mt-0">
+    <h2 className="mb-3 flex items-baseline gap-2.5 font-display text-[15px] font-medium text-muted-foreground">
       {label}
       <span className="font-sans text-[13.5px] font-normal tabular-nums">{count}</span>
     </h2>
@@ -89,7 +89,7 @@ export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps
       {groups.map((group) => {
         const shown = visibleNotebooks(group.notebooks, expanded.has(group.label));
         return (
-          <section key={group.label}>
+          <section key={group.label} className="mt-10 first:mt-0">
             <GroupHeading label={group.label} count={group.notebooks.length} />
             <div className="grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-3">
               {shown.map((n) => {

@@ -258,6 +258,29 @@ def test_todoist_status_with_unreadable_credentials(db, dashboard, caplog):
     assert "todoist" in warnings[0] and str(user.id) in warnings[0]
 
 
+def test_todoist_status_after_sign_in_before_a_project_is_chosen(db, dashboard):
+    """OAuth stores the token with is_enabled False until a project is picked:
+    the status must say the account is authorized, so the dashboard opens the
+    project picker and does not show "Connect" again."""
+    client, user = dashboard
+    _config(db, user, "todoist", readable=True, enabled=False)
+
+    body = client.get(f"{API}/integrations/todoist/status").json()
+
+    assert body["connected"] is False
+    assert body["authorized"] is True
+    assert body["needs_reconnect"] is False
+
+
+def test_todoist_status_without_a_connection_is_not_authorized(db, dashboard):
+    client, _user = dashboard
+
+    body = client.get(f"{API}/integrations/todoist/status").json()
+
+    assert body["connected"] is False
+    assert body["authorized"] is False
+
+
 def test_todoist_status_with_readable_credentials(db, dashboard):
     client, user = dashboard
     _config(db, user, "todoist", readable=True)

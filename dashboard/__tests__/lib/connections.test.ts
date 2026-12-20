@@ -115,6 +115,21 @@ describe('connections', () => {
     expect(rowStatus('obsidian', s, d, now)).toEqual({ tone: 'soft', label: null, facts: null });
     expect(connectionsLead(s).headline).toBe('Your pages stay here.');
   });
+  it('Todoist signed in but without a project is half set up, as the backend reports it', () => {
+    // The backend sends connected:false until a project is chosen; authorized tells it from "off".
+    const d: ConnectionsData = {
+      ...none, todoist: td({ connected: false, authorized: true, project_id: null, project_name: null, todos_synced: 0, last_sync: null }),
+    };
+    const s = connectionStates(d);
+    expect(s.todoist.phase).toBe('half');
+    expect(rowStatus('todoist', s, d, now).facts).toBe('Not finished: choose a project');
+    expect(panelForPick('todoist', s)).toBe('todoist.project');
+  });
+  it('Todoist never signed in is off', () => {
+    const d: ConnectionsData = { ...none, todoist: td({ connected: false, authorized: false, project_id: null }) };
+    expect(connectionStates(d).todoist.phase).toBe('off');
+    expect(panelForPick('todoist', connectionStates(d))).toBeNull();
+  });
   it('opens a picker only for a usable connection', () => {
     expect(panelForPick('notion', connectionStates(three))).toBe('notion.db');
     expect(panelForPick('notion-todos', connectionStates({ ...none, integrations: [cfg('notion-todos')] }))).toBe('ntodos.db');
