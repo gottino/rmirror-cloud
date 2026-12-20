@@ -1,3 +1,4 @@
+import { QUOTA_THRESHOLDS } from '@/lib/constants';
 import { parseServerDate } from '@/lib/serverDate';
 
 export type PlanLabel = 'Beta' | 'Free' | 'Pro' | 'Enterprise';
@@ -38,7 +39,8 @@ export function quotaFigures(quota: { used?: number; limit?: number }): QuotaFig
     limit,
     left: Math.max(0, limit - used),
     unlimited: false,
-    percent: Math.min(100, Math.round((used / limit) * 100)),
+    // Never 100 while pages are left.
+    percent: used >= limit ? 100 : Math.min(99, Math.floor((used / limit) * 100)),
   };
 }
 
@@ -50,4 +52,27 @@ export function formatQuotaDate(value: string | null | undefined, options: { tim
   const date = parseServerDate(value);
   if (!date) return null;
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', ...options });
+}
+
+export type QuotaState = 'ok' | 'near' | 'used-up' | 'unlimited' | 'unknown';
+
+/**
+ * The one reading of a quota object: every quota notice asks this, so they
+ * cannot disagree. Used up when the backend says so or when used reaches the
+ * limit; near at the backend's flag or from 80 percent; unknown without a
+ * usable limit.
+ */
+export function quotaState(quota: {
+  used?: number;
+  limit?: number;
+  is_exhausted?: boolean;
+  is_near_limit?: boolean;
+  percentage_used?: number;
+}): QuotaState {
+  if (quota.limit === -1) return 'unlimited';
+  const f = quotaFigures(quota);
+  if (quota.is_exhausted || (f.limit !== null && f.used >= f.limit)) return 'used-up';
+  if (f.limit === null) return 'unknown';
+  const pct = Number.isFinite(quota.percentage_used) ? (quota.percentage_used as number) : f.percent;
+  return quota.is_near_limit || pct >= QUOTA_THRESHOLDS.WARNING_VISIBLE ? 'near' : 'ok';
 }

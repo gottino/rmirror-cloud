@@ -8,6 +8,8 @@ import {
   type AdminUsersResponse,
 } from '@/lib/api';
 import { timeAgo } from '@/lib/utils';
+import { parseServerDate } from '@/lib/serverDate';
+import { planLabel } from '@/lib/plan';
 import { Badge, Button, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
 
@@ -18,6 +20,15 @@ interface AdminUsersTabProps {
 type SortField = 'created_at' | 'email' | 'onboarding_state';
 type SortDir = 'asc' | 'desc';
 
+function ago(value: string): string {
+  const d = parseServerDate(value);
+  return d ? timeAgo(d.toISOString()) : '\u2014';
+}
+
+function when(value: string): string {
+  return parseServerDate(value)?.toLocaleString() ?? '';
+}
+
 function MilestoneCell({ date }: { date: string | null }) {
   if (!date) {
     return (
@@ -25,24 +36,16 @@ function MilestoneCell({ date }: { date: string | null }) {
     );
   }
   return (
-    <span title={new Date(date).toLocaleString()} className="text-success text-caption">
-      &#10003; {timeAgo(date)}
+    <span title={when(date)} className="text-caption text-status-sent">
+      &#10003; {ago(date)}
     </span>
   );
 }
 
 function TierBadge({ tier }: { tier: string }) {
-  const tones: Record<string, { tone: BadgeTone; solid: boolean }> = {
-    free: { tone: 'neutral', solid: false },
-    pro: { tone: 'success', solid: true },
-    enterprise: { tone: 'brand', solid: true },
-  };
-  const s = tones[tier] || tones.free;
-  return (
-    <Badge tone={s.tone} solid={s.solid} className="capitalize">
-      {tier}
-    </Badge>
-  );
+  const label = planLabel(tier, false);
+  const tone: BadgeTone = label === 'Pro' ? 'success' : label === 'Enterprise' ? 'brand' : 'neutral';
+  return <Badge tone={tone}>{label}</Badge>;
 }
 
 export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
@@ -92,16 +95,16 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
       {data?.stats && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-8">
           {[
-            { label: 'Total Users', value: data.stats.total_users, icon: Users, color: 'text-foreground' },
-            { label: 'Agent DL\'d', value: data.stats.agent_downloaded, icon: Download, color: 'text-amber-deep' },
-            { label: 'Connected', value: data.stats.agent_connected, icon: Wifi, color: 'text-success' },
-            { label: 'First Sync', value: data.stats.first_notebook_synced, icon: BookOpen, color: 'text-success' },
-            { label: 'OCR Done', value: data.stats.first_ocr_completed, icon: FileText, color: 'text-success' },
+            { label: 'Total users', value: data.stats.total_users, icon: Users, color: 'text-foreground' },
+            { label: 'Agent downloaded', value: data.stats.agent_downloaded, icon: Download, color: 'text-muted-foreground' },
+            { label: 'Connected', value: data.stats.agent_connected, icon: Wifi, color: 'text-muted-foreground' },
+            { label: 'First sync', value: data.stats.first_notebook_synced, icon: BookOpen, color: 'text-muted-foreground' },
+            { label: 'Transcribed', value: data.stats.first_ocr_completed, icon: FileText, color: 'text-muted-foreground' },
             { label: 'Notion', value: data.stats.notion_connected, icon: () => <span className="text-base">N</span>, color: 'text-foreground' },
           ].map(({ label, value, icon: Icon, color }) => (
             <div
               key={label}
-              className="p-3 rounded-xl bg-card border border-border"
+              className="rounded-card border border-border bg-card p-3"
             >
               <div className="flex items-center gap-1.5 mb-1">
                 <Icon className={cn('w-3.5 h-3.5', color)} />
@@ -124,24 +127,25 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
 
       {/* Error */}
       {error && (
-        <div className="p-4 rounded-lg mb-4 bg-muted border border-terracotta text-primary">
-          {error}
+        <div className="mb-4 flex items-center gap-3 text-body-sm text-status-wait">
+          <span>{error}</span>
+          <Button size="sm" onClick={fetchData}>Try again</Button>
         </div>
       )}
 
       {/* Table */}
       {data && !loading && (
-        <div className="rounded-xl overflow-x-auto bg-card border border-border">
+        <div className="overflow-x-auto border-t border-border">
           <table className="w-full min-w-[900px]">
             <thead>
               <tr className="border-b border-border">
                 {[
                   { label: 'Email', field: 'email' as SortField, sortable: true },
                   { label: 'Signed up', field: 'created_at' as SortField, sortable: true },
-                  { label: 'Agent DL\'d', field: null, sortable: false },
+                  { label: 'Agent downloaded', field: null, sortable: false },
                   { label: 'Connected', field: null, sortable: false },
-                  { label: '1st Notebook', field: null, sortable: false },
-                  { label: '1st OCR', field: null, sortable: false },
+                  { label: 'First notebook', field: null, sortable: false },
+                  { label: 'First transcribed', field: null, sortable: false },
                   { label: 'Notion', field: null, sortable: false },
                   { label: 'Notebooks', field: null, sortable: false },
                   { label: 'Pages', field: null, sortable: false },
@@ -151,14 +155,14 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
                 ].map(({ label, field, sortable }) => (
                   <th
                     key={label}
-                    className={`px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider whitespace-nowrap ${sortable ? 'cursor-pointer select-none' : ''} text-muted-foreground`}
+                    className={`px-3 py-3 text-left text-xs font-semibold whitespace-nowrap ${sortable ? 'cursor-pointer select-none' : ''} text-muted-foreground`}
 
                     onClick={sortable && field ? () => toggleSort(field) : undefined}
                   >
                     <span className="flex items-center gap-1">
                       {label}
                       {sortable && field && sortBy === field && (
-                        <ArrowUpDown className="w-3 h-3 text-primary" />
+                        <ArrowUpDown className="w-3 h-3 text-foreground" />
                       )}
                     </span>
                   </th>
@@ -174,8 +178,8 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
                   <td className="px-3 py-2.5 text-sm text-foreground">
                     {user.email}
                   </td>
-                  <td className="px-3 py-2.5 text-sm whitespace-nowrap text-muted-foreground" title={new Date(user.created_at).toLocaleString()}>
-                    {timeAgo(user.created_at)}
+                  <td className="px-3 py-2.5 text-sm whitespace-nowrap text-muted-foreground" title={when(user.created_at)}>
+                    {ago(user.created_at)}
                   </td>
                   <td className="px-3 py-2.5"><MilestoneCell date={user.agent_downloaded_at} /></td>
                   <td className="px-3 py-2.5"><MilestoneCell date={user.agent_first_connected_at} /></td>
@@ -194,8 +198,8 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
                   <td className="px-3 py-2.5">
                     <TierBadge tier={user.subscription_tier} />
                   </td>
-                  <td className="px-3 py-2.5 text-sm whitespace-nowrap text-muted-foreground" title={user.last_active_at ? new Date(user.last_active_at).toLocaleString() : ''}>
-                    {user.last_active_at ? timeAgo(user.last_active_at) : '\u2014'}
+                  <td className="px-3 py-2.5 text-sm whitespace-nowrap text-muted-foreground" title={user.last_active_at ? when(user.last_active_at) : ''}>
+                    {user.last_active_at ? ago(user.last_active_at) : '\u2014'}
                   </td>
                 </tr>
               ))}

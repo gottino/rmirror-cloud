@@ -25,7 +25,7 @@ function mockQuota(overrides: Record<string, unknown> = {}) {
     percentage_used: 50,
     is_near_limit: false,
     is_exhausted: false,
-    reset_at: '2026-02-01T00:00:00Z',
+    reset_at: '2026-02-01T12:00:00Z',
     period_start: '2026-01-01T00:00:00Z',
   };
   return { ...defaults, ...overrides };
@@ -172,18 +172,37 @@ describe('QuotaWarning', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('shows view quota details link', () => {
+  it('has only one link to the billing page', () => {
     mockUseQuota.mockReturnValue({
       quota: mockQuota({ used: 24, remaining: 6, percentage_used: 80, is_near_limit: true }) as any,
-      loading: false,
-      error: null,
-      refetch: vi.fn(),
+      loading: false, error: null, refetch: vi.fn(),
     });
-
     render(<QuotaWarning />);
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.getByRole('region', { name: /pages transcribed/i })).toBeInTheDocument();
+  });
 
-    expect(screen.getByText('View quota details')).toBeInTheDocument();
-    const detailsLink = screen.getByText('View quota details').closest('a');
-    expect(detailsLink).toHaveAttribute('href', '/billing');
+  it.each([
+    ['at the limit', 30],
+    ['over the limit', 35],
+  ])('says used up %s even when the backend flag is false', (_n, used) => {
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ used, remaining: 0, percentage_used: 100, is_exhausted: false, is_near_limit: false }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    render(<QuotaWarning />);
+    expect(screen.getByText('This month’s pages are used up')).toBeInTheDocument();
+    expect(screen.queryByText(/0 left/)).toBeNull();
+  });
+
+  it('says when pages are transcribed even without a reset date', () => {
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ used: 30, percentage_used: 100, is_exhausted: true, reset_at: undefined }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    render(<QuotaWarning />);
+    expect(screen.getByText(/sent on once the month resets\./)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/undefined|Invalid|NaN/);
   });
 });

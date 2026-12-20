@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planLabel, quotaFigures, formatQuotaDate } from '../../lib/plan';
+import { planLabel, quotaFigures, quotaState, formatQuotaDate } from '../../lib/plan';
 
 describe('planLabel', () => {
   it.each([
@@ -52,11 +52,33 @@ describe('quotaFigures', () => {
 
 describe('formatQuotaDate', () => {
   it('reads a naive backend string as UTC', () => {
-    expect(formatQuotaDate('2026-02-01T00:00:00', { timeZone: 'UTC' })).toBe('Feb 1, 2026');
+    expect(formatQuotaDate('2026-02-01T12:00:00', { timeZone: 'UTC' })).toBe('Feb 1, 2026');
   });
 
   it('returns null for a missing or broken date', () => {
     expect(formatQuotaDate(undefined)).toBeNull();
     expect(formatQuotaDate('nonsense')).toBeNull();
+  });
+});
+
+describe('quotaFigures percent', () => {
+  it('is never 100 while pages are left', () => {
+    expect(quotaFigures({ used: 299, limit: 300 }).percent).toBe(99);
+  });
+});
+
+describe('quotaState', () => {
+  it.each([
+    [{ used: 5, limit: 30, percentage_used: 16 }, 'ok'],
+    [{ used: 25, limit: 30, percentage_used: 83, is_near_limit: true }, 'near'],
+    [{ used: 24, limit: 30, percentage_used: 80 }, 'near'],
+    [{ used: 30, limit: 30, percentage_used: 100 }, 'used-up'],
+    [{ used: 35, limit: 30, percentage_used: 100 }, 'used-up'],
+    [{ used: 3, limit: 30, is_exhausted: true }, 'used-up'],
+    [{ used: 90, limit: -1 }, 'unlimited'],
+    [{ used: 0, limit: 0, percentage_used: NaN }, 'unknown'],
+    [{}, 'unknown'],
+  ])('%j is %s', (q, expected) => {
+    expect(quotaState(q)).toBe(expected);
   });
 });

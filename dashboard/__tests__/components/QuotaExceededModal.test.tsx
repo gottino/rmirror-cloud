@@ -10,7 +10,7 @@ const quota = {
   percentage_used: 100,
   is_near_limit: true,
   is_exhausted: true,
-  reset_at: '2026-02-01T00:00:00Z',
+  reset_at: '2026-02-01T12:00:00Z',
   period_start: '2026-01-01T00:00:00Z',
 } as any;
 
@@ -26,12 +26,28 @@ describe('QuotaExceededModal', () => {
     expect(screen.getByRole('link', { name: /see plans/i })).toHaveAttribute('href', '/billing');
   });
 
-
   it('can be closed while quota is exhausted', () => {
     const onClose = vi.fn();
     render(<QuotaExceededModal isOpen onClose={onClose} quota={quota} />);
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('copes with a missing reset date', () => {
+    render(<QuotaExceededModal isOpen onClose={vi.fn()} quota={{ ...quota, reset_at: undefined }} />);
+    expect(screen.getByText('Transcription waits until the month resets.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/undefined|Invalid|NaN/);
+  });
+
+  it('copes with an unlimited plan', () => {
+    render(<QuotaExceededModal isOpen onClose={vi.fn()} quota={{ ...quota, limit: -1, used: 40 }} />);
+    expect(document.body.textContent).not.toMatch(/undefined|NaN|-1|of 30/);
+    expect(screen.getByText('Your notebooks keep syncing.')).toBeInTheDocument();
+  });
+
+  it('shows the counts at and over the limit', () => {
+    render(<QuotaExceededModal isOpen onClose={vi.fn()} quota={{ ...quota, used: 35, is_exhausted: false }} />);
+    expect(screen.getByText('35 of 30 pages transcribed this month.')).toBeInTheDocument();
   });
 });

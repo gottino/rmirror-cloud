@@ -135,7 +135,7 @@ export function DeleteNotebookModal({
             <li>Sync history to integrations</li>
           </ul>
           <div className="p-3 rounded-lg bg-muted border border-border">
-            You can re-sync this notebook from your reMarkable, but transcribing them again uses this month’s pages again.
+            You can re-sync this notebook from your reMarkable, but transcribing its pages again uses this month’s pages again.
           </div>
 
           {/* Notion checkbox */}

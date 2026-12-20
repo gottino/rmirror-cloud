@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { X } from 'lucide-react';
 import type { QuotaStatus } from '@/lib/api';
-import { formatQuotaDate, quotaFigures } from '@/lib/plan';
+import { formatQuotaDate, quotaFigures, quotaState } from '@/lib/plan';
 import { ProTierInfoCard } from '@/components/ProTierInfoCard';
 import { buttonClasses, CardInset, Modal } from '@/components/ui';
 
@@ -17,6 +17,7 @@ export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModa
   if (!isOpen || !quota) return null;
 
   const figures = quotaFigures(quota);
+  const state = quotaState(quota);
   const resetDate = formatQuotaDate(quota.reset_at);
 
   return (
@@ -41,7 +42,7 @@ export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModa
         <X className="w-5 h-5" />
       </button>
 
-      {figures.limit !== null && (
+      {figures.limit !== null && state !== 'unlimited' && (
         <p className="text-base text-muted-foreground mb-6">
           {figures.used} of {figures.limit} pages transcribed this month.
         </p>

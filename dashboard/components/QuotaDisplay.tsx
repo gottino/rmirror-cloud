@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useQuota } from '@/lib/quota-context';
-import { formatQuotaDate, quotaFigures } from '@/lib/plan';
+import { formatQuotaDate, quotaFigures, quotaState } from '@/lib/plan';
 import { AlertTriangle, CheckCircle } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -37,21 +37,18 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
   }
 
   const figures = quotaFigures(quota);
-  const overLimit = figures.limit !== null && figures.used >= figures.limit;
-  const state: 'ok' | 'near' | 'used-up' =
-    quota.is_exhausted || overLimit ? 'used-up' : quota.is_near_limit ? 'near' : 'ok';
+  const state = quotaState(quota);
   const percentage = figures.percent;
 
-  const tone = {
-    ok: { text: 'text-status-sent', bar: 'bg-status-sent' },
-    near: { text: 'text-status-wait', bar: 'bg-status-wait' },
-    'used-up': { text: 'text-status-wait', bar: 'bg-status-wait' },
-  }[state];
+  const healthy = state === 'ok' || state === 'unlimited' || state === 'unknown';
+  const tone = healthy
+    ? { text: 'text-status-sent', bar: 'bg-status-sent' }
+    : { text: 'text-status-wait', bar: 'bg-status-wait' };
 
   const icon =
-    state === 'ok' ? <CheckCircle className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />;
+    healthy ? <CheckCircle className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />;
 
-  const statusText = { ok: 'Available', near: 'Almost used up', 'used-up': 'Used up' }[state];
+  const statusText = state === 'used-up' ? 'Used up' : state === 'near' ? 'Almost used up' : 'Available';
 
   const resetDate = formatQuotaDate(quota.reset_at);
   const ofLimit = figures.limit !== null ? ` / ${figures.limit}` : '';

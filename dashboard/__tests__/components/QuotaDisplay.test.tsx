@@ -20,7 +20,7 @@ function mockQuota(overrides: Record<string, unknown> = {}) {
     percentage_used: 50,
     is_near_limit: false,
     is_exhausted: false,
-    reset_at: '2026-02-01T00:00:00Z',
+    reset_at: '2026-02-01T12:00:00Z',
     period_start: '2026-01-01T00:00:00Z',
   };
   return { ...defaults, ...overrides };
@@ -188,5 +188,40 @@ describe('QuotaDisplay', () => {
     // Should render without crashing
     expect(screen.getByText(/transcribed/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NaN|undefined|-\d/);
+  });
+
+  it('shows unlimited without a bar, a limit or a left count', () => {
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ used: 120, limit: -1, remaining: -1, percentage_used: 0 }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    const { container } = render(<QuotaDisplay variant="full" />);
+    expect(screen.getByText('Unlimited')).toBeInTheDocument();
+    expect(screen.getByText('Available')).toBeInTheDocument();
+    expect(container.querySelector('.h-2')).toBeNull();
+    expect(container.textContent).not.toMatch(/undefined|NaN|-1| left/);
+  });
+
+  it.each([
+    ['at the limit', 30],
+    ['over the limit', 35],
+  ])('says used up %s with the flag false, and 0 left', (_n, used) => {
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ used, percentage_used: 100, is_exhausted: false, is_near_limit: false }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    render(<QuotaDisplay variant="full" />);
+    expect(screen.getByText('Used up')).toBeInTheDocument();
+    expect(screen.getByText('0 left')).toBeInTheDocument();
+  });
+
+  it('never fills the bar while pages are left', () => {
+    mockUseQuota.mockReturnValue({
+      quota: mockQuota({ used: 299, limit: 300, percentage_used: 99.67, is_near_limit: true }) as any,
+      loading: false, error: null, refetch: vi.fn(),
+    });
+    const { container } = render(<QuotaDisplay variant="full" />);
+    expect((container.querySelector('.h-full') as HTMLElement).style.width).toBe('99%');
+    expect(screen.getByText('1 left')).toBeInTheDocument();
   });
 });

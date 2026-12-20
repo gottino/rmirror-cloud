@@ -7,8 +7,6 @@ export const QUOTA_THRESHOLDS = {
   WARNING: 67,
   /** Warning banner becomes visible */
   WARNING_VISIBLE: 80,
-  /** Critical / destructive state */
-  CRITICAL: 91,
 } as const;
 
 export const QUOTA_POLL_INTERVAL_MS = 60_000;

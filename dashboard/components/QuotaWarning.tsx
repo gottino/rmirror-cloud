@@ -2,8 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useQuota } from '@/lib/quota-context';
-import { QUOTA_THRESHOLDS } from '@/lib/constants';
-import { formatQuotaDate, quotaFigures } from '@/lib/plan';
+import { formatQuotaDate, quotaFigures, quotaState } from '@/lib/plan';
 import { AlertTriangle, X } from 'lucide-react';
 import Link from 'next/link';
 import { trackEvent } from '@/lib/analytics';
@@ -19,36 +18,32 @@ export function QuotaWarning({ onUpgradeClick }: QuotaWarningProps) {
   const trackedRef = useRef(false);
 
   // Don't show if dismissed, unlimited, or quota not near limit
-  if (
-    dismissed ||
-    !quota ||
-    quota.limit === -1 ||
-    !Number.isFinite(quota.percentage_used) ||
-    quota.percentage_used < QUOTA_THRESHOLDS.WARNING_VISIBLE
-  ) {
+  const state = quota ? quotaState(quota) : 'unknown';
+  if (dismissed || !quota || (state !== 'near' && state !== 'used-up')) {
     return null;
   }
 
+  const figures = quotaFigures(quota);
+
   // Track quota warning display (once per mount)
   if (!trackedRef.current) {
-    trackEvent({ name: 'quota_warning_shown', data: { percent_used: Math.round(quota.percentage_used) } });
+    trackEvent({ name: 'quota_warning_shown', data: { percent_used: Math.round(Number.isFinite(quota.percentage_used) ? quota.percentage_used : figures.percent) } });
     trackedRef.current = true;
   }
 
-  const figures = quotaFigures(quota);
-  const isExhausted = quota.is_exhausted;
+  const isExhausted = state === 'used-up';
   const resetDate = formatQuotaDate(quota.reset_at);
 
   return (
-    <div className="px-6 lg:px-8 py-4 border-b border-border bg-muted">
+    <div role="region" aria-label="Pages transcribed this month" className="px-6 lg:px-8 py-4 border-b border-border bg-muted">
       <div className="max-w-full mx-auto flex items-start gap-3">
         <div className="text-status-wait">
           <AlertTriangle className="w-5 h-5" />
         </div>
         <div className="flex-1">
-          <h2 className="text-body-sm font-semibold text-foreground mb-1">
+          <p className="text-body-sm text-foreground mb-1"><strong className="font-semibold">
             {isExhausted ? 'This month’s pages are used up' : 'Most of this month’s pages are used'}
-          </h2>
+          </strong></p>
           <p className="text-body-sm text-muted-foreground mb-2">
             {isExhausted
               ? `New pages still sync and wait. They are transcribed and sent on ${
@@ -61,9 +56,6 @@ export function QuotaWarning({ onUpgradeClick }: QuotaWarningProps) {
           <div className="flex items-center gap-3">
             <Link href="/billing" className={buttonClasses('secondary')} onClick={onUpgradeClick}>
               See plans
-            </Link>
-            <Link href="/billing" className="text-body-sm text-foreground underline">
-              View quota details
             </Link>
           </div>
         </div>

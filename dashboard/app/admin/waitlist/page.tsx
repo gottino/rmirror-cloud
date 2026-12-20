@@ -16,6 +16,11 @@ import { AppShell } from '@/components/shell/AppShell';
 import AdminUsersTab from './AdminUsersTab';
 import { Badge, Button, buttonClasses, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { parseServerDate } from '@/lib/serverDate';
+
+function shortDate(value: string | null | undefined): string {
+  return parseServerDate(value)?.toLocaleDateString() ?? '-';
+}
 
 const ADMIN_USER_IDS = (process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
 
@@ -136,16 +141,16 @@ export default function AdminPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <AlertCircle className="w-12 h-12 mx-auto mb-4 text-primary" />
-          <h1 className="text-xl font-bold mb-2 text-foreground">
-            Access Denied
+          <AlertCircle className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
+          <h1 className="mb-2 font-display text-xl font-bold text-foreground">
+            Access denied
           </h1>
           <p className="text-muted-foreground">Admin access required.</p>
           <Link
             href="/dashboard"
             className={buttonClasses('secondary', 'md', 'mt-4')}
           >
-            Back to Dashboard
+            Back to dashboard
           </Link>
         </div>
       </div>
@@ -165,11 +170,11 @@ export default function AdminPage() {
             <ChevronLeft className="w-5 h-5" />
           </Link>
           <div>
-            <h1 className="text-2xl font-bold text-foreground">
+            <h1 className="font-display text-[30px] font-bold leading-none tracking-tight text-foreground">
               Admin
             </h1>
             <p className="text-sm text-muted-foreground">
-              User management &amp; beta access
+              Users and beta access
             </p>
           </div>
         </div>
@@ -185,7 +190,7 @@ export default function AdminPage() {
               onClick={() => setActiveTab(key)}
               className={cn(
                 'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors',
-                activeTab === key ? 'bg-card text-foreground shadow-sm' : 'bg-transparent text-muted-foreground'
+                activeTab === key ? 'bg-card text-foreground ' : 'bg-transparent text-muted-foreground'
               )}
             >
               <Icon className="w-4 h-4" />
@@ -206,13 +211,13 @@ export default function AdminPage() {
             {data?.stats && (
               <div className="grid grid-cols-3 gap-4 mb-8">
                 {[
-                  { label: 'Pending', value: data.stats.pending, icon: Clock, color: 'text-amber-deep' },
-                  { label: 'Approved', value: data.stats.approved, icon: Check, color: 'text-success' },
-                  { label: 'Signed Up', value: data.stats.claimed, icon: UserCheck, color: 'text-primary' },
+                  { label: 'Pending', value: data.stats.pending, icon: Clock, color: 'text-muted-foreground' },
+                  { label: 'Approved', value: data.stats.approved, icon: Check, color: 'text-muted-foreground' },
+                  { label: 'Signed up', value: data.stats.claimed, icon: UserCheck, color: 'text-muted-foreground' },
                 ].map(({ label, value, icon: Icon, color }) => (
                   <div
                     key={label}
-                    className="p-4 rounded-xl bg-card border border-border"
+                    className="rounded-card border border-border bg-card p-4"
                   >
                     <div className="flex items-center gap-2 mb-1">
                       <Icon className={cn('w-4 h-4', color)} />
@@ -234,7 +239,7 @@ export default function AdminPage() {
                   onClick={() => { setFilter(tab); setSelected(new Set()); }}
                   className={cn(
                     'px-4 py-2 rounded-lg text-sm font-medium transition-colors capitalize',
-                    filter === tab ? 'bg-primary text-primary-foreground' : 'bg-card text-foreground border border-border'
+                    filter === tab ? 'border border-input bg-secondary text-foreground' : 'border border-border bg-card text-foreground'
                   )}
                 >
                   {tab}
@@ -249,7 +254,7 @@ export default function AdminPage() {
                   {selected.size} selected
                 </span>
                 <Button variant="primary" onClick={handleBulkApprove} disabled={bulkApproving}>
-                  {bulkApproving ? 'Approving...' : 'Approve Selected'}
+                  {bulkApproving ? 'Approving...' : 'Approve selected'}
                 </Button>
                 <button
                   onClick={() => setSelected(new Set())}
@@ -269,14 +274,15 @@ export default function AdminPage() {
 
             {/* Error */}
             {error && (
-              <div className="p-4 rounded-lg mb-4 bg-muted border border-terracotta text-primary">
-                {error}
+              <div className="mb-4 flex items-center gap-3 text-body-sm text-status-wait">
+                <span>{error}</span>
+                <Button size="sm" onClick={() => { setLoading(true); fetchWaitlistData(); }}>Try again</Button>
               </div>
             )}
 
             {/* Table */}
             {data && !loading && (
-              <div className="rounded-xl overflow-hidden bg-card border border-border">
+              <div className="overflow-hidden border-t border-border">
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-border">
@@ -292,19 +298,19 @@ export default function AdminPage() {
                           />
                         </th>
                       )}
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Email
                       </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Name
                       </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Requested
                       </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Status
                       </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Actions
                       </th>
                     </tr>
@@ -333,7 +339,7 @@ export default function AdminPage() {
                           {entry.name || '-'}
                         </td>
                         <td className="px-4 py-3 text-sm text-muted-foreground">
-                          {new Date(entry.created_at).toLocaleDateString()}
+                          {shortDate(entry.created_at)}
                         </td>
                         <td className="px-4 py-3">
                           <StatusBadge status={entry.status} date={entry.approved_at || entry.claimed_at} />
@@ -341,7 +347,7 @@ export default function AdminPage() {
                         <td className="px-4 py-3">
                           {entry.status === 'pending' && (
                             <Button
-                              variant="primary"
+                              variant="secondary"
                               size="sm"
                               onClick={() => handleApprove(entry.id)}
                               disabled={approving.has(entry.id)}
@@ -377,9 +383,10 @@ export default function AdminPage() {
 
 function StatusBadge({ status, date }: { status: string; date?: string | null }) {
   const styles: Record<string, { tone: BadgeTone; label: string }> = {
-    pending: { tone: 'warning', label: 'Pending' },
+    pending: { tone: 'neutral', label: 'Pending' },
     approved: { tone: 'success', label: 'Invited' },
-    claimed: { tone: 'brand', label: 'Signed Up' },
+    claimed: { tone: 'brand', label: 'Signed up' },
+    rejected: { tone: 'danger', label: 'Rejected' },
   };
 
   const s = styles[status] || styles.pending;
@@ -389,7 +396,7 @@ function StatusBadge({ status, date }: { status: string; date?: string | null })
       <Badge tone={s.tone}>{s.label}</Badge>
       {date && (
         <span className="text-xs text-muted-foreground">
-          {new Date(date).toLocaleDateString()}
+          {shortDate(date)}
         </span>
       )}
     </div>
