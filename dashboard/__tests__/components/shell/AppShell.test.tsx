@@ -175,6 +175,21 @@ describe('AppShell', () => {
     expect(screen.getByTestId('search-spinner')).toBeInTheDocument();
   });
 
+  it('announces a running search to screen readers and spins only without reduced motion', () => {
+    renderShell([], { busy: true });
+    expect(screen.getByRole('status')).toHaveTextContent('Searching');
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
+    const spinner = screen.getByTestId('search-spinner');
+    expect(spinner).toHaveAttribute('aria-hidden', 'true');
+    expect(spinner.getAttribute('class')).toContain('motion-safe:animate-spin');
+    expect(spinner.getAttribute('class')).toContain('text-foreground');
+  });
+
+  it('has no status element when idle', () => {
+    renderShell();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('shows no spinner when no search is in flight', () => {
     renderShell();
     expect(screen.getByRole('searchbox')).not.toHaveAttribute('aria-busy');

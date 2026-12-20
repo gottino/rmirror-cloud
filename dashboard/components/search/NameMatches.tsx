@@ -15,7 +15,7 @@ export interface NameMatchesProps {
 
 export function NameMatches({ results, query, withHeading }: NameMatchesProps) {
   const [all, setAll] = useState(false);
-  if (results.length === 0) return <></>;
+  if (results.length === 0) return null;
   const shown = all ? results : results.slice(0, NAME_LIST_CAP);
 
   return (

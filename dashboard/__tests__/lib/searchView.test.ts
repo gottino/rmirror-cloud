@@ -89,6 +89,20 @@ describe('folderOf', () => {
     expect(folderOf('Journal')).toBe('');
     expect(folderOf(null)).toBe('');
   });
+  it('is empty for a top-level notebook and an empty path', () => {
+    expect(folderOf('')).toBe('');
+    expect(folderOf('Journal')).toBe('');
+  });
+  it('tolerates a leading slash and empty segments', () => {
+    expect(folderOf('/Test/Path')).toBe('Test');
+    expect(folderOf('/Journal')).toBe('');
+    expect(folderOf('House//Renovation/Kitchen')).toBe('House / Renovation');
+    expect(folderOf('House/Kitchen/')).toBe('House');
+  });
+  it('keeps trash and orphan prefixes as folders', () => {
+    expect(folderOf('🗑️ Trash/Old notes')).toBe('🗑️ Trash');
+    expect(folderOf('📁 Orphan')).toBe('');
+  });
 });
 
 describe('searchLead', () => {

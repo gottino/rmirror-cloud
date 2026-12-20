@@ -39,7 +39,7 @@ export function SearchHit({ result, query, now = new Date() }: SearchHitProps) {
         <Link href={`/notebooks/${id}`} className="hover:underline hover:underline-offset-4">
           <Marked segments={markQuery(name, query)} />
         </Link>
-        <span className="font-sans text-[14.5px] font-normal tracking-normal text-muted-foreground">
+        <span className="min-w-0 max-w-full break-words font-sans text-[14.5px] font-normal tracking-normal text-muted-foreground">
           {[folder, count].filter(Boolean).join(' / ')}
         </span>
       </h2>
@@ -66,7 +66,7 @@ export function SearchHit({ result, query, now = new Date() }: SearchHitProps) {
           </p>
         </Link>
       ))}
-      {total > pages.length && (
+      {total > Math.min(pages.length, PAGES_PER_HIT) && (
         <Link href={`/notebooks/${id}`} className="mt-2.5 inline-block text-[14.5px] text-foreground underline underline-offset-4">
           All {total} matching pages in {name}
         </Link>

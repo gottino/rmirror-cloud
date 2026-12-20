@@ -46,26 +46,24 @@ export function SearchView({
 
   return (
     <div>
-      <div
-        role="tablist"
-        aria-label="When"
-        className="mb-6 flex flex-wrap gap-x-4 border-b border-border sm:mb-[34px] sm:gap-x-[26px]"
-      >
-        {RANGES.map((r) => (
-          <button
-            key={r.key}
-            type="button"
-            role="tab"
-            aria-selected={range === r.key}
-            onClick={() => onRange(r.key)}
-            className={cn(
-              '-mb-px border-b-2 pb-2.5 font-display text-[15px] font-medium leading-none sm:text-base',
-              range === r.key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground',
-            )}
-          >
-            {r.label}
-          </button>
-        ))}
+      <div className="mb-6 flex flex-wrap gap-x-4 border-b border-border sm:mb-[34px] sm:gap-x-[26px]">
+        <div role="tablist" aria-label="When" className="flex flex-wrap gap-x-4 sm:gap-x-[26px]">
+          {RANGES.map((r) => (
+            <button
+              key={r.key}
+              type="button"
+              role="tab"
+              aria-selected={range === r.key}
+              onClick={() => onRange(r.key)}
+              className={cn(
+                '-mb-px border-b-2 pb-2.5 font-display text-[15px] font-medium leading-none sm:text-base',
+                range === r.key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground',
+              )}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={onClear}
@@ -101,7 +99,7 @@ export function SearchView({
         <SearchHit key={r.notebook_id} result={r} query={query} now={now} />
       ))}
 
-      <NameMatches results={nameOnly} query={query} withHeading={withPages.length > 0} />
+      <NameMatches key={query} results={nameOnly} query={query} withHeading={withPages.length > 0} />
 
       {hasMore && (
         <p className="mt-6">

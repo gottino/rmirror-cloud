@@ -90,10 +90,14 @@ export function splitResults(results: SearchResult[]): { withPages: SearchResult
   return { withPages, nameOnly };
 }
 
-/** 'House/Renovation/Kitchen' -> 'House / Renovation' (the folders above the notebook). */
+/**
+ * 'House/Renovation/Kitchen' -> 'House / Renovation' (the folders above the notebook).
+ * The backend's full_path ends in the notebook's own name, so a top-level notebook has no folder.
+ * Null, empty, a leading slash and empty segments are tolerated.
+ */
 export function folderOf(fullPath: string | null): string {
   if (!fullPath) return '';
-  return fullPath.split('/').slice(0, -1).join(' / ');
+  return fullPath.split('/').filter(Boolean).slice(0, -1).join(' / ');
 }
 
 const WHEN: Record<SearchRange, string> = {

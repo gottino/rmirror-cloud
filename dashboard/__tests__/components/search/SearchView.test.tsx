@@ -180,4 +180,58 @@ describe('SearchView', () => {
     rerender(<SearchView {...props({ hasMore: true, loadingMore: true })} />);
     expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled();
   });
+
+  it('renders a snippet as literal text, never as HTML', () => {
+    const snippet = { text: '<script>x</script> &amp; oak', highlights: [[24, 27]] as [number, number][] };
+    const { container } = render(
+      <SearchView {...props({ results: [result({ matched_pages: [matched({ snippet })] })] })} />
+    );
+    expect(container.querySelector('script')).toBeNull();
+    expect(container.textContent).toContain('<script>x</script> &amp; oak');
+  });
+
+  it('links to all matching pages when more exist than are listed', () => {
+    const pages = Array.from({ length: 2 }, (_, i) => matched({ page_id: i + 1, page_number: i + 1 }));
+    render(<SearchView {...props({ results: [result({ matched_pages: pages, total_matched_pages: 9 })] })} />);
+    expect(screen.getByRole('link', { name: 'All 9 matching pages in Kitchen' })).toBeInTheDocument();
+  });
+
+  it('links to all matching pages when more than five are listed', () => {
+    const pages = Array.from({ length: 7 }, (_, i) => matched({ page_id: i + 1, page_number: i + 1 }));
+    render(<SearchView {...props({ results: [result({ matched_pages: pages, total_matched_pages: 7 })] })} />);
+    expect(screen.getByRole('link', { name: 'All 7 matching pages in Kitchen' })).toBeInTheDocument();
+  });
+
+  it('has no "all pages" link when every matching page is listed', () => {
+    const pages = Array.from({ length: 3 }, (_, i) => matched({ page_id: i + 1, page_number: i + 1 }));
+    render(<SearchView {...props({ results: [result({ matched_pages: pages, total_matched_pages: 3 })] })} />);
+    expect(screen.queryByRole('link', { name: /All \d+ matching pages/ })).toBeNull();
+  });
+
+  it('keeps Clear search outside the tablist', () => {
+    render(<SearchView {...props()} />);
+    const clear = screen.getByRole('button', { name: 'Clear search' });
+    expect(clear.closest('[role="tablist"]')).toBeNull();
+    expect(within(screen.getByRole('tablist')).getAllByRole('tab')).toHaveLength(4);
+  });
+
+  it('collapses the expanded name list when the query changes', () => {
+    const names = Array.from({ length: 10 }, (_, i) => nameOnly(i + 1));
+    const { rerender } = render(<SearchView {...props({ results: names })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 10' }));
+    expect(within(screen.getByTestId('name-matches')).getAllByRole('link')).toHaveLength(10);
+    rerender(<SearchView {...props({ results: names, query: 'oa' })} />);
+    expect(screen.getByRole('button', { name: 'Show all 10' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('name-matches')).getAllByRole('link')).toHaveLength(8);
+  });
+
+  it('renders exactly one h1', () => {
+    render(<SearchView {...props({ results: [result(), nameOnly(2)] })} />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('renders no notebook list for no name matches', () => {
+    render(<SearchView {...props()} />);
+    expect(screen.queryByTestId('name-matches')).toBeNull();
+  });
 });

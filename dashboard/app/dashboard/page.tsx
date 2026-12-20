@@ -13,7 +13,7 @@ import { useQuota } from '@/lib/quota-context';
 import { QuotaWarning } from '@/components/QuotaWarning';
 import { QuotaDisplay } from '@/components/QuotaDisplay';
 import { QuotaExceededModal } from '@/components/QuotaExceededModal';
-import { SearchResults } from '@/components/SearchResults';
+import { SearchView } from '@/components/search/SearchView';
 import { OnboardingChecklist, getDefaultOnboardingSteps } from '@/components/OnboardingChecklist';
 import { TermsAcceptanceModal } from '@/components/TermsAcceptanceModal';
 import { DeleteNotebookModal } from '@/components/DeleteNotebookModal';
@@ -22,7 +22,7 @@ import { shouldShowSetupWizard } from '@/lib/setupWizard';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui';
-import { cn } from '@/lib/cn';
+import { parseRange, rangeStart, type SearchRange } from '@/lib/searchView';
 import { groupByDate, homeContent, parseView, type LibraryView } from '@/lib/library';
 import { LibraryTabs } from '@/components/library/LibraryTabs';
 import { StreamView } from '@/components/stream/StreamView';
@@ -53,29 +53,13 @@ function DashboardContent() {
   const [searchLoadingMore, setSearchLoadingMore] = useState(false);
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
-  const [dateRange, setDateRange] = useState<'any' | 'week' | 'month' | 'year'>('any');
+  const [dateRange, setDateRange] = useState<SearchRange>(() => parseRange(searchParams.get('range')));
   const debounceTimer = useRef<NodeJS.Timeout>();
   const initializedFromUrl = useRef(false);
   // Incremented per new search so a late "load more" for an old query is dropped
   const searchGeneration = useRef(0);
   // Parameters of the search currently shown, reused by "load more"
   const lastSearchParams = useRef<{ query: string; parentUuid?: string; dateFrom?: string } | null>(null);
-
-  // Helper to convert date range to ISO date string
-  const getDateFromRange = useCallback((range: 'any' | 'week' | 'month' | 'year'): string | undefined => {
-    if (range === 'any') return undefined;
-    const now = new Date();
-    switch (range) {
-      case 'week':
-        return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-      case 'month':
-        return new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-      case 'year':
-        return new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString();
-      default:
-        return undefined;
-    }
-  }, []);
 
   // Development mode bypass
   const isDevelopmentMode = isDevAuthMode();
@@ -147,7 +131,7 @@ function DashboardContent() {
 
   // Update the URL without triggering navigation. Everything not named here (?view=, ?setup=)
   // stays; `folder` is the last uuid of `folderPath`, `null` for the top level.
-  const updateUrlParams = useCallback((changes: { query?: string; range?: 'any' | 'week' | 'month' | 'year'; folderPath?: string[] }) => {
+  const updateUrlParams = useCallback((changes: { query?: string; range?: SearchRange; folderPath?: string[] }) => {
     // Read the live URL, not the render's searchParams: a debounced call must not undo a later change
     const params = new URLSearchParams(window.location.search);
     const set = (key: string, value: string | undefined) => (value ? params.set(key, value) : params.delete(key));
@@ -169,7 +153,7 @@ function DashboardContent() {
   }, [loading, error, notebooksQuery.data, folderParam, currentFolderPath, updateUrlParams]);
 
   // Execute search (extracted for reuse)
-  const executeSearch = useCallback(async (query: string, range?: 'any' | 'week' | 'month' | 'year') => {
+  const executeSearch = useCallback(async (query: string, range?: SearchRange) => {
     const generation = ++searchGeneration.current;
     setSearchLoading(true);
     setSearchFailed(false);
@@ -179,10 +163,8 @@ function DashboardContent() {
     try {
       const token = await getToken();
 
-      if (!token) {
-        console.error('No auth token available');
-        return;
-      }
+      // Throwing ends in the failed state; returning here would leave "Searching…" up for good
+      if (!token) throw new Error('No auth token available');
 
       // Get current folder UUID for scoped search
       const currentFolderUuid = currentFolderPath.length > 0
@@ -195,7 +177,7 @@ function DashboardContent() {
       const searchParamsForQuery = {
         query,
         parentUuid: currentFolderUuid,
-        dateFrom: getDateFromRange(effectiveRange),
+        dateFrom: rangeStart(effectiveRange),
       };
       const results = await searchNotebooks(token, query, {
         limit: SEARCH_PAGE_SIZE,
@@ -213,7 +195,7 @@ function DashboardContent() {
     } finally {
       setSearchLoading(false);
     }
-  }, [getToken, currentFolderPath, dateRange, getDateFromRange]);
+  }, [getToken, currentFolderPath, dateRange]);
 
   // Fetch the next page of search results (same query, folder and date filter)
   const loadMoreSearchResults = useCallback(async () => {
@@ -274,6 +256,9 @@ function DashboardContent() {
     updateUrlParams({ query: '', range: 'any' });
   };
 
+  // Drops the folder filter; the folder-change effect below then runs the same query again
+  const searchAllNotebooks = () => setCurrentFolderPath([]);
+
   const setView = (next: LibraryView) => {
     const params = new URLSearchParams(searchParams.toString());
     if (next === 'stream') params.delete('view');
@@ -282,7 +267,7 @@ function DashboardContent() {
   };
 
   // Handle date range filter change
-  const handleDateRangeChange = (range: 'any' | 'week' | 'month' | 'year') => {
+  const handleDateRangeChange = (range: SearchRange) => {
     setDateRange(range);
     if (searchQuery.length >= 2) {
       updateUrlParams({ query: searchQuery, range });
@@ -303,7 +288,7 @@ function DashboardContent() {
   // Restore search state from URL params (for back button navigation)
   useEffect(() => {
     const urlQuery = searchParams.get('q') || '';
-    const urlRange = (searchParams.get('range') || 'any') as 'any' | 'week' | 'month' | 'year';
+    const urlRange = parseRange(searchParams.get('range'));
 
     // Only restore if URL has search params and we haven't initialized yet
     // or if URL params changed (back/forward navigation)
@@ -378,6 +363,9 @@ function DashboardContent() {
       ? findNodeByUuid(tree, currentFolderPath[currentFolderPath.length - 1])?.visible_name ?? ''
       : '';
 
+  // The scope shown in the search lead: the folder's name, null at the top level
+  const searchFolderName = folderName || null;
+
   if (loading) {
     return (
       <AppShell
@@ -421,20 +409,7 @@ function DashboardContent() {
         {/* Header */}
         <header className="bg-card shadow-sm sticky top-0 z-30 border-b border-border">
           <div className="max-w-full mx-auto px-6 lg:px-8 py-4">
-            <div className="flex min-h-10 items-center justify-between gap-4">
-              {/* Date filter chips - shown when in search mode */}
-              <div className="flex gap-2">
-                {isSearchMode && (['any', 'week', 'month', 'year'] as const).map((range) => (
-                  <button
-                    key={range}
-                    onClick={() => handleDateRangeChange(range)}
-                    className={cn('px-3 py-1 rounded-full text-caption transition-colors font-medium', dateRange === range ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground border border-border')}
-                  >
-                    {range === 'any' ? 'Any time' : `Last ${range}`}
-                  </button>
-                ))}
-              </div>
-
+            <div className="flex min-h-10 items-center justify-end gap-4">
               {/* Quota Display */}
               <QuotaDisplay variant="compact" onQuotaExceeded={() => setShowQuotaModal(true)} />
             </div>
@@ -442,7 +417,7 @@ function DashboardContent() {
         </header>
         <main className="flex-1 overflow-y-auto px-6 lg:px-8 py-8">
           {/* Onboarding Checklist (only after first sync, trimmed to post-sync steps) */}
-          {onboarding && !onboarding.onboarding_dismissed && !isSearchMode && !showWizard && notebooks.length > 0 && (
+          {onboarding && !onboarding.onboarding_dismissed && !searchActive && !showWizard && notebooks.length > 0 && (
             <div className="mb-6">
               <OnboardingChecklist
                 steps={getDefaultOnboardingSteps({
@@ -455,18 +430,22 @@ function DashboardContent() {
           )}
 
           {content === 'search' && searchResults ? (
-            <SearchResults
+            <SearchView
               results={searchResults.results}
-              query={searchResults.query}
-              totalResults={searchResults.total_results}
               hasMore={searchResults.has_more}
-              onLoadMore={loadMoreSearchResults}
+              query={searchResults.query}
+              folderName={searchFolderName}
+              range={dateRange}
               loadingMore={searchLoadingMore}
+              onRange={handleDateRangeChange}
+              onClear={clearSearch}
+              onSearchAllNotebooks={searchAllNotebooks}
+              onLoadMore={loadMoreSearchResults}
             />
           ) : content === 'searching' ? (
-            <p role="status" className="text-muted-foreground">Searching…</p>
+            <p role="status" className="text-base text-muted-foreground sm:text-lg">Searching…</p>
           ) : content === 'search-error' ? (
-            <p role="alert" className="text-status-wait">
+            <p role="alert" className="text-base text-status-wait sm:text-lg">
               The search didn’t work.{' '}
               <button type="button" onClick={clearSearch} className="underline underline-offset-4">
                 Clear the search
