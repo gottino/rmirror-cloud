@@ -212,6 +212,20 @@ export function MyComponent() {
    - Project uses **Tailwind only** - no CSS modules
    - Global styles in `app/globals.css`
 
+6. **Shell and main**:
+   - Every signed-in page renders inside `AppShell` (`components/shell/AppShell.tsx`), which owns the one scrolling, padded `<main>`
+   - Pages add no `<main>` and no page padding
+
+7. **Screen titles and load errors**:
+   - `ScreenTitle` (`components/ui/ScreenTitle.tsx`) is the one h1 per screen; a test fails on a hand-styled h1
+   - `LoadError` (`components/ui/LoadError.tsx`) is the one load error: a plain line with "Try again", never the raw error
+
+8. **Dates**:
+   - Day and month dates are formatted only through `lib/dates.ts` (day before month)
+   - Backend timestamps go through `parseServerDate` (`lib/serverDate.ts`) first: the backend sends naive UTC
+
+9. **Plan and quota wording**: comes from `lib/plan.ts` (`quotaState`, `planLabel`)
+
 ## Integration with Backend
 
 The dashboard is tightly coupled with the backend API. When working on features that involve backend changes:

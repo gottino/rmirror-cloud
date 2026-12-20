@@ -74,6 +74,8 @@ poetry run pytest tests/test_specific.py           # Run specific test file
 poetry run pytest -v                               # Verbose output
 ```
 
+The shared `db` fixture (`backend/tests/conftest.py`) uses in-memory SQLite unless `TEST_DB_URL` points at an empty, throwaway PostgreSQL database; CI runs the Stream, todo-sync and webhook test modules that way (step "Todo, Stream and webhook tests on PostgreSQL" in `.github/workflows/ci.yml`).
+
 ### Agent (Python)
 
 ```bash
@@ -306,6 +308,11 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 - **API URL**: Must use `process.env.NEXT_PUBLIC_API_URL` (prefixed with NEXT_PUBLIC_; it already includes `/api/v1`, e.g. `http://localhost:8000/v1` locally)
 - **Protected routes**: See `middleware.ts` - everything except `/`, `/sign-in`, `/sign-up`, `/legal` and `/agent` requires sign-in (so `/todos`, the Todos screen, needs no middleware change)
 - **Connections**: they live at `/integrations`. The old setup pages (`/integrations/notion/setup?type=todos`, `/integrations/todoist/setup`) only redirect to `/integrations?pick=notion|notion-todos|todoist`, which opens the picker in the row; the OAuth callbacks (`app/integrations/OAuthCallback.tsx`) return there too. Old links in sent emails rely on those redirects.
+- **Shell**: every signed-in page renders inside `AppShell` (`dashboard/components/shell/AppShell.tsx`), which owns the single scrolling, padded `<main>`; pages must not add their own `<main>` or page padding
+- **Screen titles**: use `ScreenTitle` (`dashboard/components/ui/ScreenTitle.tsx`), one h1 per screen; a test fails on a hand-styled h1
+- **Load errors**: use `LoadError` (`dashboard/components/ui/LoadError.tsx`): one plain line with "Try again", never the raw error
+- **Dates**: day and month dates are formatted only through `dashboard/lib/dates.ts` (day before month); backend timestamps go through `parseServerDate` (`dashboard/lib/serverDate.ts`) first, because the backend sends naive UTC
+- **Plan and quota wording**: comes from `dashboard/lib/plan.ts` (`quotaState`, `planLabel`)
 - **Quota errors**: Handle 402 status code, show `QuotaExceededModal`
 
 ## Deployment
