@@ -11,6 +11,18 @@ export const metadata: Metadata = {
 
 type Token = { name: string; value: string; usage: string };
 
+// The palette by role: the token that plays each part, in the words the design uses.
+const ROLES: { role: string; token: string }[] = [
+  { role: 'Ink', token: 'foreground' },
+  { role: 'Soft', token: 'muted-foreground' },
+  { role: 'Paper', token: 'background' },
+  { role: 'Chrome', token: 'muted' },
+  { role: 'Raised', token: 'card' },
+  { role: 'Line', token: 'border' },
+  { role: 'Sent', token: 'status-sent' },
+  { role: 'Wait', token: 'status-wait' },
+];
+
 function Section({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-4">
@@ -23,7 +35,7 @@ function Section({ title, intro, children }: { title: string; intro?: string; ch
   );
 }
 
-function Swatch({ token }: { token: Token }) {
+function Swatch({ token, role }: { token: Token; role: string }) {
   return (
     <div className="flex gap-3">
       <div
@@ -31,7 +43,9 @@ function Swatch({ token }: { token: Token }) {
         style={{ background: `var(--${token.name})` }}
       />
       <div className="min-w-0">
-        <p className="text-body-sm font-semibold text-foreground">{token.name}</p>
+        <p className="text-body-sm font-semibold text-foreground">
+          {role} <span className="font-mono font-normal text-muted-foreground">{token.name}</span>
+        </p>
         <p className="font-mono text-caption text-muted-foreground">{token.value}</p>
         <p className="text-caption text-muted-foreground">{token.usage}</p>
       </div>
@@ -53,6 +67,10 @@ function Demo({ name, rule, children }: { name: string; rule: string; children: 
 
 export default function StyleguidePage() {
   const styles = tokens.type.groups.flatMap((group) => group.styles);
+  const swatches = ROLES.flatMap(({ role, token }) => {
+    const found = (tokens.color.tokens as Token[]).find((t) => t.name === token);
+    return found ? [{ role, token: found }] : [];
+  });
 
   return (
     <div className="min-h-screen bg-background">
@@ -61,10 +79,10 @@ export default function StyleguidePage() {
         subtitle="Every token and shared component. Source: design/tokens.json and components/ui."
       />
       <main className="mx-auto max-w-5xl space-y-12 px-6 py-12">
-        <Section title="Colour" intro="Use the token, never the hex. Text colours name the grounds they are legible on.">
+        <Section title="Colour" intro="Ink on paper, with two status colours. Use the token, never the hex.">
           <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
-            {tokens.color.tokens.map((token) => (
-              <Swatch key={token.name} token={token} />
+            {swatches.map(({ role, token }) => (
+              <Swatch key={role} role={role} token={token} />
             ))}
           </div>
         </Section>
@@ -100,7 +118,7 @@ export default function StyleguidePage() {
                 <p className="w-32 shrink-0 font-mono text-caption text-muted-foreground">
                   {token.name} · {token.value}
                 </p>
-                <div className="h-3 rounded-tile bg-terracotta" style={{ width: token.value }} />
+                <div className="h-3 rounded-tile bg-primary" style={{ width: token.value }} />
                 <p className="text-caption text-muted-foreground">{token.usage}</p>
               </div>
             ))}
@@ -152,7 +170,7 @@ export default function StyleguidePage() {
             <Demo name="Badge" rule="Always a word, never colour alone.">
               <div className="flex flex-wrap items-center gap-3">
                 <Badge tone="success" dot>Completed</Badge>
-                <Badge tone="warning" dot>OCR pending</Badge>
+                <Badge tone="warning" dot>Transcribing</Badge>
                 <Badge tone="danger" dot>Failed</Badge>
                 <Badge tone="neutral" dot>Not synced</Badge>
                 <Badge tone="success" solid>Active</Badge>
@@ -165,10 +183,10 @@ export default function StyleguidePage() {
               <Card className="max-w-md">
                 <CardTitle>Data export</CardTitle>
                 <CardDescription>
-                  Download a ZIP file containing all your notebooks as PDFs and OCR text files.
+                  Download a ZIP file containing all your notebooks as PDFs and transcribed text files.
                 </CardDescription>
                 <CardInset className="mt-4">
-                  <p className="text-label uppercase text-muted-foreground">Monthly quota</p>
+                  <p className="text-label text-muted-foreground">Monthly quota</p>
                   <p className="text-body-sm">7 / 30 pages used</p>
                 </CardInset>
               </Card>
@@ -189,7 +207,6 @@ export default function StyleguidePage() {
             <Demo name="PageHeader" rule="Title, one line of description, at most one action. See the top of this page.">
               <div className="overflow-hidden rounded-card border border-border">
                 <PageHeader
-                  className="static"
                   title="Integrations"
                   subtitle="Connect your rMirror notebooks and todos to external services"
                   action={<Button>Sync now</Button>}

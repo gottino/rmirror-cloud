@@ -36,6 +36,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         aria-describedby={message ? messageId : undefined}
         className={cn(
           'rounded-control border bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground',
+          'focus:ring-1 focus:ring-ring',
           'disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-text',
           error ? 'border-destructive' : 'border-input',
           className,

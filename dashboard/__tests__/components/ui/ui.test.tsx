@@ -27,7 +27,7 @@ describe('Button', () => {
   });
 
   it('shares its classes with non-button elements', () => {
-    expect(buttonClasses('danger', 'sm', 'w-full')).toMatch(/bg-destructive.*px-3.*w-full/);
+    expect(buttonClasses('danger', 'sm', 'w-full')).toMatch(/bg-status-wait.*px-3.*w-full/);
   });
 });
 
@@ -44,18 +44,20 @@ describe('Card', () => {
 });
 
 describe('Badge', () => {
-  it('pairs a soft ground with deep text', () => {
-    render(<Badge tone="success">Completed</Badge>);
-    const { className } = screen.getByText('Completed');
-    expect(className).toContain('bg-sage-green-light');
-    expect(className).toContain('text-sage-deep');
+  it('uses the status colours for success', () => {
+    render(<Badge tone="success">Sent</Badge>);
+    expect(screen.getByText('Sent').className).toContain('bg-status-sent-bg');
+    expect(screen.getByText('Sent').className).toContain('text-status-sent');
   });
 
-  it('never puts white text on light sage when solid', () => {
+  it('is never upper case, solid or not', () => {
     render(<Badge tone="success" solid>Active</Badge>);
-    const { className } = screen.getByText('Active');
-    expect(className).toContain('bg-success');
-    expect(className).not.toContain('bg-sage-green ');
+    expect(screen.getByText('Active').className).not.toMatch(/uppercase|tracking-wider/);
+  });
+
+  it('uses terracotta text for a problem', () => {
+    render(<Badge tone="danger">Failed</Badge>);
+    expect(screen.getByText('Failed').className).toContain('text-status-wait');
   });
 
   it('hides the decorative dot from assistive technology', () => {

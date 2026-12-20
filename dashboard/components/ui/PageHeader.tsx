@@ -12,16 +12,16 @@ export interface PageHeaderProps {
   className?: string;
 }
 
-/** The sticky bar at the top of every signed-in page. Its title is the page's only `<h1>`. */
+/** The header at the top of every signed-in page. Its title is the page's only `<h1>`. */
 export function PageHeader({ title, subtitle, leading, action, className }: PageHeaderProps) {
   return (
-    <header className={cn('sticky top-0 z-30 border-b border-border bg-card px-6 py-4', className)}>
+    <header className={cn('px-6 py-4', className)}>
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           {leading}
           <div className="min-w-0">
-            <h1 className="text-h2 text-foreground">{title}</h1>
-            {subtitle && <p className="text-body-sm text-muted-foreground">{subtitle}</p>}
+            <h1 className="font-display text-[30px] font-bold leading-none tracking-tight text-foreground">{title}</h1>
+            {subtitle && <p className="mt-2 text-body-sm text-muted-foreground">{subtitle}</p>}
           </div>
         </div>
         {action}

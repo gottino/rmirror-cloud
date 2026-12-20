@@ -15,9 +15,9 @@ const variants: Record<ButtonVariant, string> = {
   primary: 'border-transparent bg-primary text-primary-foreground hover:bg-primary-hover',
   secondary: 'border-input bg-card text-foreground hover:bg-muted',
   ghost: 'border-transparent bg-transparent text-foreground hover:bg-muted',
-  danger: 'border-transparent bg-destructive text-destructive-foreground enabled:hover:brightness-90',
+  danger: 'border-transparent bg-status-wait text-primary-foreground hover:brightness-90',
   // A destructive action that sits among other actions (Disconnect, Remove).
-  'danger-soft': 'border-transparent bg-destructive-light text-destructive-text hover:bg-destructive-lighter',
+  'danger-soft': 'border-input bg-background text-status-wait hover:bg-muted',
 };
 
 const sizes: Record<ButtonSize, string> = {

@@ -25,6 +25,8 @@
     { "fg": "ring", "bg": "card", "min": 3 },
     { "fg": "status-sent", "bg": "status-sent-bg", "min": 4.5 },
     { "fg": "status-wait", "bg": "background", "min": 4.5 },
+    { "fg": "primary-foreground", "bg": "status-sent", "min": 4.5 },
+    { "fg": "primary-foreground", "bg": "status-wait", "min": 4.5 },
     { "fg": "muted-foreground", "bg": "muted", "min": 4.5 },
     { "fg": "foreground", "bg": "muted", "min": 4.5 },
     { "fg": "foreground", "bg": "secondary", "min": 4.5 }
