@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Hanken_Grotesk } from "next/font/google";
 import { ClerkProvider } from '@clerk/nextjs'
-import Script from 'next/script'
 import { AnalyticsIdentify } from '@/components/AnalyticsIdentify'
+import { UmamiScript } from '@/components/UmamiScript'
 import { QuotaProvider } from '@/lib/quota-context'
 import tokens from "@/design/tokens.json";
 import "./tokens.css";
@@ -86,14 +86,7 @@ export default function RootLayout({
             {children}
           </QuotaProvider>
           <AnalyticsIdentify />
-          {process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID && (
-            <Script
-              async
-              src={`${process.env.NEXT_PUBLIC_UMAMI_URL}/script.js`}
-              data-website-id={process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID}
-              strategy="afterInteractive"
-            />
-          )}
+          <UmamiScript />
         </body>
       </html>
     </ClerkProvider>
