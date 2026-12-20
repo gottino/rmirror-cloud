@@ -42,7 +42,7 @@ vi.mock('@/lib/api', async (orig) => ({
     id: 7, visible_name: 'Journal', notebook_uuid: 'nb', created_at: '2026-11-01T10:00:00', last_synced_at: '2026-11-16T10:00:00',
     page_counts: { total_pages: 0, not_synced_pages: 0 }, destinations: [],
   })),
-  getNotebookPages: vi.fn(async () => ({ pages: [], total: 0, offset: 0, limit: 20, has_more: false })),
+  getNotebookPages: vi.fn(async () => ({ items: [], total: 0, offset: 0, limit: 20, has_more: false })),
   getIntegrations: vi.fn(async () => []),
   getAccountDataSummary: vi.fn(async () => ({ notebooks: 1, pages: 2, files: 0, integrations: [], member_since: null, subscription: 'free' })),
   getAdminUsers: vi.fn(async () => ({ users: [], total: 0 })),
