@@ -12,6 +12,7 @@ import {
   type WaitlistEntry,
   type WaitlistAdminResponse,
 } from '@/lib/api';
+import { AppShell } from '@/components/shell/AppShell';
 import AdminUsersTab from './AdminUsersTab';
 import { Badge, Button, buttonClasses, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
@@ -152,7 +153,8 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <AppShell>
+      <main className="flex-1 overflow-auto">
       <div className="max-w-6xl mx-auto px-6 py-8">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
@@ -368,7 +370,8 @@ export default function AdminPage() {
           </>
         )}
       </div>
-    </div>
+      </main>
+    </AppShell>
   );
 }
 

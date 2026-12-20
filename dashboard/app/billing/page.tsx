@@ -1,24 +1,16 @@
 'use client';
 
-import { useAuth } from '@clerk/nextjs';
-import { isDevAuthMode } from '@/lib/useApiToken';
-import UserMenu from '@/components/UserMenu';
 import { useEffect } from 'react';
-import { CheckCircle, Menu } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { useQuota } from '@/lib/quota-context';
 import { QuotaDisplay } from '@/components/QuotaDisplay';
 import { ProTierInfoCard } from '@/components/ProTierInfoCard';
-import Sidebar from '@/components/Sidebar';
+import { AppShell } from '@/components/shell/AppShell';
 import { trackEvent } from '@/lib/analytics';
-import { useState } from 'react';
 import { Badge, Card, PageHeader } from '@/components/ui';
 
 export default function BillingPage() {
-  const { isSignedIn } = useAuth();
   const { quota, loading } = useQuota();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const isDevelopmentMode = isDevAuthMode();
 
   useEffect(() => {
     trackEvent({ name: 'billing_page_viewed' });
@@ -30,39 +22,13 @@ export default function BillingPage() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <AppShell>
 
       <main className="flex-1 overflow-auto">
         {/* Header */}
         <PageHeader
           title="Billing & Subscription"
           subtitle="Manage your quota and subscription tier"
-          leading={
-            <button
-              aria-label="Open menu"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 hover:bg-muted rounded-lg"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          }
-          action={
-            isDevelopmentMode ? (
-              <div className="text-caption text-muted-foreground p-2 bg-muted rounded-control border border-border">
-                DEV MODE
-              </div>
-            ) : (
-              isSignedIn && <UserMenu />
-            )
-          }
         />
 
         {/* Content */}
@@ -148,6 +114,6 @@ export default function BillingPage() {
           )}
         </div>
       </main>
-    </div>
+    </AppShell>
   );
 }

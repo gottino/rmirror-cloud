@@ -2,10 +2,8 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useApiToken } from '@/lib/useApiToken';
-import UserMenu from '@/components/UserMenu';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Menu } from 'lucide-react';
-import Sidebar from '@/components/Sidebar';
+import { AppShell } from '@/components/shell/AppShell';
 import {
   listNotionDatabases,
   listNotionPages,
@@ -22,7 +20,6 @@ function NotionSetupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const databaseType = (searchParams.get('type') as 'notebooks' | 'todos') || 'notebooks';
-  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [step, setStep] = useState<'choose' | 'select' | 'create'>('choose');
   const [databases, setDatabases] = useState<NotionDatabase[]>([]);
@@ -123,32 +120,13 @@ function NotionSetupContent() {
       : 'Set up a Notion database to sync your notebooks';
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-      {/* Overlay for mobile */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <AppShell>
 
       <main className="flex-1 overflow-auto">
         {/* Header */}
         <PageHeader
           title={<>{title} Setup</>}
           subtitle={description}
-          leading={
-            <button
-              aria-label="Open menu"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 hover:bg-muted rounded-lg"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          }
-          action={<UserMenu />}
         />
 
         {/* Content */}
@@ -299,7 +277,7 @@ function NotionSetupContent() {
           </div>
         </div>
       </main>
-    </div>
+    </AppShell>
   );
 }
 

@@ -1,0 +1,216 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useAuth } from '@clerk/nextjs';
+import { useMemo, type Ref } from 'react';
+import type { NotebookTreeNode } from '@/lib/api';
+import { folderFilter } from '@/lib/folders';
+import { useQuota } from '@/lib/quota-context';
+import { useAgentStatus } from '@/lib/useAgentStatus';
+import { describeAgentActivity } from '@/lib/agentActivity';
+import { isDevAuthMode } from '@/lib/useApiToken';
+import { SETUP_WIZARD_HREF } from '@/components/AgentStatusPanel';
+import UserMenu from '@/components/UserMenu';
+import { Wordmark } from '@/components/Wordmark';
+import { cn } from '@/lib/cn';
+
+export interface SidebarNavProps {
+  filter?: { tree: NotebookTreeNode[]; path: string[]; onChange: (path: string[]) => void };
+  search?: { value: string; onChange: (q: string) => void };
+  searchRef?: Ref<HTMLInputElement>;
+  /** Called after a navigation or a search was submitted, so the drawer can close. */
+  onNavigate?: () => void;
+}
+
+const itemClass = (current: boolean) =>
+  cn(
+    'flex w-full items-baseline justify-between gap-2.5 rounded-tile px-2.5 py-[7px] text-left text-body-sm',
+    current ? 'bg-secondary font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground',
+  );
+
+const countClass = 'text-[13px] tabular-nums';
+
+/** Everything inside the sidebar: wordmark, search, folder filter, Connections, usage and account. */
+export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNavProps) {
+  const pathname = usePathname() ?? '';
+  const { isSignedIn } = useAuth();
+  const { quota } = useQuota();
+  const isDevelopmentMode = isDevAuthMode()
+    && typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  const agentStatus = useAgentStatus({ enabled: !!(isDevelopmentMode || isSignedIn), pollMs: 60000 });
+
+  const model = useMemo(
+    () => (filter ? folderFilter(filter.tree, filter.path) : null),
+    [filter],
+  );
+  const rootTotal = useMemo(
+    () => (filter ? folderFilter(filter.tree, []).total : null),
+    [filter],
+  );
+
+  const choose = (path: string[]) => {
+    filter?.onChange(path);
+    onNavigate?.();
+  };
+
+  const filtered = !!model && model.crumbs.length > 0;
+  const searchPlaceholder = filtered ? `Search in ${model!.crumbs[model!.crumbs.length - 1].name}` : 'Search your notes';
+  const activity = agentStatus ? describeAgentActivity(agentStatus) : null;
+  const macConnected = activity !== null && activity.kind !== 'not-set-up';
+  const macStale = activity?.kind === 'active' && activity.stale;
+
+  const limited = quota && quota.limit >= 0;
+  const quotaPercent = quota && limited ? Math.min(100, Math.max(0, (quota.used / Math.max(quota.limit, 1)) * 100)) : 0;
+
+  return (
+    <>
+      <Link href="/dashboard" onClick={onNavigate} className="px-2.5 text-foreground">
+        <Wordmark />
+      </Link>
+
+      {search && (
+        <input
+          ref={searchRef}
+          type="search"
+          aria-label="Search"
+          autoComplete="off"
+          placeholder={searchPlaceholder}
+          value={search.value}
+          onChange={(e) => search.onChange(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') onNavigate?.(); }}
+          className="w-full rounded-control border border-input bg-background px-3 py-[9px] text-body-sm text-foreground placeholder:text-muted-foreground"
+        />
+      )}
+
+      <nav aria-label="Notebooks" className="flex flex-col gap-1">
+        {filter && model ? (
+          <>
+            <button
+              type="button"
+              onClick={() => choose([])}
+              aria-current={model.crumbs.length === 0 ? 'page' : undefined}
+              className={itemClass(model.crumbs.length === 0)}
+            >
+              All notebooks
+              <span className={countClass}>{rootTotal}</span>
+            </button>
+
+            {filtered && (
+              <p className="flex flex-wrap gap-x-1.5 px-2.5 pt-0.5 text-[13px] text-muted-foreground">
+                {model.crumbs.map((crumb, index) => {
+                  const last = index === model.crumbs.length - 1;
+                  return last ? (
+                    <b key={crumb.uuid} className="font-semibold text-foreground">{crumb.name}</b>
+                  ) : (
+                    <span key={crumb.uuid} className="inline-flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => choose(filter.path.slice(0, index + 1))}
+                        className="underline underline-offset-[3px] hover:text-foreground"
+                      >
+                        {crumb.name}
+                      </button>
+                      <span aria-hidden="true">/</span>
+                    </span>
+                  );
+                })}
+              </p>
+            )}
+
+            {model.folders.map((folder) => (
+              <button
+                key={folder.uuid}
+                type="button"
+                onClick={() => choose([...filter.path, folder.uuid])}
+                className={itemClass(false)}
+              >
+                <span className="truncate">{folder.name}</span>
+                <span className={countClass}>{folder.count}</span>
+              </button>
+            ))}
+
+            {filtered && model.folders.length === 0 && (
+              <p className="px-2.5 py-1 text-body-sm text-muted-foreground">No subfolders</p>
+            )}
+          </>
+        ) : (
+          <Link
+            href="/dashboard"
+            onClick={onNavigate}
+            aria-current={pathname === '/dashboard' ? 'page' : undefined}
+            className={itemClass(pathname === '/dashboard')}
+          >
+            All notebooks
+          </Link>
+        )}
+      </nav>
+
+      <div className="border-t border-border pt-3.5">
+        <Link
+          href="/integrations"
+          onClick={onNavigate}
+          aria-current={pathname.startsWith('/integrations') ? 'page' : undefined}
+          className={itemClass(pathname.startsWith('/integrations'))}
+        >
+          Connections
+        </Link>
+      </div>
+
+      <div className="mt-auto px-2.5 text-[13px]">
+        {quota && (
+          <p className="text-muted-foreground" data-testid="quota-line">
+            {limited
+              ? `${quota.used} of ${quota.limit} pages transcribed this month`
+              : `${quota.used} pages transcribed this month`}
+            {limited && (
+              <span
+                role="progressbar"
+                aria-label="Pages transcribed this month"
+                aria-valuemin={0}
+                aria-valuemax={quota.limit}
+                aria-valuenow={Math.min(quota.used, quota.limit)}
+                className="mt-[7px] block h-1 rounded-sm bg-border"
+              >
+                <span
+                  className={cn('block h-full rounded-sm', quota.is_exhausted ? 'bg-status-wait' : 'bg-foreground')}
+                  style={{ width: `${quotaPercent}%` }}
+                />
+              </span>
+            )}
+          </p>
+        )}
+
+        {activity && (
+          <p className="mt-4 text-muted-foreground" data-testid="mac-app">
+            <b className="block font-semibold text-foreground">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'mr-[7px] inline-block h-[7px] w-[7px] rounded-full align-[1px]',
+                  !macConnected ? 'border border-input' : macStale ? 'bg-status-wait' : 'bg-status-sent',
+                )}
+              />
+              {macConnected ? 'Mac app connected' : 'Mac app not connected'}
+            </b>
+            {!macConnected && (
+              <Link href={SETUP_WIZARD_HREF} onClick={onNavigate} className="underline underline-offset-[3px] hover:text-foreground">
+                Set up the Mac app
+              </Link>
+            )}
+            {activity.kind === 'no-activity' && 'No activity yet'}
+            {activity.kind === 'active' && (macStale ? 'No recent activity' : activity.label)}
+          </p>
+        )}
+
+        <div className="mt-3.5 border-t border-border pt-3.5">
+          {isDevelopmentMode ? (
+            <p className="text-caption text-muted-foreground">Dev mode</p>
+          ) : (
+            isSignedIn && <UserMenu />
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

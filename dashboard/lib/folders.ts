@@ -1,0 +1,103 @@
+import type { NotebookTreeNode } from '@/lib/api';
+
+// Check if a folder contains any notebooks in its hierarchy
+export function folderHasNotebooks(node: NotebookTreeNode): boolean {
+  // If this is a notebook itself
+  if (!node.is_folder && node.document_type === 'notebook') {
+    return true;
+  }
+
+  // Check children recursively
+  if (node.children && node.children.length > 0) {
+    return node.children.some(child => folderHasNotebooks(child));
+  }
+
+  return false;
+}
+
+// Get all notebooks from a node and its descendants
+export function getNotebooksFromNode(node: NotebookTreeNode): NotebookTreeNode[] {
+  const results: NotebookTreeNode[] = [];
+
+  if (!node.is_folder && node.document_type === 'notebook') {
+    results.push(node);
+  }
+
+  if (node.children && node.children.length > 0) {
+    for (const child of node.children) {
+      results.push(...getNotebooksFromNode(child));
+    }
+  }
+
+  return results;
+}
+
+// Get all notebooks from an array of nodes
+export function getAllNotebooks(nodes: NotebookTreeNode[]): NotebookTreeNode[] {
+  const results: NotebookTreeNode[] = [];
+  for (const node of nodes) {
+    results.push(...getNotebooksFromNode(node));
+  }
+  return results;
+}
+
+// Get folders at a specific level that contain notebooks
+export function getFoldersWithNotebooks(nodes: NotebookTreeNode[]): NotebookTreeNode[] {
+  return nodes.filter(node => node.is_folder && folderHasNotebooks(node));
+}
+
+// Find a node by UUID in the tree
+export function findNodeByUuid(nodes: NotebookTreeNode[], uuid: string): NotebookTreeNode | null {
+  for (const node of nodes) {
+    if (node.notebook_uuid === uuid) {
+      return node;
+    }
+    if (node.children && node.children.length > 0) {
+      const found = findNodeByUuid(node.children, uuid);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+// Children of the folder at the end of `folderPath` (the tree root when empty)
+export function getCurrentFolderNodes(tree: NotebookTreeNode[], folderPath: string[]): NotebookTreeNode[] {
+  let currentNodes = tree;
+  for (const folderUuid of folderPath) {
+    const found = findNodeByUuid(currentNodes, folderUuid);
+    if (found && found.children) {
+      currentNodes = found.children;
+    } else {
+      return [];
+    }
+  }
+  return currentNodes;
+}
+
+/** Sidebar model for a folder path: crumbs, child folders with notebook counts, total in scope. */
+export function folderFilter(tree: NotebookTreeNode[], folderPath: string[]): {
+  crumbs: { uuid: string; name: string }[];
+  folders: { uuid: string; name: string; count: number }[];
+  total: number;
+} {
+  const crumbs: { uuid: string; name: string }[] = [];
+  let scope = tree;
+  for (const uuid of folderPath) {
+    const found = findNodeByUuid(scope, uuid);
+    if (!found) {
+      // Unknown folder: show the top level rather than an empty sidebar
+      return folderFilter(tree, []);
+    }
+    crumbs.push({ uuid: found.notebook_uuid, name: found.visible_name });
+    scope = found.children ?? [];
+  }
+  return {
+    crumbs,
+    folders: getFoldersWithNotebooks(scope).map(folder => ({
+      uuid: folder.notebook_uuid,
+      name: folder.visible_name,
+      count: getNotebooksFromNode(folder).length,
+    })),
+    total: getAllNotebooks(scope).length,
+  };
+}

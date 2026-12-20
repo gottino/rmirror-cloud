@@ -3,14 +3,13 @@
 import { useAuth } from '@clerk/nextjs';
 import { Suspense, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
-import { Search, X, Grid3x3, List, ChevronRight, BookOpen, Puzzle, Menu, Home as HomeIcon, Folder, Loader2, MessageSquare, Mail, Shield, BarChart3, Trash2 } from 'lucide-react';
-import UserMenu from '@/components/UserMenu';
+import { Search, X, Grid3x3, List, ChevronRight, BookOpen, Trash2 } from 'lucide-react';
+import { AppShell } from '@/components/shell/AppShell';
+import { findNodeByUuid, getAllNotebooks, getCurrentFolderNodes, getFoldersWithNotebooks } from '@/lib/folders';
 import SetupWizard from './components/SetupWizard';
 import { getNotebooksTree, searchNotebooks, getOnboardingProgress, dismissOnboarding, getLegalStatus, acceptTerms, type NotebookTree as NotebookTreeData, NotebookTreeNode, type SearchResponse, type OnboardingProgress, type LegalStatus } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
-import { useAgentStatus } from '@/lib/useAgentStatus';
 import { useQuota } from '@/lib/quota-context';
 import { QuotaWarning } from '@/components/QuotaWarning';
 import { QuotaDisplay } from '@/components/QuotaDisplay';
@@ -19,14 +18,12 @@ import { SearchResults } from '@/components/SearchResults';
 import { OnboardingChecklist, getDefaultOnboardingSteps } from '@/components/OnboardingChecklist';
 import { TermsAcceptanceModal } from '@/components/TermsAcceptanceModal';
 import { DeleteNotebookModal } from '@/components/DeleteNotebookModal';
-import { AgentStatusPanel } from '@/components/AgentStatusPanel';
 import { trackEvent } from '@/lib/analytics';
 import { shouldShowSetupWizard } from '@/lib/setupWizard';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/cn';
-import { memo } from 'react';
 
 // Group notebooks by date
 function groupNotebooksByDate(notebooks: NotebookTreeNode[]) {
@@ -76,109 +73,10 @@ function groupNotebooksByDate(notebooks: NotebookTreeNode[]) {
   return groups;
 }
 
-// Check if a folder contains any notebooks in its hierarchy
-function folderHasNotebooks(node: NotebookTreeNode): boolean {
-  // If this is a notebook itself
-  if (!node.is_folder && node.document_type === 'notebook') {
-    return true;
-  }
-
-  // Check children recursively
-  if (node.children && node.children.length > 0) {
-    return node.children.some(child => folderHasNotebooks(child));
-  }
-
-  return false;
-}
-
-// Get all notebooks from a node and its descendants
-function getNotebooksFromNode(node: NotebookTreeNode): NotebookTreeNode[] {
-  const results: NotebookTreeNode[] = [];
-
-  if (!node.is_folder && node.document_type === 'notebook') {
-    results.push(node);
-  }
-
-  if (node.children && node.children.length > 0) {
-    for (const child of node.children) {
-      results.push(...getNotebooksFromNode(child));
-    }
-  }
-
-  return results;
-}
-
-// Get all notebooks from an array of nodes
-function getAllNotebooks(nodes: NotebookTreeNode[]): NotebookTreeNode[] {
-  const results: NotebookTreeNode[] = [];
-  for (const node of nodes) {
-    results.push(...getNotebooksFromNode(node));
-  }
-  return results;
-}
-
-// Get folders at a specific level that contain notebooks
-function getFoldersWithNotebooks(nodes: NotebookTreeNode[]): NotebookTreeNode[] {
-  return nodes.filter(node => node.is_folder && folderHasNotebooks(node));
-}
-
-// Find a node by UUID in the tree
-function findNodeByUuid(nodes: NotebookTreeNode[], uuid: string): NotebookTreeNode | null {
-  for (const node of nodes) {
-    if (node.notebook_uuid === uuid) {
-      return node;
-    }
-    if (node.children && node.children.length > 0) {
-      const found = findNodeByUuid(node.children, uuid);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-// Children of the folder at the end of `folderPath` (the tree root when empty)
-function getCurrentFolderNodes(tree: NotebookTreeNode[], folderPath: string[]): NotebookTreeNode[] {
-  let currentNodes = tree;
-  for (const folderUuid of folderPath) {
-    const found = findNodeByUuid(currentNodes, folderUuid);
-    if (found && found.children) {
-      currentNodes = found.children;
-    } else {
-      return [];
-    }
-  }
-  return currentNodes;
-}
-
 const SEARCH_PAGE_SIZE = 20;
 
-// Memoized logo to prevent flickering during search
-const SidebarLogo = memo(function SidebarLogo({ onClose }: { onClose?: () => void }) {
-  return (
-    <div className="p-6 border-b border-border">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center">
-          <Image src="/rm-icon.png" alt="rMirror" width={32} height={32} className="mr-2 mt-[3px]" />
-          <h1 className="font-semibold text-foreground m-0 text-[1.375rem]">rMirror</h1>
-          <span className="font-bold text-primary-foreground bg-primary rounded-full uppercase tracking-wider text-[0.625rem] px-1.5 py-0.5 ml-1.5">Beta</span>
-        </div>
-        {onClose && (
-          <button
-            aria-label="Close menu"
-            onClick={onClose}
-            className="lg:hidden p-2 text-muted-foreground"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
-      </div>
-      <p className="text-body-sm text-muted-foreground mt-1">Cloud Sync</p>
-    </div>
-  );
-});
-
 function DashboardContent() {
-  const { isSignedIn, userId } = useAuth();
+  const { isSignedIn } = useAuth();
   const getToken = useApiToken();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -186,16 +84,12 @@ function DashboardContent() {
   const setupRequested = searchParams.get('setup') === '1';
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentFolderPath, setCurrentFolderPath] = useState<string[]>([]); // Array of folder UUIDs
   const [showQuotaModal, setShowQuotaModal] = useState(false);
 
   // Delete notebook modal state
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; visible_name: string; page_count: number } | null>(null);
-
-  // Stable callback for closing sidebar (prevents SidebarLogo re-renders)
-  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
 
   // Search state
   const [searchResults, setSearchResults] = useState<SearchResponse | null>(null);
@@ -229,8 +123,6 @@ function DashboardContent() {
   // Development mode bypass
   const isDevelopmentMode = isDevAuthMode();
   const effectiveIsSignedIn = isDevelopmentMode || isSignedIn;
-  const ADMIN_USER_IDS = (process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
-  const isAdmin = isDevelopmentMode || (userId && ADMIN_USER_IDS.includes(userId));
 
   // Read-only data for the page. Each request gets a fresh token; a failed
   // token lookup counts as an error (shown only for the notebook tree).
@@ -254,7 +146,6 @@ function DashboardContent() {
   // notebook rows first), or on ?setup=1, the main area is the setup wizard
   const showWizard = useMemo(() => shouldShowSetupWizard(tree, setupRequested), [tree, setupRequested]);
 
-  const agentStatus = useAgentStatus({ enabled: !!effectiveIsSignedIn, pollMs: 60000 });
   // Quota comes from QuotaProvider, which already fetches and polls it
   const { quota } = useQuota();
   const { data: onboarding, setData: setOnboarding, loading: onboardingLoading } = useApiQuery<OnboardingProgress>(
@@ -426,6 +317,16 @@ function DashboardContent() {
     }
   };
 
+  // The search field lives in the sidebar. Emptying it clears the search like the old clear button did.
+  const onSidebarSearch = (query: string) => {
+    if (query === '') {
+      clearSearch();
+      return;
+    }
+    setSearchQuery(query);
+    handleSearch(query);
+  };
+
   // Restore search state from URL params (for back button navigation)
   useEffect(() => {
     const urlQuery = searchParams.get('q') || '';
@@ -489,160 +390,12 @@ function DashboardContent() {
     }
   }
 
-  // Sidebar
-  const Sidebar = (
-    <>
-      {/* Mobile overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <aside
-        className={`
-          fixed lg:static inset-y-0 left-0 z-50
-          w-64 border-r flex flex-col h-screen
-          transform transition-transform duration-200 ease-in-out
-          lg:transform-none
-          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} border-border bg-card`}
-      >
-        {/* Logo */}
-        <SidebarLogo onClose={closeSidebar} />
-
-      {/* Folder Navigation */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Home button - always visible */}
-        <div className="p-4 border-b border-border">
-          <button
-            onClick={() => setCurrentFolderPath([])}
-            className={cn('w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all text-body-sm font-medium', currentFolderPath.length === 0 ? 'bg-primary text-primary-foreground' : 'bg-transparent text-foreground')}
-          >
-            <HomeIcon className="w-5 h-5" />
-            All Notebooks
-          </button>
-        </div>
-
-        {/* Breadcrumbs */}
-        {breadcrumbs.length > 1 && (
-          <div className="px-4 py-3 border-b border-border">
-            <div className="flex items-center flex-wrap gap-1 text-muted-foreground text-caption">
-              {breadcrumbs.map((crumb, index) => (
-                <div key={index} className="flex items-center gap-1">
-                  {index > 0 && <ChevronRight className="w-3 h-3" />}
-                  <button
-                    onClick={() => {
-                      if (crumb.uuid === null) {
-                        setCurrentFolderPath([]);
-                      } else {
-                        setCurrentFolderPath(currentFolderPath.slice(0, index));
-                      }
-                    }}
-                    className={cn('hover:opacity-60 transition-opacity', index === breadcrumbs.length - 1 ? 'text-primary font-medium' : 'text-muted-foreground font-normal')}
-                  >
-                    {crumb.name}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Folder list */}
-        <div className="flex-1 overflow-y-auto p-4">
-          {currentFolders.length > 0 ? (
-            <div className="space-y-1">
-              <div className="font-semibold text-muted-foreground uppercase tracking-wider mb-2 pl-3 text-caption">
-                Folders
-              </div>
-              {currentFolders.map((folder) => {
-                const notebookCount = getNotebooksFromNode(folder).length;
-                return (
-                  <button
-                    key={folder.notebook_uuid}
-                    onClick={() => setCurrentFolderPath([...currentFolderPath, folder.notebook_uuid])}
-                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all hover:bg-muted group text-body-sm font-medium text-foreground"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Folder className="w-4 h-4 flex-shrink-0 text-primary" />
-                      <span className="truncate">{folder.visible_name}</span>
-                    </div>
-                    <span className="text-muted-foreground text-[0.625rem]">
-                      {notebookCount}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : currentFolderPath.length > 0 ? (
-            <div className="text-center py-8 text-muted-foreground text-body-sm">
-              No subfolders
-            </div>
-          ) : null}
-        </div>
-
-        {/* Integrations link */}
-        <div className="border-t p-4 space-y-1 border-border">
-          <Link
-            href="/integrations"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
-          >
-            <Puzzle className="w-5 h-5" />
-            Integrations
-          </Link>
-          <a
-            href="https://gottino.notion.site/30ea6c5dacd0808a9d6df5656e847b4b"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
-          >
-            <MessageSquare className="w-5 h-5" />
-            Beta Feedback
-          </a>
-          <a
-            href="mailto:support@rmirror.io"
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
-          >
-            <Mail className="w-5 h-5" />
-            Support
-          </a>
-          {isAdmin && (
-            <>
-              <Link
-                href="/admin/waitlist"
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
-              >
-                <Shield className="w-5 h-5" />
-                Admin
-              </Link>
-              {process.env.NEXT_PUBLIC_UMAMI_URL && (
-                <a
-                  href={process.env.NEXT_PUBLIC_UMAMI_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all hover:bg-muted text-foreground text-body-sm font-medium"
-                >
-                  <BarChart3 className="w-5 h-5" />
-                  Analytics
-                </a>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Mac app status */}
-        {agentStatus && <AgentStatusPanel status={agentStatus} />}
-      </div>
-      </aside>
-    </>
-  );
-
-
   if (loading) {
     return (
-      <div className="flex h-screen">
-        {Sidebar}
+      <AppShell
+        filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
+        search={{ value: searchQuery, onChange: onSidebarSearch }}
+      >
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Skeleton header */}
           <div className="bg-card px-6 lg:px-8 py-4 border-b border-border">
@@ -675,14 +428,16 @@ function DashboardContent() {
             </div>
           </div>
         </div>
-      </div>
+      </AppShell>
     );
   }
 
   if (error) {
     return (
-      <div className="flex h-screen">
-        {Sidebar}
+      <AppShell
+        filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
+        search={{ value: searchQuery, onChange: onSidebarSearch }}
+      >
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="text-center max-w-md">
             <div className="text-destructive-text text-5xl mb-4">✗</div>
@@ -693,13 +448,15 @@ function DashboardContent() {
             </Button>
           </div>
         </div>
-      </div>
+      </AppShell>
     );
   }
 
   return (
-    <div className="flex h-screen">
-      {Sidebar}
+    <AppShell
+      filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
+      search={{ value: searchQuery, onChange: onSidebarSearch }}
+    >
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Quota Warning Banner */}
         <QuotaWarning onUpgradeClick={() => setShowQuotaModal(true)} />
@@ -707,72 +464,22 @@ function DashboardContent() {
         {/* Header */}
         <header className="bg-card shadow-sm sticky top-0 z-30 border-b border-border">
           <div className="max-w-full mx-auto px-6 lg:px-8 py-4">
-            <div className="flex items-center justify-between gap-4">
-              {/* Hamburger menu button for mobile */}
-              <button
-                aria-label="Open menu"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-2 -ml-2 text-foreground"
-              >
-                <Menu className="w-6 h-6" />
-              </button>
-
-              <div className="flex-1 max-w-md">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-                  <input
-                    type="text"
-                    placeholder={currentFolderPath.length > 0 ? "Search in this folder..." : "Search notebooks and content..."}
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      handleSearch(e.target.value);
-                    }}
-                    className="w-full pl-10 pr-10 py-2 rounded-lg border border-border text-body-sm bg-card text-foreground"
-                  />
-                  {searchLoading && (
-                    <Loader2
-                      className="absolute right-10 top-1/2 transform -translate-y-1/2 w-4 h-4 animate-spin text-primary"
-                    />
-                  )}
-                  {searchQuery && (
-                    <button
-                      aria-label="Clear search"
-                      onClick={clearSearch}
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  )}
-                </div>
-                {/* Date filter chips - shown when in search mode */}
-                {isSearchMode && (
-                  <div className="flex gap-2 mt-2">
-                    {(['any', 'week', 'month', 'year'] as const).map((range) => (
-                      <button
-                        key={range}
-                        onClick={() => handleDateRangeChange(range)}
-                        className={cn('px-3 py-1 rounded-full text-caption transition-colors font-medium', dateRange === range ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground border border-border')}
-                      >
-                        {range === 'any' ? 'Any time' : `Last ${range}`}
-                      </button>
-                    ))}
-                  </div>
-                )}
+            <div className="flex min-h-10 items-center justify-between gap-4">
+              {/* Date filter chips - shown when in search mode */}
+              <div className="flex gap-2">
+                {isSearchMode && (['any', 'week', 'month', 'year'] as const).map((range) => (
+                  <button
+                    key={range}
+                    onClick={() => handleDateRangeChange(range)}
+                    className={cn('px-3 py-1 rounded-full text-caption transition-colors font-medium', dateRange === range ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground border border-border')}
+                  >
+                    {range === 'any' ? 'Any time' : `Last ${range}`}
+                  </button>
+                ))}
               </div>
 
-              <div className="flex items-center space-x-4">
-                {/* Quota Display */}
-                <QuotaDisplay variant="compact" onQuotaExceeded={() => setShowQuotaModal(true)} />
-
-                {isDevelopmentMode ? (
-                  <div className="text-muted-foreground p-2 bg-muted rounded-control border border-border text-caption">
-                    DEV MODE
-                  </div>
-                ) : (
-                  isSignedIn && <UserMenu />
-                )}
-              </div>
+              {/* Quota Display */}
+              <QuotaDisplay variant="compact" onQuotaExceeded={() => setShowQuotaModal(true)} />
             </div>
           </div>
         </header>
@@ -1051,7 +758,7 @@ function DashboardContent() {
           onDeleted={() => reloadNotebooks()}
         />
       </div>
-    </div>
+    </AppShell>
   );
 }
 

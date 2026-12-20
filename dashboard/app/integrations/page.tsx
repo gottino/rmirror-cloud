@@ -3,10 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@clerk/nextjs';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
-import UserMenu from '@/components/UserMenu';
 import { useRouter } from 'next/navigation';
-import { Menu } from 'lucide-react';
-import Sidebar from '@/components/Sidebar';
+import { AppShell } from '@/components/shell/AppShell';
 import {
   getIntegrations,
   getNotionOAuthUrl,
@@ -37,7 +35,6 @@ export default function IntegrationsPage() {
   const [integrations, setIntegrations] = useState<IntegrationConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<IntegrationTestResult | null>(null);
   const [obsidianStatus, setObsidianStatus] = useState<ObsidianStatusResponse | null>(null);
@@ -247,32 +244,13 @@ export default function IntegrationsPage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-      {/* Overlay for mobile */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <AppShell>
 
       <main className="flex-1 overflow-auto">
         {/* Header */}
         <PageHeader
           title="Integrations"
           subtitle="Connect your rMirror notebooks and todos to external services"
-          leading={
-            <button
-              aria-label="Open menu"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 hover:bg-muted rounded-lg"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          }
-          action={<UserMenu />}
         />
 
         {/* Content */}
@@ -595,6 +573,6 @@ export default function IntegrationsPage() {
           </div>
         </div>
       </main>
-    </div>
+    </AppShell>
   );
 }

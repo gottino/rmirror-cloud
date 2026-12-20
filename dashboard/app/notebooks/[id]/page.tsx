@@ -5,13 +5,12 @@ import { Suspense, memo, useEffect, useState, useRef, useCallback } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
-import { ChevronRight, ChevronDown, Download, FileText, FileDown, Calendar, Clock, CloudUpload, Menu, Search, X, Loader2, Trash2 } from 'lucide-react';
-import UserMenu from '@/components/UserMenu';
+import { ChevronRight, ChevronDown, Download, FileText, FileDown, Calendar, Clock, CloudUpload, Search, X, Loader2, Trash2 } from 'lucide-react';
 import { getNotebook, getNotebookPages, getIntegrations, getPagePdf, exportNotebook, QuotaExceededError, searchNotebooks, type NotebookWithPages, type Page, type QuotaStatus, type SearchResponse } from '@/lib/api';
 import { useNotebookPages, useLoadMoreSentinel, type FetchPagesWindow } from '@/lib/useNotebookPages';
 import { useObjectUrl } from '@/lib/useObjectUrl';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
-import Sidebar from '@/components/Sidebar';
+import { AppShell } from '@/components/shell/AppShell';
 import { QuotaDisplay } from '@/components/QuotaDisplay';
 import { QuotaExceededModal } from '@/components/QuotaExceededModal';
 import { DeleteNotebookModal } from '@/components/DeleteNotebookModal';
@@ -298,7 +297,6 @@ function NotebookPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [copiedPageId, setCopiedPageId] = useState<number | null>(null);
   const { quota } = useQuota();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
@@ -524,14 +522,7 @@ function NotebookPageContent() {
 
   if (loading) {
     return (
-      <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
+      <AppShell>
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Skeleton header */}
           <div className="bg-card px-6 lg:px-8 py-4 border-b border-border">
@@ -569,20 +560,13 @@ function NotebookPageContent() {
             </div>
           </div>
         </div>
-      </div>
+      </AppShell>
     );
   }
 
   if (error || !notebook) {
     return (
-      <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
+      <AppShell>
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="text-center max-w-md">
             <div className="text-destructive-text text-5xl mb-4">✗</div>
@@ -596,7 +580,7 @@ function NotebookPageContent() {
             </Link>
           </div>
         </div>
-      </div>
+      </AppShell>
     );
   }
 
@@ -605,31 +589,13 @@ function NotebookPageContent() {
   const notSyncedCount = notebook.page_counts?.not_synced_pages ?? 0;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-      {/* Overlay for mobile */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <AppShell>
 
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Header */}
         <header className="bg-card shadow-sm sticky top-0 z-30 border-b border-border">
           <div className="max-w-full mx-auto px-6 lg:px-8 py-4">
             <div className="flex items-center justify-between gap-4">
-              {/* Hamburger menu button for mobile */}
-              <button
-                aria-label="Open menu"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-2 hover:bg-muted rounded-lg"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-
               {/* Breadcrumb navigation */}
               <div className="flex items-center gap-2 flex-1 text-body-sm text-muted-foreground">
                 <Link href="/dashboard" className="hover:text-primary transition-colors">
@@ -645,13 +611,6 @@ function NotebookPageContent() {
                 {/* Quota Display */}
                 <QuotaDisplay variant="compact" />
 
-                {isDevelopmentMode ? (
-                  <div className="text-muted-foreground p-2 bg-muted rounded-control border border-border text-caption">
-                    DEV MODE
-                  </div>
-                ) : (
-                  isSignedIn && <UserMenu />
-                )}
               </div>
             </div>
           </div>
@@ -929,7 +888,7 @@ function NotebookPageContent() {
         getToken={getToken}
         onDeleted={() => router.push('/dashboard')}
       />
-    </div>
+    </AppShell>
   );
 }
 

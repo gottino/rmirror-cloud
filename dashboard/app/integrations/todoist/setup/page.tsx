@@ -2,10 +2,8 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useApiToken } from '@/lib/useApiToken';
-import UserMenu from '@/components/UserMenu';
 import { useRouter } from 'next/navigation';
-import { Menu } from 'lucide-react';
-import Sidebar from '@/components/Sidebar';
+import { AppShell } from '@/components/shell/AppShell';
 import { getTodoistProjects, setTodoistProject, createTodoistProject, TodoistProject } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
@@ -14,7 +12,6 @@ import { Button, Card, PageHeader } from '@/components/ui';
 function TodoistSetupContent() {
   const getToken = useApiToken();
   const router = useRouter();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [projects, setProjects] = useState<TodoistProject[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
@@ -92,32 +89,13 @@ function TodoistSetupContent() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-      {/* Overlay for mobile */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <AppShell>
 
       <main className="flex-1 overflow-auto">
         {/* Header */}
         <PageHeader
           title="Todoist Setup"
           subtitle="Choose which Todoist project to sync your todos into"
-          leading={
-            <button
-              aria-label="Open menu"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 hover:bg-muted rounded-lg"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          }
-          action={<UserMenu />}
         />
 
         {/* Content */}
@@ -229,7 +207,7 @@ function TodoistSetupContent() {
           </div>
         </div>
       </main>
-    </div>
+    </AppShell>
   );
 }
 

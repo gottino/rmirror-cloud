@@ -1,0 +1,171 @@
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import React from 'react';
+import { AppShell } from '../../../components/shell/AppShell';
+import type { NotebookTreeNode } from '../../../lib/api';
+
+const pathname = vi.hoisted(() => ({ value: '/dashboard' }));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => pathname.value,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+// The global Link mock drops className and aria-current; the shell needs both
+vi.mock('next/link', () => ({
+  default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) =>
+    React.createElement('a', { href, ...rest }, children),
+}));
+vi.mock('../../../lib/quota-context', () => ({
+  useQuota: () => ({
+    quota: { used: 18, limit: 30, is_exhausted: false },
+    loading: false, error: null, refetch: async () => {},
+  }),
+}));
+vi.mock('../../../lib/useAgentStatus', () => ({
+  useAgentStatus: () => ({
+    has_agent_connected: true,
+    first_connected_at: '2026-11-01T10:00:00',
+    last_activity_at: new Date().toISOString(),
+    onboarding_state: 'agent_connected',
+  }),
+}));
+vi.mock('../../../components/UserMenu', () => ({
+  default: () => <button type="button">Account</button>,
+}));
+
+function node(uuid: string, name: string, children?: NotebookTreeNode[]): NotebookTreeNode {
+  return {
+    id: 0, notebook_uuid: uuid, visible_name: name,
+    document_type: children ? 'folder' : 'notebook',
+    is_folder: !!children, children: children ?? [],
+  } as unknown as NotebookTreeNode;
+}
+
+const tree = [
+  node('house', 'House', [
+    node('renovation', 'Renovation', [node('kitchen', 'Kitchen'), node('bathroom', 'Bathroom')]),
+    node('garden', 'Garden'),
+  ]),
+  node('journal', 'Journal'),
+];
+
+function renderShell(path: string[] = [], extra: { search?: boolean } = {}) {
+  const onChange = vi.fn();
+  const onSearch = vi.fn();
+  render(
+    <AppShell
+      filter={{ tree, path, onChange }}
+      search={extra.search === false ? undefined : { value: '', onChange: onSearch }}
+    >
+      <p>page</p>
+    </AppShell>,
+  );
+  return { onChange, onSearch };
+}
+
+describe('AppShell', () => {
+  beforeEach(() => { pathname.value = '/dashboard'; });
+
+  it('choosing a folder calls onChange with the longer path', () => {
+    const { onChange } = renderShell();
+    fireEvent.click(screen.getByRole('button', { name: /^House/ }));
+    expect(onChange).toHaveBeenCalledWith(['house']);
+  });
+
+  it('a crumb calls onChange with the shorter path', () => {
+    const { onChange } = renderShell(['house', 'renovation']);
+    fireEvent.click(screen.getByRole('button', { name: 'House' }));
+    expect(onChange).toHaveBeenCalledWith(['house']);
+  });
+
+  it('"All notebooks" clears the path', () => {
+    const { onChange } = renderShell(['house']);
+    fireEvent.click(screen.getByRole('button', { name: /^All notebooks/ }));
+    expect(onChange).toHaveBeenCalledWith([]);
+  });
+
+  it('the menu button opens the drawer and Escape closes it', () => {
+    renderShell();
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('scrim')).not.toBeInTheDocument();
+
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('scrim')).toBeInTheDocument();
+    expect(document.getElementById('app-nav')).toHaveClass('translate-x-0');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('scrim')).not.toBeInTheDocument();
+    expect(document.getElementById('app-nav')).toHaveClass('-translate-x-full');
+  });
+
+  it('the scrim and the close button close the drawer', () => {
+    renderShell();
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByTestId('scrim'));
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('choosing a folder closes the drawer', () => {
+    renderShell();
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole('button', { name: /^House/ }));
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('the top bar search button opens the drawer and focuses the search field', () => {
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(screen.getByRole('button', { name: 'Open menu' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+  });
+
+  it('marks Connections as the current page on /integrations', () => {
+    pathname.value = '/integrations';
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Connections' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('does not mark Connections elsewhere', () => {
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Connections' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('says "Search in House" when filtered', () => {
+    renderShell(['house']);
+    expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search in House');
+  });
+
+  it('says "Search your notes" at the top level and reports typing', () => {
+    const { onSearch } = renderShell();
+    const box = screen.getByRole('searchbox');
+    expect(box).toHaveAttribute('placeholder', 'Search your notes');
+    fireEvent.change(box, { target: { value: 'kitchen' } });
+    expect(onSearch).toHaveBeenCalledWith('kitchen');
+  });
+
+  it('shows no search field and links "All notebooks" on pages without a filter', () => {
+    pathname.value = '/billing';
+    render(<AppShell><p>page</p></AppShell>);
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All notebooks' })).toHaveAttribute('href', '/dashboard');
+  });
+
+  it('shows usage, the Mac app and the account button in the sidebar foot', () => {
+    renderShell();
+    const nav = document.getElementById('app-nav')!;
+    expect(within(nav).getByText(/18 of 30 pages transcribed this month/)).toBeInTheDocument();
+    expect(within(nav).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '18');
+    expect(within(nav).getByText('Mac app connected')).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: 'Account' })).toBeInTheDocument();
+  });
+});
