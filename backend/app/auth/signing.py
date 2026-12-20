@@ -22,6 +22,7 @@ from app.config import get_settings
 INVITE_TOKEN_PURPOSE = "invite-token"
 NOTION_OAUTH_STATE_PURPOSE = "notion-oauth-state"
 TODOIST_OAUTH_STATE_PURPOSE = "todoist-oauth-state"
+NOTION_WEBHOOK_SETUP_PURPOSE = "notion-webhook-setup"
 
 
 def derive_key(purpose: str) -> bytes:

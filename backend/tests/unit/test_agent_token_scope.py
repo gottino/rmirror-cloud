@@ -169,6 +169,7 @@ AGENT_BLOCKED_ROUTES = [
     ("POST", f"{API}/auth/agent-token/revoke"),
     ("GET", f"{API}/admin/users"),
     ("GET", f"{API}/admin/notion-webhook-token"),
+    ("GET", f"{API}/admin/notion-webhook-setup-url"),
     ("GET", f"{API}/waitlist/admin"),
     ("POST", f"{API}/waitlist/admin/{{entry_id}}/approve"),
     ("POST", f"{API}/users/accept-terms"),

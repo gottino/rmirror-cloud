@@ -1,5 +1,8 @@
 """Helpers shared by the unauthenticated webhook routes."""
 
+import json
+from typing import Any
+
 from fastapi import HTTPException, Request, status
 
 MAX_WEBHOOK_BODY = 64 * 1024
@@ -28,3 +31,15 @@ async def read_capped_body(request: Request, limit: int = MAX_WEBHOOK_BODY) -> b
             raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Payload too large")
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def parse_json_or_none(body: bytes) -> Any:
+    """``json.loads`` that returns None instead of raising on a body that cannot be parsed.
+
+    Besides invalid JSON this covers a deeply nested body under the size cap,
+    which raises ``RecursionError`` (not a ``ValueError``).
+    """
+    try:
+        return json.loads(body)
+    except (ValueError, RecursionError):
+        return None
