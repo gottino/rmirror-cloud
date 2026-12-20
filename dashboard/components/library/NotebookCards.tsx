@@ -4,8 +4,10 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Trash2 } from 'lucide-react';
 import type { NotebookTreeNode } from '@/lib/api';
-import { formatNotebookDate, notebookDate, notebookState, plainExcerpt, visibleNotebooks, type DateGroup } from '@/lib/library';
+import { formatNotebookDate, notebookDate, notebookState, visibleNotebooks, type DateGroup } from '@/lib/library';
 import { cn } from '@/lib/cn';
+import { cardLead } from '@/lib/pageMeta';
+import { SentTo } from '@/components/SentTo';
 import { trackEvent } from '@/lib/analytics';
 
 export interface LibraryViewProps {
@@ -90,7 +92,7 @@ export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps
             <div className="grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-3">
               {shown.map((n) => {
                 const state = notebookState(n.sync_progress);
-                const excerpt = plainExcerpt(n.preview);
+                const lead = cardLead(n);
                 return (
                   <article
                     key={n.notebook_uuid}
@@ -99,8 +101,11 @@ export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps
                     <h3 className="mb-1.5 overflow-hidden text-ellipsis whitespace-nowrap font-display text-[17px] font-bold leading-tight tracking-tight">
                       <NotebookLink id={n.id} name={n.visible_name} />
                     </h3>
-                    {excerpt && (
-                      <p className="line-clamp-3 text-[13.5px] leading-[1.45] text-muted-foreground">{excerpt}</p>
+                    {(lead.title || lead.text) && (
+                      <p className="line-clamp-3 text-[13.5px] leading-[1.45] text-muted-foreground">
+                        {lead.title && <b className="mr-[7px] font-semibold text-foreground">{lead.title}</b>}
+                        {lead.text}
+                      </p>
                     )}
                     {state && (
                       <p className={cn('mt-1.5 text-[13px]', state.tone === 'wait' ? 'text-status-wait' : 'text-muted-foreground')}>
@@ -108,8 +113,13 @@ export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps
                       </p>
                     )}
                     <div className="mt-auto flex items-center justify-between gap-2.5 pt-2.5 text-[13px] text-muted-foreground">
-                      <span>{formatNotebookDate(notebookDate(n))}</span>
+                      <span className="flex min-w-0 text-[13px]">
+                        <SentTo names={n.destinations} variant="short" />
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        {formatNotebookDate(notebookDate(n))}
                       {onDelete && <DeleteButton onClick={() => onDelete(n)} />}
+                      </span>
                     </div>
                   </article>
                 );

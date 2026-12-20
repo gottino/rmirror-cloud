@@ -35,6 +35,8 @@ function notebook(synced: number, total: number, overrides: Partial<NotebookTree
     is_folder: false,
     preview: null,
     sync_progress: { total_pages: total, synced_pages: synced, not_synced_pages: total - synced, pending_quota_pages: pendingQuota },
+    latest_title: null,
+    destinations: [],
     children: [],
     ...overrides,
   };

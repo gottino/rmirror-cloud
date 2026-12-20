@@ -66,6 +66,12 @@ export interface Page {
   ocr_status: OcrStatus;
   ocr_text: string | null;
   ocr_error: string | null;
+  /** Title taken from the transcript, or null. */
+  title: string | null;
+  /** Date written on the page, YYYY-MM-DD, or null. */
+  written_on: string | null;
+  /** Names of the apps this page was sent to. */
+  sent_to: string[];
   pdf_s3_key: string | null;
   created_at: string;
   updated_at: string;
@@ -82,6 +88,8 @@ export interface NotebookWithPages extends Notebook {
   pages: Page[];
   /** Counts over all pages; present even when pages were not requested. */
   page_counts?: NotebookPageCounts | null;
+  /** Names of the apps any page of this notebook was sent to. */
+  destinations?: string[];
 }
 
 export interface NotebookPagesResponse {
@@ -112,6 +120,10 @@ export interface NotebookTreeNode {
   is_folder: boolean;
   preview: string | null;
   sync_progress: SyncProgress | null;
+  /** Title of the notebook's newest titled page; null for folders and untitled notebooks. */
+  latest_title: string | null;
+  /** Names of the apps this notebook was sent to; empty for folders. */
+  destinations: string[];
   children: NotebookTreeNode[];
 }
 

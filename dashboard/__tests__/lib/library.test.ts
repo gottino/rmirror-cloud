@@ -16,6 +16,8 @@ function nb(id: number, synced: string | null): NotebookTreeNode {
     is_folder: false,
     preview: null,
     sync_progress: null,
+    latest_title: null,
+    destinations: [],
     children: [],
   };
 }

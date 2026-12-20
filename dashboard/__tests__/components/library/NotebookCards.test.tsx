@@ -26,6 +26,8 @@ function nb(id: number, over: Partial<NotebookTreeNode> = {}): NotebookTreeNode 
     is_folder: false,
     preview: null,
     sync_progress: null,
+    latest_title: null,
+    destinations: [],
     children: [],
     ...over,
   };
@@ -89,6 +91,29 @@ describe.each([
     render(<Component groups={[{ label: 'Today', notebooks: [n] }]} />);
     expect(screen.getByText('Worktop samples')).toBeInTheDocument();
     expect(screen.getByText('3 pages not synced yet')).toBeInTheDocument();
+  });
+
+  it('shows the latest title in bold before the excerpt', () => {
+    const n = nb(1, { latest_title: 'Worktop samples', preview: '## Worktop samples\nThree oak' });
+    render(<Component groups={[{ label: 'Today', notebooks: [n] }]} />);
+    const b = screen.getByText('Worktop samples');
+    expect(b.tagName).toBe('B');
+    expect(b.parentElement).toHaveTextContent('Worktop samplesThree oak');
+  });
+
+  it('shows where the notebook was sent, or "Stays here"', () => {
+    const sent = nb(1, { destinations: ['Notion', 'Obsidian'] });
+    const { unmount } = render(<Component groups={[{ label: 'Today', notebooks: [sent] }]} />);
+    expect(screen.getByText('Notion, Obsidian')).toHaveClass('text-status-sent');
+    unmount();
+    render(<Component groups={[{ label: 'Today', notebooks: [nb(2)] }]} />);
+    expect(screen.getByText('Stays here')).toBeInTheDocument();
+  });
+
+  it('an untitled notebook shows the excerpt only', () => {
+    const n = nb(1, { preview: 'Slept badly' });
+    render(<Component groups={[{ label: 'Today', notebooks: [n] }]} />);
+    expect(screen.getByText('Slept badly').querySelector('b')).toBeNull();
   });
 
   it('omits the state line when everything is transcribed', () => {

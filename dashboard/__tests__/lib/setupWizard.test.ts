@@ -27,6 +27,8 @@ function node(overrides: Partial<NotebookTreeNode> = {}): NotebookTreeNode {
     is_folder: false,
     preview: null,
     sync_progress: null,
+    latest_title: null,
+    destinations: [],
     children: [],
     ...overrides,
   };

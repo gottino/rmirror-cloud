@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { formatNotebookDate, notebookDate, notebookState, plainExcerpt, visibleNotebooks } from '@/lib/library';
+import { formatNotebookDate, notebookDate, notebookState, visibleNotebooks } from '@/lib/library';
+import { cardLead } from '@/lib/pageMeta';
+import { SentTo } from '@/components/SentTo';
 import { cn } from '@/lib/cn';
 import { DeleteButton, GroupHeading, LibraryEmpty, NotebookLink, ShowAll, type LibraryViewProps } from './NotebookCards';
 
@@ -20,19 +22,23 @@ export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps)
             <div className="border-t border-border">
               {shown.map((n) => {
                 const state = notebookState(n.sync_progress);
-                const excerpt = plainExcerpt(n.preview);
+                const lead = cardLead(n);
                 const pages = n.sync_progress?.total_pages;
                 return (
                   <article
                     key={n.notebook_uuid}
-                    className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-[22px] border-b border-border px-1 py-3 text-sm sm:grid-cols-[190px_minmax(0,1fr)_76px_92px] sm:py-2.5"
+                    className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-[22px] border-b border-border px-1 py-3 text-sm sm:grid-cols-[190px_minmax(0,1fr)_150px_76px_92px] sm:py-2.5"
                   >
                     <h3 className="overflow-hidden text-ellipsis whitespace-nowrap font-display text-base font-bold leading-tight tracking-tight group-hover:underline group-hover:underline-offset-4">
                       <NotebookLink id={n.id} name={n.visible_name} />
                     </h3>
                     <p className="hidden overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground sm:block">
-                      {excerpt}
+                      {lead.title && <b className="mr-[7px] font-semibold text-foreground">{lead.title}</b>}
+                      {lead.text}
                     </p>
+                    <span className="hidden min-w-0 text-[13px] sm:flex">
+                      <SentTo names={n.destinations} variant="short" />
+                    </span>
                     <span className="hidden text-right tabular-nums text-muted-foreground sm:block">
                       {pages ? `${pages} ${pages === 1 ? 'page' : 'pages'}` : ''}
                     </span>
