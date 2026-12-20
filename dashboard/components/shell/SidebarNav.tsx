@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@clerk/nextjs';
 import { useMemo, type Ref } from 'react';
+import { Loader2 } from 'lucide-react';
 import type { NotebookTreeNode } from '@/lib/api';
 import { folderFilter } from '@/lib/folders';
 import { useQuota } from '@/lib/quota-context';
@@ -17,7 +18,7 @@ import { cn } from '@/lib/cn';
 
 export interface SidebarNavProps {
   filter?: { tree: NotebookTreeNode[]; path: string[]; onChange: (path: string[]) => void };
-  search?: { value: string; onChange: (q: string) => void };
+  search?: { value: string; onChange: (q: string) => void; busy?: boolean };
   searchRef?: Ref<HTMLInputElement>;
   /** Called after a navigation or a search was submitted, so the drawer can close. */
   onNavigate?: () => void;
@@ -28,6 +29,13 @@ const itemClass = (current: boolean) =>
     'flex w-full items-baseline justify-between gap-2.5 rounded-tile px-2.5 py-[7px] text-left text-body-sm',
     current ? 'bg-secondary font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground',
   );
+
+// Stand-ins for the account menu, which needs Clerk and is hidden in dev-auth mode
+const DEV_LINKS = [
+  { href: '/settings', label: 'Settings' },
+  { href: '/billing', label: 'Billing' },
+  { href: '/admin/waitlist', label: 'Admin' },
+];
 
 const countClass = 'text-[13px] tabular-nums';
 
@@ -70,17 +78,27 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
       </Link>
 
       {search && (
-        <input
-          ref={searchRef}
-          type="search"
-          aria-label="Search"
-          autoComplete="off"
-          placeholder={searchPlaceholder}
-          value={search.value}
-          onChange={(e) => search.onChange(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') onNavigate?.(); }}
-          className="w-full rounded-control border border-input bg-background px-3 py-[9px] text-body-sm text-foreground placeholder:text-muted-foreground"
-        />
+        <div className="relative">
+          <input
+            ref={searchRef}
+            type="search"
+            aria-label="Search"
+            aria-busy={search.busy ? true : undefined}
+            autoComplete="off"
+            placeholder={searchPlaceholder}
+            value={search.value}
+            onChange={(e) => search.onChange(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') onNavigate?.(); }}
+            className="w-full rounded-control border border-input bg-background py-[9px] pl-3 pr-9 text-body-sm text-foreground placeholder:text-muted-foreground"
+          />
+          {search.busy && (
+            <Loader2
+              data-testid="search-spinner"
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground"
+            />
+          )}
+        </div>
       )}
 
       <nav aria-label="Notebooks" className="flex flex-col gap-1">
@@ -205,7 +223,14 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
 
         <div className="mt-3.5 border-t border-border pt-3.5">
           {isDevelopmentMode ? (
-            <p className="text-caption text-muted-foreground">Dev mode</p>
+            <div className="flex flex-col gap-1">
+              <p className="text-caption text-muted-foreground">Dev mode</p>
+              {DEV_LINKS.map(({ href, label }) => (
+                <Link key={href} href={href} onClick={onNavigate} className={itemClass(pathname.startsWith(href))}>
+                  {label}
+                </Link>
+              ))}
+            </div>
           ) : (
             isSignedIn && <UserMenu />
           )}

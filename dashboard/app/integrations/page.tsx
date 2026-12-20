@@ -237,9 +237,11 @@ export default function IntegrationsPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-lg">Loading integrations...</div>
-      </div>
+      <AppShell>
+        <div className="flex flex-1 items-center justify-center" aria-busy="true">
+          <div className="text-lg">Loading integrations...</div>
+        </div>
+      </AppShell>
     );
   }
 

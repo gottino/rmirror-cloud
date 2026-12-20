@@ -11,7 +11,8 @@ export interface AppShellProps {
   children: ReactNode;
   /** Present on the home page only; other pages show "All notebooks" as a link to /dashboard. */
   filter?: { tree: NotebookTreeNode[]; path: string[]; onChange: (path: string[]) => void };
-  search?: { value: string; onChange: (q: string) => void };
+  /** `busy` while a search request is in flight. */
+  search?: { value: string; onChange: (q: string) => void; busy?: boolean };
 }
 
 const iconButton = 'grid h-11 w-11 place-items-center rounded-control text-foreground hover:bg-secondary';
@@ -52,7 +53,7 @@ export function AppShell({ children, filter, search }: AppShellProps) {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background lg:flex-row">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background lg:flex-row">
       <header className="flex items-center justify-between border-b border-border bg-muted px-2 py-1.5 lg:hidden">
         <button
           ref={menuRef}

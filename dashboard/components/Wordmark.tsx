@@ -1,6 +1,7 @@
 // The rMirror wordmark: the hand-drawn "rM" mark followed by "irror" in the
 // display face, so the M runs into the i. One image for assistive tech.
-// Proportions follow `.brand` in docs/design-directions/merged.html.
+// The two font sizes (21px for "rM" metrics, 27px for "irror") reproduce the
+// proportions of `.brand` in docs/design-directions/merged.html.
 type WordmarkProps = { className?: string };
 
 export function Wordmark({ className = '' }: WordmarkProps) {

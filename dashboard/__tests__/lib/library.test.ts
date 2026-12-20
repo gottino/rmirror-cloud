@@ -34,6 +34,18 @@ describe('plainExcerpt', () => {
   });
 });
 
+describe('plainExcerpt, inline Markdown', () => {
+  it('strips underscore emphasis, links and quote marks', () => {
+    expect(plainExcerpt('> _Note_: see [the plan](https://x.y) __now__')).toBe('Note: see the plan now');
+  });
+  it('keeps underscores inside words', () => {
+    expect(plainExcerpt('see snake_case_name and file_v2')).toBe('see snake_case_name and file_v2');
+  });
+  it('keeps the alt text of an image and drops nested quote marks', () => {
+    expect(plainExcerpt('>> ![sketch](a.png) done')).toBe('sketch done');
+  });
+});
+
 describe('groupByDate', () => {
   const now = new Date('2026-11-16T12:00:00Z');
   it('groups by last sync and drops empty groups', () => {

@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
+import Link from 'next/link';
 import { Trash2 } from 'lucide-react';
 import type { NotebookTreeNode } from '@/lib/api';
 import { formatNotebookDate, notebookDate, notebookState, plainExcerpt, visibleNotebooks, type DateGroup } from '@/lib/library';
 import { cn } from '@/lib/cn';
+import { trackEvent } from '@/lib/analytics';
 
 export interface LibraryViewProps {
   groups: DateGroup[];
-  onOpen: (id: number) => void;
   /** Shows a delete control on each notebook when given. */
   onDelete?: (notebook: NotebookTreeNode) => void;
   /** Name of the folder being filtered, for the empty message. */
@@ -43,15 +44,20 @@ export function ShowAll({ count, label, onClick }: { count: number; label: strin
   );
 }
 
-/** Enter or Space opens, as on a link or button. */
-export function openOnKey(open: () => void) {
-  return (e: KeyboardEvent<HTMLElement>) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      open();
-    }
-  };
+/**
+ * The notebook name as a link. Its `after:` layer stretches over the whole card or row
+ * (the article is `relative`), so the entire item is the link target.
+ */
+export function NotebookLink({ id, name }: { id: number; name: string }) {
+  return (
+    <Link
+      href={`/notebooks/${id}`}
+      onClick={() => trackEvent({ name: 'notebook_opened', data: { notebook_id: String(id) } })}
+      className="after:absolute after:inset-0"
+    >
+      {name}
+    </Link>
+  );
 }
 
 export function DeleteButton({ onClick }: { onClick: () => void }) {
@@ -60,18 +66,16 @@ export function DeleteButton({ onClick }: { onClick: () => void }) {
       type="button"
       aria-label="Delete notebook"
       title="Delete notebook"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className="rounded-full p-1.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+      onClick={onClick}
+      // Above the stretched link; always visible where there is no hover
+      className="relative z-10 rounded-full p-1.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
     >
       <Trash2 className="h-3.5 w-3.5" />
     </button>
   );
 }
 
-export function NotebookCards({ groups, onOpen, onDelete, folderName }: LibraryViewProps) {
+export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   if (groups.length === 0) return <LibraryEmpty folderName={folderName} />;
@@ -87,17 +91,13 @@ export function NotebookCards({ groups, onOpen, onDelete, folderName }: LibraryV
               {shown.map((n) => {
                 const state = notebookState(n.sync_progress);
                 const excerpt = plainExcerpt(n.preview);
-                const open = () => onOpen(n.id);
                 return (
                   <article
                     key={n.notebook_uuid}
-                    tabIndex={0}
-                    onClick={open}
-                    onKeyDown={openOnKey(open)}
-                    className="group flex cursor-pointer flex-col rounded-[10px] border border-border bg-card px-4 pb-3.5 pt-3.5 hover:border-foreground"
+                    className="group relative flex flex-col rounded-[10px] border border-border bg-card px-4 pb-3.5 pt-3.5 hover:border-foreground focus-within:border-foreground"
                   >
                     <h3 className="mb-1.5 overflow-hidden text-ellipsis whitespace-nowrap font-display text-[17px] font-bold leading-tight tracking-tight">
-                      {n.visible_name}
+                      <NotebookLink id={n.id} name={n.visible_name} />
                     </h3>
                     {excerpt && (
                       <p className="line-clamp-3 text-[13.5px] leading-[1.45] text-muted-foreground">{excerpt}</p>

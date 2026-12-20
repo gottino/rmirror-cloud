@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { AppShell } from '../../../components/shell/AppShell';
 import type { NotebookTreeNode } from '../../../lib/api';
@@ -50,13 +50,13 @@ const tree = [
   node('journal', 'Journal'),
 ];
 
-function renderShell(path: string[] = [], extra: { search?: boolean } = {}) {
+function renderShell(path: string[] = [], extra: { search?: boolean; busy?: boolean } = {}) {
   const onChange = vi.fn();
   const onSearch = vi.fn();
   render(
     <AppShell
       filter={{ tree, path, onChange }}
-      search={extra.search === false ? undefined : { value: '', onChange: onSearch }}
+      search={extra.search === false ? undefined : { value: '', onChange: onSearch, busy: extra.busy }}
     >
       <p>page</p>
     </AppShell>,
@@ -167,5 +167,37 @@ describe('AppShell', () => {
     expect(within(nav).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '18');
     expect(within(nav).getByText('Mac app connected')).toBeInTheDocument();
     expect(within(nav).getByRole('button', { name: 'Account' })).toBeInTheDocument();
+  });
+
+  it('shows a spinner and aria-busy on the search field while a search is in flight', () => {
+    renderShell([], { busy: true });
+    expect(screen.getByRole('searchbox')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByTestId('search-spinner')).toBeInTheDocument();
+  });
+
+  it('shows no spinner when no search is in flight', () => {
+    renderShell();
+    expect(screen.getByRole('searchbox')).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByTestId('search-spinner')).not.toBeInTheDocument();
+  });
+
+  it('uses the dynamic viewport height', () => {
+    renderShell();
+    expect(document.getElementById('app-nav')!.parentElement).toHaveClass('h-dvh');
+  });
+
+  describe('in dev-auth mode', () => {
+    beforeEach(() => { vi.stubEnv('NEXT_PUBLIC_DEV_MODE', 'true'); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it('replaces the account menu with Settings, Billing and Admin links', () => {
+      renderShell();
+      const nav = document.getElementById('app-nav')!;
+      expect(within(nav).getByText('Dev mode')).toBeInTheDocument();
+      expect(within(nav).queryByRole('button', { name: 'Account' })).not.toBeInTheDocument();
+      expect(within(nav).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+      expect(within(nav).getByRole('link', { name: 'Billing' })).toHaveAttribute('href', '/billing');
+      expect(within(nav).getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin/waitlist');
+    });
   });
 });

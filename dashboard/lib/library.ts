@@ -72,9 +72,13 @@ export function plainExcerpt(markdown: string | null): string {
     .filter((line) => !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line))
     .map((line) =>
       line
+        .replace(/^\s*(>\s*)+/, '')
         .replace(/^\s*#{1,6}\s*/, '')
         .replace(/^\s*[-*+]\s+(\[[ xX]\]\s*)?/, '')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
         .replace(/\*{1,3}([^*]+)\*{1,3}/g, '$1')
+        // _em_ and __strong__, but not the underscores inside snake_case words
+        .replace(/(^|\W)(_{1,2})(?=\S)([^_]+?)\2(?!\w)/g, '$1$3')
         .replace(/`([^`]+)`/g, '$1')
     )
     .join(' ')

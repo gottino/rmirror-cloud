@@ -117,3 +117,22 @@ export function folderChainOf(tree: NotebookTreeNode[], notebookId: number): { u
   };
   return walk(tree, []) ?? [];
 }
+
+/**
+ * The uuids of the folders from the top level down to the folder `uuid`, for `?folder=`.
+ * `[]` for no uuid, an unknown uuid, or a uuid that is not a folder.
+ */
+export function pathForFolder(tree: NotebookTreeNode[], uuid: string | null): string[] {
+  if (!uuid) return [];
+  const walk = (nodes: NotebookTreeNode[], path: string[]): string[] | null => {
+    for (const node of nodes) {
+      if (!node.is_folder) continue;
+      const here = [...path, node.notebook_uuid];
+      if (node.notebook_uuid === uuid) return here;
+      const found = walk(node.children ?? [], here);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(tree, []) ?? [];
+}

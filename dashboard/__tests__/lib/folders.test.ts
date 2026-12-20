@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { folderFilter, folderChainOf } from '../../lib/folders';
+import { folderFilter, folderChainOf, pathForFolder } from '../../lib/folders';
 import type { NotebookTreeNode } from '../../lib/api';
 
 function node(uuid: string, name: string, children?: NotebookTreeNode[]): NotebookTreeNode {
@@ -58,5 +58,17 @@ describe('folderChainOf', () => {
   it('is empty at the top level and for an unknown id', () => {
     expect(folderChainOf(withIds, 12)).toEqual([]);
     expect(folderChainOf(withIds, 99)).toEqual([]);
+  });
+});
+
+describe('pathForFolder', () => {
+  it('resolves a folder uuid to the uuids from the top level down', () => {
+    expect(pathForFolder(tree, 'renovation')).toEqual(['house', 'renovation']);
+    expect(pathForFolder(tree, 'house')).toEqual(['house']);
+  });
+  it('is empty for an unknown uuid, a notebook, or no uuid', () => {
+    expect(pathForFolder(tree, 'gone')).toEqual([]);
+    expect(pathForFolder(tree, 'kitchen')).toEqual([]);
+    expect(pathForFolder(tree, null)).toEqual([]);
   });
 });

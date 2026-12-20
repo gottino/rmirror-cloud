@@ -258,27 +258,7 @@ function NotebookPageContent() {
     setSearchOpen(false);
   };
 
-  if (loading) {
-    return (
-      <AppShell>
-        <div className="flex-1 overflow-y-auto px-6 py-8 lg:px-10">
-          <div className="max-w-[720px]" aria-busy="true">
-            <Skeleton className="mb-6 h-4 w-[180px]" />
-            <Skeleton className="mb-4 h-10 w-[300px]" />
-            <Skeleton className="mb-8 h-3.5 w-[200px]" />
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="border-b border-border py-7">
-                <Skeleton className="mb-3 h-5 w-20" />
-                <Skeleton className="mb-2 h-3.5 w-full" />
-                <Skeleton className="mb-2 h-3.5 w-[90%]" />
-                <Skeleton className="h-3.5 w-[70%]" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </AppShell>
-    );
-  }
+  if (loading) return <NotebookSkeleton />;
 
   if (error || !notebook) {
     return (
@@ -466,22 +446,33 @@ function NotebookPageContent() {
   );
 }
 
-// Loading fallback for Suspense
-function NotebookLoading() {
+// Placeholder for the notebook page, inside the shell so the sidebar does not pop in
+function NotebookSkeleton() {
   return (
-    <div className="flex h-screen items-center justify-center bg-background">
-      <div className="text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto border-terracotta"></div>
-        <p className="mt-4 text-muted-foreground">Loading notebook</p>
+    <AppShell>
+      <div className="flex-1 overflow-y-auto px-6 py-8 lg:px-10">
+        <div className="max-w-[720px]" aria-busy="true">
+          <Skeleton className="mb-6 h-4 w-[180px]" />
+          <Skeleton className="mb-4 h-10 w-[300px]" />
+          <Skeleton className="mb-8 h-3.5 w-[200px]" />
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="border-b border-border py-7">
+              <Skeleton className="mb-3 h-5 w-20" />
+              <Skeleton className="mb-2 h-3.5 w-full" />
+              <Skeleton className="mb-2 h-3.5 w-[90%]" />
+              <Skeleton className="h-3.5 w-[70%]" />
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </AppShell>
   );
 }
 
 // Wrap in Suspense for useSearchParams
 export default function NotebookPage() {
   return (
-    <Suspense fallback={<NotebookLoading />}>
+    <Suspense fallback={<NotebookSkeleton />}>
       <NotebookPageContent />
     </Suspense>
   );

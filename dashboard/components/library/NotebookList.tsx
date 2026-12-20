@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { formatNotebookDate, notebookDate, notebookState, plainExcerpt, visibleNotebooks } from '@/lib/library';
 import { cn } from '@/lib/cn';
-import { DeleteButton, GroupHeading, LibraryEmpty, ShowAll, openOnKey, type LibraryViewProps } from './NotebookCards';
+import { DeleteButton, GroupHeading, LibraryEmpty, NotebookLink, ShowAll, type LibraryViewProps } from './NotebookCards';
 
-export function NotebookList({ groups, onOpen, onDelete, folderName }: LibraryViewProps) {
+export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   if (groups.length === 0) return <LibraryEmpty folderName={folderName} />;
@@ -22,17 +22,13 @@ export function NotebookList({ groups, onOpen, onDelete, folderName }: LibraryVi
                 const state = notebookState(n.sync_progress);
                 const excerpt = plainExcerpt(n.preview);
                 const pages = n.sync_progress?.total_pages;
-                const open = () => onOpen(n.id);
                 return (
                   <article
                     key={n.notebook_uuid}
-                    tabIndex={0}
-                    onClick={open}
-                    onKeyDown={openOnKey(open)}
-                    className="group grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-[22px] border-b border-border px-1 py-3 text-sm sm:grid-cols-[190px_minmax(0,1fr)_76px_92px] sm:py-2.5"
+                    className="group relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-[22px] border-b border-border px-1 py-3 text-sm sm:grid-cols-[190px_minmax(0,1fr)_76px_92px] sm:py-2.5"
                   >
                     <h3 className="overflow-hidden text-ellipsis whitespace-nowrap font-display text-base font-bold leading-tight tracking-tight group-hover:underline group-hover:underline-offset-4">
-                      {n.visible_name}
+                      <NotebookLink id={n.id} name={n.visible_name} />
                     </h3>
                     <p className="hidden overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground sm:block">
                       {excerpt}

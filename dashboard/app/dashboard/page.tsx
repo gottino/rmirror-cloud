@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState, useRef, useCallback, useMemo } from 'rea
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
-import { findNodeByUuid, getAllNotebooks, getCurrentFolderNodes, getFoldersWithNotebooks } from '@/lib/folders';
+import { findNodeByUuid, getAllNotebooks, getCurrentFolderNodes, pathForFolder } from '@/lib/folders';
 import SetupWizard from './components/SetupWizard';
 import { getNotebooksTree, searchNotebooks, getOnboardingProgress, dismissOnboarding, getLegalStatus, acceptTerms, type NotebookTree as NotebookTreeData, NotebookTreeNode, type SearchResponse, type OnboardingProgress, type LegalStatus } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
@@ -40,7 +40,6 @@ function DashboardContent() {
   const [searchQuery, setSearchQuery] = useState('');
   // The library view lives in the URL (?view=cards|list), default cards
   const view: LibraryView = searchParams.get('view') === 'list' ? 'list' : 'cards';
-  const [currentFolderPath, setCurrentFolderPath] = useState<string[]>([]); // Array of folder UUIDs
   const [showQuotaModal, setShowQuotaModal] = useState(false);
 
   // Delete notebook modal state
@@ -94,6 +93,9 @@ function DashboardContent() {
   );
   const tree = useMemo(() => notebooksQuery.data?.tree ?? [], [notebooksQuery.data]);
   const loading = notebooksQuery.loading;
+  // The selected folder lives in the URL (?folder=<uuid>); an unknown uuid means the top level
+  const folderParam = searchParams.get('folder');
+  const currentFolderPath = useMemo(() => pathForFolder(tree, folderParam), [tree, folderParam]);
   const error = notebooksQuery.error
     ? notebooksQuery.error.message || 'Failed to fetch notebooks'
     : null;
@@ -141,18 +143,25 @@ function DashboardContent() {
     }
   };
 
-  // Update URL params without triggering navigation
-  const updateUrlParams = useCallback((query: string, range?: 'any' | 'week' | 'month' | 'year', folderUuid?: string) => {
-    const params = new URLSearchParams();
-    if (query) params.set('q', query);
-    if (folderUuid) params.set('folder', folderUuid);
-    if (range && range !== 'any') params.set('range', range);
-    const keepView = searchParams.get('view');
-    if (keepView) params.set('view', keepView);
+  // Update the URL without triggering navigation. Everything not named here (?view=, ?setup=)
+  // stays; `folder` is the last uuid of `folderPath`, `null` for the top level.
+  const updateUrlParams = useCallback((changes: { query?: string; range?: 'any' | 'week' | 'month' | 'year'; folderPath?: string[] }) => {
+    const params = new URLSearchParams(searchParams.toString());
+    const set = (key: string, value: string | undefined) => (value ? params.set(key, value) : params.delete(key));
+    if ('query' in changes) set('q', changes.query);
+    if ('range' in changes) set('range', changes.range && changes.range !== 'any' ? changes.range : undefined);
+    if (changes.folderPath) set('folder', changes.folderPath[changes.folderPath.length - 1]);
 
-    const newUrl = params.toString() ? `/dashboard?${params}` : '/dashboard';
-    router.replace(newUrl, { scroll: false });
+    router.replace(params.toString() ? `/dashboard?${params}` : '/dashboard', { scroll: false });
   }, [router, searchParams]);
+
+  const setCurrentFolderPath = (path: string[]) => updateUrlParams({ folderPath: path });
+
+  // A uuid in ?folder= that is not a folder of this tree (stale link, deleted folder) is dropped
+  useEffect(() => {
+    if (loading || error || !folderParam || currentFolderPath.length > 0) return;
+    updateUrlParams({ folderPath: [] });
+  }, [loading, error, folderParam, currentFolderPath, updateUrlParams]);
 
   // Execute search (extracted for reuse)
   const executeSearch = useCallback(async (query: string, range?: 'any' | 'week' | 'month' | 'year') => {
@@ -239,18 +248,13 @@ function DashboardContent() {
     if (query.length < 2) {
       setIsSearchMode(false);
       setSearchResults(null);
-      updateUrlParams('');
+      updateUrlParams({ query: '', range: 'any' });
       return;
     }
 
-    // Get current folder UUID for URL
-    const currentFolderUuid = currentFolderPath.length > 0
-      ? currentFolderPath[currentFolderPath.length - 1]
-      : undefined;
-
     // Debounce API call by 300ms
     debounceTimer.current = setTimeout(async () => {
-      updateUrlParams(query, dateRange, currentFolderUuid);
+      updateUrlParams({ query, range: dateRange });
       await executeSearch(query);
     }, 300);
   };
@@ -260,8 +264,7 @@ function DashboardContent() {
     setDateRange('any');
     setIsSearchMode(false);
     setSearchResults(null);
-    const keepView = searchParams.get('view');
-    router.replace(keepView ? `/dashboard?view=${encodeURIComponent(keepView)}` : '/dashboard', { scroll: false });
+    updateUrlParams({ query: '', range: 'any' });
   };
 
   const setView = (next: LibraryView) => {
@@ -270,19 +273,11 @@ function DashboardContent() {
     router.replace(`/dashboard?${params}`, { scroll: false });
   };
 
-  const openNotebook = (id: number) => {
-    trackEvent({ name: 'notebook_opened', data: { notebook_id: String(id) } });
-    router.push(`/notebooks/${id}`);
-  };
-
   // Handle date range filter change
   const handleDateRangeChange = (range: 'any' | 'week' | 'month' | 'year') => {
     setDateRange(range);
     if (searchQuery.length >= 2) {
-      const currentFolderUuid = currentFolderPath.length > 0
-        ? currentFolderPath[currentFolderPath.length - 1]
-        : undefined;
-      updateUrlParams(searchQuery, range, currentFolderUuid);
+      updateUrlParams({ query: searchQuery, range });
       executeSearch(searchQuery, range);
     }
   };
@@ -323,18 +318,24 @@ function DashboardContent() {
     }
   }, [searchParams, executeSearch]);
 
+  // A search is scoped to the selected folder: search again when the folder changes
+  // (including when the tree arrives and resolves ?folder=)
+  const currentFolderUuid = currentFolderPath[currentFolderPath.length - 1] ?? null;
+  const previousFolderUuid = useRef(currentFolderUuid);
+  useEffect(() => {
+    if (previousFolderUuid.current === currentFolderUuid) return;
+    previousFolderUuid.current = currentFolderUuid;
+    if (isSearchMode && searchQuery.length >= 2) executeSearch(searchQuery);
+  }, [currentFolderUuid, isSearchMode, searchQuery, executeSearch]);
+
   // Derived tree data is memoised: the tree walk only reruns when the tree or
   // folder changes, and the filter/grouping only when the query changes, not
   // on every unrelated state update (search results, loading flags, modals).
-  const { notebooks, currentFolders } = useMemo(() => {
-    const currentNode = getCurrentFolderNodes(tree, currentFolderPath);
-    return {
-      // All notebooks in current scope (current folder + all subfolders)
-      notebooks: getAllNotebooks(currentNode),
-      // Folders at current level that contain notebooks
-      currentFolders: getFoldersWithNotebooks(currentNode),
-    };
-  }, [tree, currentFolderPath]);
+  const notebooks = useMemo(
+    // All notebooks in current scope (current folder + all subfolders)
+    () => getAllNotebooks(getCurrentFolderNodes(tree, currentFolderPath)),
+    [tree, currentFolderPath],
+  );
 
   // Filter notebooks by search query, then group by date
   const { filteredNotebooks, groupedNotebooks } = useMemo(() => {
@@ -355,40 +356,9 @@ function DashboardContent() {
     return (
       <AppShell
         filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
-        search={{ value: searchQuery, onChange: onSidebarSearch }}
+        search={{ value: searchQuery, onChange: onSidebarSearch, busy: searchLoading }}
       >
-        <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Skeleton header */}
-          <div className="bg-card px-6 lg:px-8 py-4 border-b border-border">
-            <div className="flex items-center justify-between gap-4">
-              <Skeleton className="w-[320px] h-10" />
-              <div className="flex gap-2">
-                <Skeleton className="w-[70px] h-9" />
-                <Skeleton className="w-[70px] h-9" />
-              </div>
-            </div>
-          </div>
-          {/* Skeleton content */}
-          <div className="flex-1 px-6 lg:px-8 py-6 bg-muted">
-            {/* Date group header */}
-            <Skeleton className="mb-4 w-[120px] h-4" />
-            {/* Grid of skeleton cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="rounded-lg overflow-hidden bg-card border border-border"
-                >
-                  <Skeleton className="w-full" style={{ aspectRatio: '3/4', borderRadius: 0 }} />
-                  <div className="p-3">
-                    <Skeleton className="mb-2 w-[70%] h-3.5" />
-                    <Skeleton className="w-[40%] h-3" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <LibrarySkeleton />
       </AppShell>
     );
   }
@@ -397,7 +367,7 @@ function DashboardContent() {
     return (
       <AppShell
         filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
-        search={{ value: searchQuery, onChange: onSidebarSearch }}
+        search={{ value: searchQuery, onChange: onSidebarSearch, busy: searchLoading }}
       >
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="text-center max-w-md">
@@ -416,7 +386,7 @@ function DashboardContent() {
   return (
     <AppShell
       filter={{ tree, path: currentFolderPath, onChange: setCurrentFolderPath }}
-      search={{ value: searchQuery, onChange: onSidebarSearch }}
+      search={{ value: searchQuery, onChange: onSidebarSearch, busy: searchLoading }}
     >
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Quota Warning Banner */}
@@ -500,14 +470,12 @@ function DashboardContent() {
                 (view === 'list' ? (
                   <NotebookList
                     groups={groupedNotebooks}
-                    onOpen={openNotebook}
                     onDelete={openDeleteModal}
                     folderName={currentFolderPath.length > 0 ? folderName : undefined}
                   />
                 ) : (
                   <NotebookCards
                     groups={groupedNotebooks}
-                    onOpen={openNotebook}
                     onDelete={openDeleteModal}
                     folderName={currentFolderPath.length > 0 ? folderName : undefined}
                   />
@@ -560,15 +528,33 @@ function DashboardContent() {
   );
 }
 
-// Loading fallback for Suspense
+// Placeholder for the library: same grid as NotebookCards, hairline borders, no shadow
+function LibrarySkeleton() {
+  return (
+    <main className="flex-1 overflow-y-auto px-6 py-8 lg:px-8" aria-busy="true">
+      <Skeleton className="mb-6 h-[30px] w-[260px]" />
+      <Skeleton className="mb-3 h-4 w-[120px]" />
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-3">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="rounded-[10px] border border-border bg-card px-4 pb-3.5 pt-3.5">
+            <Skeleton className="mb-3 h-[17px] w-[70%]" />
+            <Skeleton className="mb-1.5 h-3 w-full" />
+            <Skeleton className="mb-1.5 h-3 w-[90%]" />
+            <Skeleton className="mb-4 h-3 w-[60%]" />
+            <Skeleton className="h-3 w-[30%]" />
+          </div>
+        ))}
+      </div>
+    </main>
+  );
+}
+
+// Loading fallback for Suspense, inside the shell so the sidebar does not pop in
 function DashboardLoading() {
   return (
-    <div className="flex h-screen items-center justify-center bg-background">
-      <div className="text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto border-terracotta"></div>
-        <p className="mt-4 text-muted-foreground">Loading notebooks...</p>
-      </div>
-    </div>
+    <AppShell>
+      <LibrarySkeleton />
+    </AppShell>
   );
 }
 
