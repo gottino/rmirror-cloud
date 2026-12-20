@@ -111,7 +111,7 @@ git commit -m "feat(sync): wake the sync worker when a todo is queued"
 **Files:**
 - Modify: `app/models/todo.py` (new column after `completed`)
 - Modify: `app/models/sync_record.py` (`SyncRecord.__table_args__`)
-- Create: `alembic/versions/<rev>_todo_two_way_sync.py` (`down_revision = "e4b9c7a1d2f3"` on `origin/main`; confirm with `poetry run alembic heads`)
+- Create: `alembic/versions/<rev>_todo_two_way_sync.py` (`down_revision = "a9d4e2f7c1b3"`, the Phase 2 page-title migration, which is built first; confirm with `poetry run alembic heads`)
 - Modify: `app/processors/todo_extractor.py` (`extract_page_todos`: the `Todo(...)` constructor and the `if candidate.completed and not todo.completed` block; update the docstring bullet about checked boxes)
 - Test: `tests/unit/test_todo_pipeline.py` (add tests; reuse that file's existing helpers for creating a page with OCR text)
 
