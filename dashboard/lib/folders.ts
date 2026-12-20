@@ -136,3 +136,15 @@ export function pathForFolder(tree: NotebookTreeNode[], uuid: string | null): st
   };
   return walk(tree, []) ?? [];
 }
+
+/**
+ * Whether `?folder=` should be removed from the URL: only once the tree has arrived
+ * (an empty tree before that would make every folder look stale) and the uuid did not resolve.
+ */
+export function shouldDropFolderParam({ treeLoaded, folderParam, path }: {
+  treeLoaded: boolean;
+  folderParam: string | null;
+  path: string[];
+}): boolean {
+  return treeLoaded && !!folderParam && path.length === 0;
+}

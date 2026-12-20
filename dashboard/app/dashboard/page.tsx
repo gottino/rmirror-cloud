@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState, useRef, useCallback, useMemo } from 'rea
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
-import { findNodeByUuid, getAllNotebooks, getCurrentFolderNodes, pathForFolder } from '@/lib/folders';
+import { findNodeByUuid, getAllNotebooks, getCurrentFolderNodes, pathForFolder, shouldDropFolderParam } from '@/lib/folders';
 import SetupWizard from './components/SetupWizard';
 import { getNotebooksTree, searchNotebooks, getOnboardingProgress, dismissOnboarding, getLegalStatus, acceptTerms, type NotebookTree as NotebookTreeData, NotebookTreeNode, type SearchResponse, type OnboardingProgress, type LegalStatus } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
@@ -146,22 +146,25 @@ function DashboardContent() {
   // Update the URL without triggering navigation. Everything not named here (?view=, ?setup=)
   // stays; `folder` is the last uuid of `folderPath`, `null` for the top level.
   const updateUrlParams = useCallback((changes: { query?: string; range?: 'any' | 'week' | 'month' | 'year'; folderPath?: string[] }) => {
-    const params = new URLSearchParams(searchParams.toString());
+    // Read the live URL, not the render's searchParams: a debounced call must not undo a later change
+    const params = new URLSearchParams(window.location.search);
     const set = (key: string, value: string | undefined) => (value ? params.set(key, value) : params.delete(key));
     if ('query' in changes) set('q', changes.query);
     if ('range' in changes) set('range', changes.range && changes.range !== 'any' ? changes.range : undefined);
     if (changes.folderPath) set('folder', changes.folderPath[changes.folderPath.length - 1]);
 
     router.replace(params.toString() ? `/dashboard?${params}` : '/dashboard', { scroll: false });
-  }, [router, searchParams]);
+  }, [router]);
 
   const setCurrentFolderPath = (path: string[]) => updateUrlParams({ folderPath: path });
 
   // A uuid in ?folder= that is not a folder of this tree (stale link, deleted folder) is dropped
   useEffect(() => {
-    if (loading || error || !folderParam || currentFolderPath.length > 0) return;
+    // `data` is set only once the tree has been fetched (the query can be idle with no data)
+    const treeLoaded = !loading && !error && notebooksQuery.data !== null && notebooksQuery.data !== undefined;
+    if (!shouldDropFolderParam({ treeLoaded, folderParam, path: currentFolderPath })) return;
     updateUrlParams({ folderPath: [] });
-  }, [loading, error, folderParam, currentFolderPath, updateUrlParams]);
+  }, [loading, error, notebooksQuery.data, folderParam, currentFolderPath, updateUrlParams]);
 
   // Execute search (extracted for reuse)
   const executeSearch = useCallback(async (query: string, range?: 'any' | 'week' | 'month' | 'year') => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { folderFilter, folderChainOf, pathForFolder } from '../../lib/folders';
+import { folderFilter, folderChainOf, pathForFolder, shouldDropFolderParam } from '../../lib/folders';
 import type { NotebookTreeNode } from '../../lib/api';
 
 function node(uuid: string, name: string, children?: NotebookTreeNode[]): NotebookTreeNode {
@@ -70,5 +70,17 @@ describe('pathForFolder', () => {
     expect(pathForFolder(tree, 'gone')).toEqual([]);
     expect(pathForFolder(tree, 'kitchen')).toEqual([]);
     expect(pathForFolder(tree, null)).toEqual([]);
+  });
+});
+
+describe('shouldDropFolderParam', () => {
+  it('keeps a valid ?folder= while the tree is not loaded, drops a stale one after it loads', () => {
+    // Before the tree arrives the path is empty even for a valid uuid
+    expect(shouldDropFolderParam({ treeLoaded: false, folderParam: 'renovation', path: pathForFolder([], 'renovation') })).toBe(false);
+    expect(shouldDropFolderParam({ treeLoaded: true, folderParam: 'renovation', path: pathForFolder(tree, 'renovation') })).toBe(false);
+    expect(shouldDropFolderParam({ treeLoaded: true, folderParam: 'gone', path: pathForFolder(tree, 'gone') })).toBe(true);
+  });
+  it('has nothing to drop without a ?folder=', () => {
+    expect(shouldDropFolderParam({ treeLoaded: true, folderParam: null, path: [] })).toBe(false);
   });
 });

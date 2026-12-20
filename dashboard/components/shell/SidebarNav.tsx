@@ -89,7 +89,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') onNavigate?.(); }}
-            className="w-full rounded-control border border-input bg-background py-[9px] pl-3 pr-9 text-body-sm text-foreground placeholder:text-muted-foreground"
+            className="w-full rounded-control border border-input bg-background py-[9px] pl-3 pr-9 text-body-sm [&::-webkit-search-cancel-button]:appearance-none text-foreground placeholder:text-muted-foreground"
           />
           {search.busy && (
             <Loader2
