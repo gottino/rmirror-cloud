@@ -192,7 +192,7 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 
 **notebooks**: `user_id`, `notebook_uuid`, `visible_name`, `parent_uuid` (folder hierarchy), `full_path`, `document_type`, `deleted`
 
-**pages**: `notebook_id`, `page_uuid` (nullable, NOT unique), `ocr_text`, `ocr_status` (not_synced/pending/processing/completed/failed/skipped/pending_quota), `file_hash`, `s3_key`, `pdf_s3_key`
+**pages**: `notebook_id`, `page_uuid` (nullable, NOT unique), `ocr_text`, `title` (first heading of the transcript, nullable), `written_on` (first date line, nullable), `ocr_status` (not_synced/pending/processing/completed/failed/skipped/pending_quota), `file_hash`, `s3_key`, `pdf_s3_key`
 
 **notebook_pages**: `notebook_id`, `page_id`, `page_number` (order of pages in a notebook; unique on (`notebook_id`, `page_id`) and (`notebook_id`, `page_number`))
 

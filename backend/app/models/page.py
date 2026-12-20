@@ -1,9 +1,9 @@
 """Page model for individual document pages with OCR tracking."""
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -65,6 +65,11 @@ class Page(Base):
     ocr_attempts: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False
     )
+
+    # Derived from ocr_text by app/services/page_title.py: the first heading,
+    # and the first date line. NULL when the transcript has none.
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    written_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
