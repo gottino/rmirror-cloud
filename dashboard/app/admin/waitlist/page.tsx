@@ -14,7 +14,7 @@ import {
 } from '@/lib/api';
 import { AppShell } from '@/components/shell/AppShell';
 import AdminUsersTab from './AdminUsersTab';
-import { Badge, Button, buttonClasses, type BadgeTone } from '@/components/ui';
+import { Badge, Button, PageHeader, buttonClasses, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { parseServerDate } from '@/lib/serverDate';
 
@@ -161,23 +161,16 @@ export default function AdminPage() {
     <AppShell>
       <main className="flex-1 overflow-auto">
       <div className="max-w-6xl mx-auto px-6 py-8">
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <Link
-            href="/dashboard"
-            className="p-2 rounded-lg transition-colors text-muted-foreground"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </Link>
-          <div>
-            <h1 className="font-display text-[30px] font-bold leading-none tracking-tight text-foreground">
-              Admin
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Users and beta access
-            </p>
-          </div>
-        </div>
+        <PageHeader
+          className="px-0 pb-6 pt-0"
+          leading={
+            <Link href="/dashboard" aria-label="Back to dashboard" className="rounded-lg p-2 text-muted-foreground transition-colors">
+              <ChevronLeft className="h-5 w-5" />
+            </Link>
+          }
+          title="Admin"
+          subtitle="Users and beta access"
+        />
 
         {/* Tab bar */}
         <div className="inline-flex gap-1 mb-8 p-1 rounded-lg bg-muted border border-border">
@@ -190,7 +183,7 @@ export default function AdminPage() {
               onClick={() => setActiveTab(key)}
               className={cn(
                 'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors',
-                activeTab === key ? 'bg-card text-foreground ' : 'bg-transparent text-muted-foreground'
+                activeTab === key ? 'bg-card text-foreground' : 'bg-transparent text-muted-foreground'
               )}
             >
               <Icon className="w-4 h-4" />
@@ -282,14 +275,15 @@ export default function AdminPage() {
 
             {/* Table */}
             {data && !loading && (
-              <div className="overflow-hidden border-t border-border">
-                <table className="w-full">
+              <div className="overflow-x-auto border-t border-border">
+                <table className="w-full min-w-[640px]">
                   <thead>
                     <tr className="border-b border-border">
                       {(filter === 'all' || filter === 'pending') && (
-                        <th className="w-10 px-4 py-3 text-left">
+                        <th scope="col" className="w-10 px-4 py-3 text-left">
                           <input
                             type="checkbox"
+                            aria-label="Select all"
                             onChange={toggleSelectAll}
                             checked={
                               data.entries.filter(e => e.status === 'pending').length > 0 &&
@@ -298,19 +292,19 @@ export default function AdminPage() {
                           />
                         </th>
                       )}
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                      <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Email
                       </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                      <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Name
                       </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                      <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Requested
                       </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                      <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Status
                       </th>
-                      <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
+                      <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">
                         Actions
                       </th>
                     </tr>
@@ -326,6 +320,7 @@ export default function AdminPage() {
                             {entry.status === 'pending' && (
                               <input
                                 type="checkbox"
+                                aria-label={`Select ${entry.email}`}
                                 checked={selected.has(entry.id)}
                                 onChange={() => toggleSelect(entry.id)}
                               />
@@ -349,6 +344,7 @@ export default function AdminPage() {
                             <Button
                               variant="secondary"
                               size="sm"
+                              aria-label={`Approve ${entry.email}`}
                               onClick={() => handleApprove(entry.id)}
                               disabled={approving.has(entry.id)}
                             >
@@ -385,7 +381,7 @@ function StatusBadge({ status, date }: { status: string; date?: string | null })
   const styles: Record<string, { tone: BadgeTone; label: string }> = {
     pending: { tone: 'neutral', label: 'Pending' },
     approved: { tone: 'success', label: 'Invited' },
-    claimed: { tone: 'brand', label: 'Signed up' },
+    claimed: { tone: 'success', label: 'Signed up' },
     rejected: { tone: 'danger', label: 'Rejected' },
   };
 

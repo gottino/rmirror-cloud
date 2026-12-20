@@ -155,16 +155,18 @@ export default function AdminUsersTab({ getAuthToken }: AdminUsersTabProps) {
                 ].map(({ label, field, sortable }) => (
                   <th
                     key={label}
-                    className={`px-3 py-3 text-left text-xs font-semibold whitespace-nowrap ${sortable ? 'cursor-pointer select-none' : ''} text-muted-foreground`}
-
-                    onClick={sortable && field ? () => toggleSort(field) : undefined}
+                    scope="col"
+                    aria-sort={sortable && field && sortBy === field ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                    className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold text-muted-foreground"
                   >
-                    <span className="flex items-center gap-1">
-                      {label}
-                      {sortable && field && sortBy === field && (
-                        <ArrowUpDown className="w-3 h-3 text-foreground" />
-                      )}
-                    </span>
+                    {sortable && field ? (
+                      <button type="button" onClick={() => toggleSort(field)} className="flex items-center gap-1 font-semibold">
+                        {label}
+                        {sortBy === field && <ArrowUpDown className="h-3 w-3 text-foreground" />}
+                      </button>
+                    ) : (
+                      label
+                    )}
                   </th>
                 ))}
               </tr>

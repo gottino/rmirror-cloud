@@ -9,6 +9,11 @@ const h = vi.hoisted(() => {
   push: vi.fn(),
   waitlist: null as unknown,
   users: null as unknown,
+  quota: null as unknown,
+  getToken: async () => 'token',
+  approve: vi.fn(),
+  bulk: vi.fn(),
+  fetchWaitlist: vi.fn(),
   };
 });
 
@@ -21,15 +26,10 @@ vi.mock('@clerk/nextjs', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: h.push, replace: vi.fn() }) }));
 vi.mock('@/components/shell/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
-vi.mock('@/lib/useApiToken', () => ({ isDevAuthMode: () => false, useApiToken: () => async () => 'token' }));
+vi.mock('@/lib/useApiToken', () => ({ isDevAuthMode: () => false, useApiToken: () => h.getToken }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('@/lib/quota-context', () => ({
-  useQuota: () => ({
-    quota: { is_beta: true, used: 12, limit: 200, reset_at: '2027-01-01T00:00:00', is_exhausted: false, is_near_limit: false },
-    loading: false,
-    error: null,
-    refetch: async () => {},
-  }),
+  useQuota: () => ({ quota: h.quota, loading: false, error: null, refetch: async () => {} }),
 }));
 vi.mock('@/lib/api', () => ({
   getAccountDataSummary: vi.fn(async () => ({
@@ -37,9 +37,9 @@ vi.mock('@/lib/api', () => ({
   })),
   exportAccountData: vi.fn(),
   deleteAccount: (...args: unknown[]) => h.deleteAccount(...args),
-  getWaitlistAdmin: vi.fn(async () => h.waitlist),
-  approveWaitlistEntry: vi.fn(),
-  approveWaitlistBulk: vi.fn(),
+  getWaitlistAdmin: (...a: unknown[]) => h.fetchWaitlist(...a),
+  approveWaitlistEntry: (...a: unknown[]) => h.approve(...a),
+  approveWaitlistBulk: (...a: unknown[]) => h.bulk(...a),
   getAdminUsers: vi.fn(async () => h.users),
 }));
 
@@ -47,8 +47,12 @@ import SettingsPage from '@/app/settings/page';
 import BillingPage from '@/app/billing/page';
 import AdminPage from '@/app/admin/waitlist/page';
 
+const betaQuota = { is_beta: true, used: 12, limit: 200, reset_at: '2027-01-01T00:00:00', is_exhausted: false, is_near_limit: false };
+
 beforeEach(() => {
   vi.clearAllMocks();
+  h.quota = betaQuota;
+  h.fetchWaitlist.mockImplementation(async () => h.waitlist);
 });
 
 describe('Settings', () => {
@@ -98,6 +102,129 @@ describe('Billing', () => {
     expect(screen.queryByRole('button', { name: /upgrade|buy|subscribe/i })).toBeNull();
     expect(screen.queryByText(/OCR/)).toBeNull();
     expect(screen.queryByText(/Beta Tier|Free Tier/)).toBeNull();
+  });
+});
+
+describe('Billing without invented figures', () => {
+  it('leaves the pages line out and names no number when the quota has not loaded', () => {
+    h.quota = null;
+    render(<BillingPage />);
+    expect(screen.queryByText('30 pages transcribed a month')).toBeNull();
+    expect(screen.queryByText('200 pages transcribed a month')).toBeNull();
+    expect(screen.queryByText(/Your plan includes/)).toBeNull();
+  });
+
+  it('says unlimited for an unlimited plan', () => {
+    h.quota = { ...betaQuota, is_beta: false, limit: -1 };
+    render(<BillingPage />);
+    expect(screen.getByText('Unlimited pages transcribed')).toBeInTheDocument();
+    expect(screen.queryByText(/-1/)).toBeNull();
+  });
+
+  it('shows the backend limit, not a default', () => {
+    h.quota = { ...betaQuota, is_beta: false, limit: 30 };
+    render(<BillingPage />);
+    expect(screen.getByText('30 pages transcribed a month')).toBeInTheDocument();
+  });
+});
+
+describe('Delete account, end to end', () => {
+  it('calls the API only after phrase and checkbox, then signs out and redirects', async () => {
+    h.deleteAccount.mockResolvedValue(undefined);
+    render(<SettingsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+    const dialog = screen.getByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: /delete my account forever/i });
+    fireEvent.click(confirm);
+    expect(h.deleteAccount).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByPlaceholderText('delete my account'), { target: { value: 'delete my account' } });
+    fireEvent.click(confirm);
+    expect(h.deleteAccount).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(h.push).toHaveBeenCalledWith('/?deleted=true'));
+    expect(h.deleteAccount).toHaveBeenCalledWith('token', 'delete my account');
+    expect(h.signOut).toHaveBeenCalled();
+    expect(h.deleteAccount.mock.invocationCallOrder[0]).toBeLessThan(h.signOut.mock.invocationCallOrder[0]);
+  });
+
+  it('shows the error and does not sign out when the API fails', async () => {
+    h.deleteAccount.mockRejectedValue(new Error('Server said no'));
+    render(<SettingsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByPlaceholderText('delete my account'), { target: { value: 'delete my account' } });
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(within(dialog).getByRole('button', { name: /delete my account forever/i }));
+    expect(await screen.findByText('Server said no')).toBeInTheDocument();
+    expect(h.signOut).not.toHaveBeenCalled();
+    expect(h.push).not.toHaveBeenCalled();
+  });
+});
+
+const entry = (id: number, email: string, status = 'pending') => ({
+  id, email, name: null, status, created_at: '2026-12-01T10:00:00', approved_at: null, claimed_at: null,
+});
+
+async function openWaitlist() {
+  h.users = { users: [], total: 0, stats: null };
+  render(<AdminPage />);
+  fireEvent.click(screen.getByRole('button', { name: /Waitlist/ }));
+  await screen.findByText('a@example.com');
+}
+
+describe('Admin actions', () => {
+  beforeEach(() => {
+    h.waitlist = {
+      total: 2,
+      stats: { pending: 2, approved: 0, claimed: 0 },
+      entries: [entry(1, 'a@example.com'), entry(2, 'b@example.com')],
+    };
+  });
+
+  it('names each row control after its row', async () => {
+    await openWaitlist();
+    expect(screen.getByRole('button', { name: 'Approve a@example.com' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve b@example.com' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select b@example.com' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select all' })).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader').every((th) => th.getAttribute('scope') === 'col')).toBe(true);
+  });
+
+  it('approves one row by its id and shows the new state', async () => {
+    h.approve.mockImplementation(async () => {
+      h.waitlist = {
+        total: 2,
+        stats: { pending: 1, approved: 1, claimed: 0 },
+        entries: [entry(1, 'a@example.com', 'approved'), entry(2, 'b@example.com')],
+      };
+    });
+    await openWaitlist();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve a@example.com' }));
+    await waitFor(() => expect(h.approve).toHaveBeenCalledWith('token', 1));
+    await waitFor(() => expect(screen.getByText('Invited')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Approve a@example.com' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Approve b@example.com' })).toBeInTheDocument();
+  });
+
+  it('bulk approves the two selected rows', async () => {
+    h.bulk.mockResolvedValue(undefined);
+    await openWaitlist();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a@example.com' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select b@example.com' }));
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve selected' }));
+    await waitFor(() => expect(h.bulk).toHaveBeenCalledWith('token', [1, 2]));
+  });
+
+  it('shows one plain error line with Try again when loading fails, and retries', async () => {
+    h.users = { users: [], total: 0, stats: null };
+    h.fetchWaitlist.mockRejectedValueOnce(new Error('Failed to load'));
+    render(<AdminPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Waitlist/ }));
+    expect(await screen.findByText('Failed to load')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('a@example.com')).toBeInTheDocument();
   });
 });
 

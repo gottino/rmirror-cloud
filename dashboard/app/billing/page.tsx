@@ -6,7 +6,7 @@ import { useQuota } from '@/lib/quota-context';
 import { QuotaDisplay } from '@/components/QuotaDisplay';
 import { AppShell } from '@/components/shell/AppShell';
 import { trackEvent } from '@/lib/analytics';
-import { formatQuotaDate, planLabel, quotaFigures } from '@/lib/plan';
+import { formatQuotaDate, planLabel, quotaFigures, quotaState } from '@/lib/plan';
 import { ProTierInfoCard } from '@/components/ProTierInfoCard';
 import { Badge, Card, PageHeader } from '@/components/ui';
 
@@ -18,7 +18,14 @@ export default function BillingPage() {
   }, []);
 
   const figures = quota ? quotaFigures(quota) : null;
-  const monthlyPages = figures?.limit ?? (quota?.is_beta ? 200 : 30);
+  const state = quota ? quotaState(quota) : 'unknown';
+  // A figure is shown only when the backend sent one: never a guessed number.
+  const pagesLine =
+    state === 'unlimited'
+      ? 'Unlimited pages transcribed'
+      : figures?.limit != null
+        ? `${figures.limit} pages transcribed a month`
+        : null;
   const resetDate = formatQuotaDate(quota?.reset_at);
 
   return (
@@ -50,7 +57,7 @@ export default function BillingPage() {
 
                 <div className="mb-6 space-y-2">
                   {[
-                    `${monthlyPages} pages transcribed a month`,
+                    ...(pagesLine ? [pagesLine] : []),
                     'Unlimited notebook syncing',
                     'PDF viewing in dashboard',
                     'Basic integrations (up to quota)',
@@ -75,7 +82,7 @@ export default function BillingPage() {
                 <Card>
                   <h2 className="mb-2 font-display text-xl font-bold text-foreground">Beta program</h2>
                   <p className="text-body-sm text-muted-foreground">
-                    You&apos;re part of the beta, so your plan includes {monthlyPages} pages a month. Thank you for being an early user.
+                    You&apos;re part of the beta.{figures?.limit != null && <> Your plan includes {figures.limit} pages a month.</>} Thank you for being an early user.
                   </p>
                 </Card>
               )}
