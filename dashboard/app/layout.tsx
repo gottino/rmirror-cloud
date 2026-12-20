@@ -40,9 +40,9 @@ const clerkAppearance = {
   },
   elements: {
     // Card styling
-    card: 'bg-card shadow-lg border border-border',
+    card: 'bg-card shadow-none border border-border',
+    headerTitle: 'font-display text-foreground',
     // Text colors
-    headerTitle: 'text-foreground',
     headerSubtitle: 'text-muted-foreground',
     // Social buttons
     socialButtonsBlockButton: 'border-input hover:bg-muted',
@@ -54,7 +54,7 @@ const clerkAppearance = {
     formFieldLabel: 'text-foreground',
     formFieldInput: 'border-input focus:border-primary focus:ring-primary',
     // Primary button
-    formButtonPrimary: 'bg-primary hover:bg-primary-hover',
+    formButtonPrimary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary-hover',
     // Links
     footerActionLink: 'text-primary hover:text-primary-hover',
     identityPreviewEditButton: 'text-primary',

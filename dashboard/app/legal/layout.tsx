@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import { Wordmark } from '@/components/Wordmark';
 
 export default function LegalLayout({
   children,
@@ -7,28 +7,23 @@ export default function LegalLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-dvh flex flex-col bg-background">
       {/* Header */}
-      <header className="border-b border-border bg-card">
+      <header className="border-b border-border">
         <div className="max-w-3xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <Image src="/landing-logo.png" alt="rMirror" width={28} height={28} />
-            <span
-              className="font-semibold text-foreground text-[1.1rem]"
-            >
-              rMirror Cloud
-            </span>
+          <Link href="/" className="text-foreground">
+            <Wordmark />
           </Link>
           <nav className="flex gap-6 text-body-sm">
             <Link
               href="/legal/terms"
-              className="transition-colors hover:opacity-70 text-muted-foreground"
+              className="transition-colors text-muted-foreground hover:text-foreground"
             >
               Terms
             </Link>
             <Link
               href="/legal/privacy"
-              className="transition-colors hover:opacity-70 text-muted-foreground"
+              className="transition-colors text-muted-foreground hover:text-foreground"
             >
               Privacy
             </Link>
@@ -44,7 +39,7 @@ export default function LegalLayout({
       </main>
 
       {/* Footer */}
-      <footer className="border-t py-8 border-border bg-muted">
+      <footer className="border-t border-border py-8">
         <div className="max-w-3xl mx-auto px-6 flex flex-col sm:flex-row justify-between items-center gap-4">
           <p className="text-sm text-muted-foreground">
             &copy; 2026 rMirror Cloud
@@ -52,19 +47,19 @@ export default function LegalLayout({
           <div className="flex gap-6 text-sm">
             <Link
               href="/legal/terms"
-              className="transition-colors hover:opacity-70 text-muted-foreground"
+              className="transition-colors text-muted-foreground hover:text-foreground"
             >
               Terms of Service
             </Link>
             <Link
               href="/legal/privacy"
-              className="transition-colors hover:opacity-70 text-muted-foreground"
+              className="transition-colors text-muted-foreground hover:text-foreground"
             >
               Privacy Policy
             </Link>
             <a
               href="mailto:support@rmirror.io"
-              className="transition-colors hover:opacity-70 text-muted-foreground"
+              className="transition-colors text-muted-foreground hover:text-foreground"
             >
               Contact
             </a>

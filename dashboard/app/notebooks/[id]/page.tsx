@@ -445,6 +445,7 @@ function NotebookSkeleton() {
     <AppShell>
       <div className="flex-1 overflow-y-auto px-6 py-8 lg:px-10">
         <div className="max-w-[720px]" aria-busy="true">
+          <p role="status" className="sr-only">Loading notebook</p>
           <Skeleton className="mb-6 h-4 w-[180px]" />
           <Skeleton className="mb-4 h-10 w-[300px]" />
           <Skeleton className="mb-8 h-3.5 w-[200px]" />

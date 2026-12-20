@@ -2,13 +2,15 @@
 
 import { SignUp } from '@clerk/nextjs';
 import Link from 'next/link';
+import { Wordmark } from '@/components/Wordmark';
 
 export default function SignUpPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
+    <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-10">
       <div className="text-center">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2 text-foreground">
+          <Wordmark className="mb-6 text-foreground" />
+          <h1 className="font-display text-3xl font-bold mb-2 text-foreground">
             Join rMirror
           </h1>
           <div className="inline-block px-2 py-0.5 rounded text-xs font-medium mb-2 bg-primary text-primary-foreground">
@@ -22,7 +24,7 @@ export default function SignUpPage() {
           appearance={{
             elements: {
               rootBox: 'mx-auto',
-              card: 'shadow-lg',
+              card: 'shadow-none',
             },
           }}
         />

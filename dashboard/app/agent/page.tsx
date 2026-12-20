@@ -3,10 +3,10 @@
 import { useAuth, useUser, SignIn, useClerk } from '@clerk/nextjs';
 import { useSearchParams } from 'next/navigation';
 import { useState, useCallback, Suspense } from 'react';
-import Image from 'next/image';
 import { validateCallbackUrl, buildAgentRedirectUrl } from '@/lib/agent-callback';
 import { ApiError, exchangeAgentToken } from '@/lib/api';
 import { Button } from '@/components/ui';
+import { Wordmark } from '@/components/Wordmark';
 
 const SIGN_IN_AGAIN = 'Open rMirror from your menu bar and select Sign in again.';
 
@@ -79,8 +79,8 @@ function AgentAuthBridgeInner() {
   if (!callbackUrl) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-5">
-        <div className="bg-card rounded-2xl p-10 max-w-md w-full shadow-lg border border-border text-center">
-          <Image src="/rm-icon.png" alt="rMirror" width={56} height={56} className="mx-auto mb-4" />
+        <div className="bg-card rounded-2xl p-10 max-w-md w-full border border-border text-center">
+          <Wordmark className="mb-5 text-foreground" />
           <h1 className="text-2xl font-semibold text-foreground mb-3">rMirror for Mac</h1>
           <p className="text-muted-foreground">
             This page connects rMirror on your Mac to your account.
@@ -95,8 +95,7 @@ function AgentAuthBridgeInner() {
   if (!validateCallbackUrl(callbackUrl)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-5">
-        <div className="bg-card rounded-2xl p-10 max-w-md w-full shadow-lg border border-border text-center">
-          <div className="text-5xl mb-4">⚠️</div>
+        <div className="bg-card rounded-2xl p-10 max-w-md w-full border border-border text-center">
           <h1 className="text-2xl font-semibold text-foreground mb-3">This link can&apos;t be used</h1>
           <p className="text-muted-foreground">
             This page only works with a sign-in link from rMirror on your Mac.
@@ -113,7 +112,7 @@ function AgentAuthBridgeInner() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-background p-5 gap-6">
         <div className="text-center">
-          <Image src="/rm-icon.png" alt="rMirror" width={56} height={56} className="mx-auto mb-3" />
+          <Wordmark className="mb-4 text-foreground" />
           <h1 className="text-2xl font-semibold text-foreground mb-1">rMirror for Mac</h1>
           <p className="text-muted-foreground">Sign in to connect your Mac</p>
         </div>
@@ -129,9 +128,9 @@ function AgentAuthBridgeInner() {
   // Signed in — show confirm / exchanging / error states
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-5">
-      <div className="bg-card rounded-2xl p-10 max-w-md w-full shadow-lg border border-border">
+      <div className="bg-card rounded-2xl p-10 max-w-md w-full border border-border">
         <div className="text-center mb-8">
-          <Image src="/rm-icon.png" alt="rMirror" width={56} height={56} className="mx-auto mb-3" />
+          <Wordmark className="mb-4 text-foreground" />
           <h1 className="text-2xl font-semibold text-foreground mb-1">rMirror for Mac</h1>
           <p className="text-muted-foreground">Connect rMirror on your Mac to your account</p>
         </div>
