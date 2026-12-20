@@ -39,6 +39,11 @@ class Todo(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)  # Shortened version
     text: Mapped[str] = mapped_column(Text, nullable=False)  # Full text
     completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # What the page's box showed at the last extraction (NULL: not extracted
+    # since the migration). Paper changes `completed` only when this changes,
+    # so a status changed in Todoist / Notion / the dashboard is not
+    # overwritten by the next transcription of the same page.
+    paper_completed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     # Deduplication fields
     content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)  # SHA-256 hash

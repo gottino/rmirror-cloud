@@ -83,6 +83,8 @@ class SyncRecord(Base):
         Index('idx_sync_content_target_item', 'content_hash', 'target_name', 'item_id'),
         Index('idx_sync_page_uuid', 'page_uuid', 'target_name', 'user_id', unique=True),
         Index('idx_sync_notebook_page', 'notebook_uuid', 'page_number'),
+        # Webhook lookup of a record by the remote task / block id.
+        Index('idx_sync_target_external', 'target_name', 'external_id'),
         # One metadata-sync record per notebook and target (migration b4e7d2a9c1f3).
         Index(
             'uq_sync_notebook_metadata',
