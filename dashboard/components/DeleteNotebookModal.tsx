@@ -152,7 +152,7 @@ export function DeleteNotebookModal({
           )}
 
           {error && (
-            <p className="mt-3 text-destructive-text">
+            <p role="alert" className="mt-3 text-status-wait">
               {error}
             </p>
           )}

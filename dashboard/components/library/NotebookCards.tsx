@@ -63,12 +63,12 @@ export function NotebookLink({ id, name }: { id: number; name: string }) {
   );
 }
 
-export function DeleteButton({ onClick }: { onClick: () => void }) {
+export function DeleteButton({ name, onClick }: { name: string; onClick: () => void }) {
   return (
     <button
       type="button"
-      aria-label="Delete notebook"
-      title="Delete notebook"
+      aria-label={`Delete ${name}`}
+      title={`Delete ${name}`}
       onClick={onClick}
       // Above the stretched link; always visible where there is no hover
       className="relative z-10 rounded-full p-1.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
@@ -120,7 +120,7 @@ export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
                         {formatNotebookDate(notebookDate(n))}
-                        {onDelete && <DeleteButton onClick={() => onDelete(n)} />}
+                        {onDelete && <DeleteButton name={n.visible_name} onClick={() => onDelete(n)} />}
                       </span>
                     </div>
                   </article>

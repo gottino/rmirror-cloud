@@ -37,6 +37,8 @@ describe('sign-in and sign-up', () => {
     const { container } = render(<SignUpPage />);
     expect(screen.getByRole('img', { name: 'rMirror' })).toBeInTheDocument();
     expect(container.innerHTML).not.toContain('shadow-lg');
+    expect(screen.getByText('Beta')).toBeInTheDocument();
+    expect(screen.queryByText('BETA')).toBeNull();
   });
 });
 

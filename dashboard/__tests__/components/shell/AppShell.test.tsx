@@ -24,12 +24,13 @@ vi.mock('../../../lib/quota-context', () => ({
     loading: false, error: null, refetch: async () => {},
   }),
 }));
+const agent = vi.hoisted(() => ({ connected: true }));
 vi.mock('../../../lib/useAgentStatus', () => ({
   useAgentStatus: () => ({
-    has_agent_connected: true,
-    first_connected_at: '2026-11-01T10:00:00',
-    last_activity_at: new Date().toISOString(),
-    onboarding_state: 'agent_connected',
+    has_agent_connected: agent.connected,
+    first_connected_at: agent.connected ? '2026-11-01T10:00:00' : null,
+    last_activity_at: agent.connected ? new Date().toISOString() : null,
+    onboarding_state: agent.connected ? 'agent_connected' : 'signed_up',
   }),
 }));
 const connections = vi.hoisted(() => ({ value: { data: null, states: null as unknown, loading: false, error: null, reload: async () => {} } }));
@@ -351,6 +352,13 @@ describe('AppShell', () => {
   it('uses the dynamic viewport height', () => {
     renderShell();
     expect(document.getElementById('app-nav')!.parentElement).toHaveClass('h-dvh');
+  });
+
+  it('offers the setup wizard when the Mac app is not connected', () => {
+    agent.connected = false;
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Set up the Mac app' })).toHaveAttribute('href', '/dashboard?setup=1');
+    agent.connected = true;
   });
 
   it('owns the one scrolling main landmark, with the page inside it', () => {

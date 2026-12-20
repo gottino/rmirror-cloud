@@ -1,6 +1,9 @@
 import type { NotebookTreeNode } from './api';
 import { parseServerDate } from './serverDate';
 
+/** Link that opens the setup wizard even when notebooks already exist. */
+export const SETUP_WIZARD_HREF = '/dashboard?setup=1';
+
 /**
  * Setup wizard state, kept free of React so it can be tested directly.
  *

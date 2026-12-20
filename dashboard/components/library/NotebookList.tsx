@@ -46,7 +46,7 @@ export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps)
                     </span>
                     <span className="flex items-center justify-end gap-2 text-muted-foreground">
                       {formatNotebookDate(notebookDate(n))}
-                      {onDelete && <DeleteButton onClick={() => onDelete(n)} />}
+                      {onDelete && <DeleteButton name={n.visible_name} onClick={() => onDelete(n)} />}
                     </span>
                     {state && (
                       <p

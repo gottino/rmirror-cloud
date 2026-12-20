@@ -108,6 +108,9 @@ describe('Input', () => {
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Enter a folder name without slashes.');
     expect(screen.queryByText('A folder name.')).toBeNull();
+    // The problem colour is the status token, not a second red
+    expect(input).toHaveClass('border-status-wait');
+    expect(screen.getByText('Enter a folder name without slashes.')).toHaveClass('text-status-wait');
   });
 });
 

@@ -68,7 +68,7 @@ describe.each([
     render(<Component groups={[{ label: 'Today', notebooks: [nb(7)] }]} onDelete={vi.fn()} />);
     expect(screen.getByRole('link', { name: 'Notebook 7' })).toHaveClass('after:absolute', 'after:inset-0');
     expect(screen.getByRole('article')).toHaveClass('relative');
-    const del = screen.getByRole('button', { name: 'Delete notebook' });
+    const del = screen.getByRole('button', { name: 'Delete Notebook 7' });
     expect(del).toHaveClass('relative', 'z-10', '[@media(hover:none)]:opacity-100');
   });
 
@@ -124,7 +124,7 @@ describe.each([
   it('deletes through onDelete', () => {
     const onDelete = vi.fn();
     render(<Component groups={[{ label: 'Today', notebooks: [nb(3)] }]} onDelete={onDelete} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete notebook' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Notebook 3' }));
     expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }));
   });
 });

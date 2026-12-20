@@ -65,6 +65,15 @@ beforeEach(() => {
   h.fetchWaitlist.mockImplementation(async () => h.waitlist);
 });
 
+describe('Admin loading', () => {
+  it('has its h1 while the admin check resolves', () => {
+    h.loaded = false;
+    h.userId = null;
+    render(<AdminPage />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+});
+
 describe('Settings', () => {
   it('shows Enterprise for an enterprise account', async () => {
     h.tier = 'enterprise';

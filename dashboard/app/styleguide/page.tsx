@@ -67,6 +67,7 @@ function Demo({ name, rule, children }: { name: string; rule: string; children: 
 
 export default function StyleguidePage() {
   const styles = tokens.type.groups.flatMap((group) => group.styles);
+  const headings = new Set((tokens.type.groups.find((group) => group.name === 'Headings')?.styles ?? []).map((s) => s.name));
   const swatches = ROLES.flatMap(({ role, token }) => {
     const found = (tokens.color.tokens as Token[]).find((t) => t.name === token);
     return found ? [{ role, token: found }] : [];
@@ -88,7 +89,7 @@ export default function StyleguidePage() {
           </div>
         </Section>
 
-        <Section title="Type" intro="One family, the system sans. These styles only; nothing below 12px.">
+        <Section title="Type" intro="Two faces: the display face (font-display) for headings, the sans for text. These styles only; nothing below 12px; sentence case, never upper case.">
           <Card className="space-y-5">
             {styles.map((style) => (
               <div key={style.name} className="grid gap-1 md:grid-cols-[10rem_1fr] md:items-baseline">
@@ -96,13 +97,12 @@ export default function StyleguidePage() {
                   text-{style.name} · {style.fontSize}
                 </p>
                 <p
-                  className={style.name === 'mono' ? 'font-mono' : undefined}
+                  className={style.name === 'mono' ? 'font-mono' : headings.has(style.name) ? 'font-display' : undefined}
                   style={{
                     fontSize: style.fontSize,
                     lineHeight: style.lineHeight,
                     fontWeight: style.fontWeight,
                     letterSpacing: 'letterSpacing' in style ? style.letterSpacing : undefined,
-                    textTransform: style.name === 'label' ? 'uppercase' : undefined,
                   }}
                 >
                   {style.sample}
@@ -126,7 +126,7 @@ export default function StyleguidePage() {
           </Card>
         </Section>
 
-        <Section title="Radius and shadow" intro="rounded-tile, rounded-control, rounded-card; shadow-card, shadow-raised, shadow-modal.">
+        <Section title="Radius and shadow" intro="rounded-tile, rounded-control, rounded-card. Cards have no shadow; only what floats does: shadow-raised for menus, shadow-modal for dialogs.">
           <div className="grid gap-6 md:grid-cols-4">
             {tokens.radius.tokens.map((token) => (
               <div key={token.name} className="space-y-2">
@@ -138,7 +138,7 @@ export default function StyleguidePage() {
             ))}
           </div>
           <div className="grid gap-6 md:grid-cols-3">
-            {tokens.shadow.tokens.map((token) => (
+            {tokens.shadow.tokens.filter((token) => token.name !== 'shadow-sm').map((token) => (
               <div key={token.name} className="space-y-2">
                 <div className="h-16 rounded-card bg-card" style={{ boxShadow: `var(--${token.name})` }} />
                 <p className="font-mono text-caption text-muted-foreground">{token.name}</p>

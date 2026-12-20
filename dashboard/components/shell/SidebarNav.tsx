@@ -15,7 +15,7 @@ import { useOpenTodoCount } from '@/lib/useTodoCounts';
 import { connectedCount, hasUnknown, sidebarPlaces } from '@/lib/connections';
 import { describeAgentActivity } from '@/lib/agentActivity';
 import { isDevAuthMode } from '@/lib/useApiToken';
-import { SETUP_WIZARD_HREF } from '@/components/AgentStatusPanel';
+import { SETUP_WIZARD_HREF } from '@/lib/setupWizard';
 import UserMenu from '@/components/UserMenu';
 import { Wordmark } from '@/components/Wordmark';
 import { cn } from '@/lib/cn';

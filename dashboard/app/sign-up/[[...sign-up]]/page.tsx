@@ -14,7 +14,7 @@ export default function SignUpPage() {
             Join rMirror
           </h1>
           <div className="inline-block px-2 py-0.5 rounded text-xs font-medium mb-2 bg-primary text-primary-foreground">
-            BETA
+            Beta
           </div>
           <p className="text-muted-foreground">
             Your reMarkable notebooks, searchable everywhere

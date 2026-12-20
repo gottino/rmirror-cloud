@@ -513,8 +513,8 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             <p className="text-base mb-8 text-muted-foreground">
               <strong className="text-foreground">{arrived.name}</strong> has arrived.{' '}
               {arrived.pendingQuotaPages > 0
-                ? `${arrived.pendingQuotaPages === arrived.uploadedPages ? 'Its pages' : `${arrived.pendingQuotaPages} of its pages`} will be turned into text when your monthly page allowance resets; you can already see the handwriting.`
-                : 'Its handwriting is turned into text in the background; this takes a minute or two.'}{' '}
+                ? `${arrived.pendingQuotaPages === arrived.uploadedPages ? 'Its pages' : `${arrived.pendingQuotaPages} of its pages`} will be transcribed when your allowance resets; you can already see the handwriting.`
+                : 'Its handwriting is transcribed in the background; this takes a minute or two.'}{' '}
               rMirror keeps running in your menu bar, so you don&apos;t need to keep this page open.
             </p>
 
