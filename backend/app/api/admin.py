@@ -3,12 +3,13 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.waitlist import get_admin_user
+from app.api.webhooks.notion import take_pending_verification_token
 from app.database import get_db
 from app.models.notebook import Notebook
 from app.models.page import Page
@@ -61,6 +62,20 @@ class AdminUsersResponse(BaseModel):
 
 
 # ==================== Endpoints ====================
+
+
+@router.get("/notion-webhook-token")
+async def get_notion_webhook_token(admin: User = Depends(get_admin_user)):
+    """Return the Notion webhook verification token once, then forget it.
+
+    The token reaches this server's memory when the subscription is created
+    (public path /v1/webhooks/notion). It is held per uvicorn process, so with
+    several processes a 404 may just mean another process has it: call again.
+    """
+    token = take_pending_verification_token()
+    if token is None:
+        raise HTTPException(status_code=404, detail="No pending verification token")
+    return {"verification_token": token}
 
 
 @router.get("/users", response_model=AdminUsersResponse)

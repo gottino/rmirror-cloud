@@ -168,6 +168,7 @@ AGENT_BLOCKED_ROUTES = [
     ("POST", f"{API}/auth/agent-token"),
     ("POST", f"{API}/auth/agent-token/revoke"),
     ("GET", f"{API}/admin/users"),
+    ("GET", f"{API}/admin/notion-webhook-token"),
     ("GET", f"{API}/waitlist/admin"),
     ("POST", f"{API}/waitlist/admin/{{entry_id}}/approve"),
     ("POST", f"{API}/users/accept-terms"),
@@ -229,6 +230,7 @@ NON_CLERK_ROUTES = [
     # Webhook signature
     ("POST", f"{API}/webhooks/clerk"),
     ("POST", f"{API}/webhooks/todoist"),
+    ("POST", f"{API}/webhooks/notion"),
     # Obsidian API key
     ("GET", f"{API}/integrations/obsidian/sync"),
     ("POST", f"{API}/integrations/obsidian/sync/confirm"),
