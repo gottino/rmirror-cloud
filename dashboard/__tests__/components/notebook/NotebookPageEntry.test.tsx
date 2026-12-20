@@ -107,7 +107,7 @@ describe('NotebookPageEntry', () => {
     render(<NotebookPageEntry page={page()} loadPdf={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Copy as Markdown' }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy as Markdown' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Couldn’t copy' })).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
     spy.mockRestore();
   });

@@ -10,7 +10,7 @@ const EMPTY_LINE = 'No handwriting found on this page';
  * What a page shows in place of (or beside) its transcript. `text` means the
  * transcript is shown; every other kind carries the one line to show instead.
  */
-export function pageState(page: Page, now: Date = new Date()): PageState {
+export function pageState(page: Pick<Page, 'ocr_status' | 'ocr_text'>, now: Date = new Date()): PageState {
   switch (page.ocr_status) {
     case 'not_synced':
       return { kind: 'unsynced', line: 'Not synced from your reMarkable yet' };

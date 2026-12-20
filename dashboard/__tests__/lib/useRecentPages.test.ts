@@ -195,4 +195,17 @@ describe('useRecentPages', () => {
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();
   });
+
+  it('reports loading on the very first render, not an idle unloaded frame', async () => {
+    const seen: { loading: boolean; loaded: boolean }[] = [];
+    const fetchWindow = vi.fn<FetchRecentWindow>(async () => windowOf([1], null));
+    const { result } = renderHook(() => {
+      const r = useRecentPages('all', fetchWindow);
+      seen.push({ loading: r.loading, loaded: r.loaded });
+      return r;
+    });
+    expect(seen[0]).toEqual({ loading: true, loaded: false });
+    expect(seen.some((v) => !v.loading && !v.loaded)).toBe(false);
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+  });
 });

@@ -139,4 +139,32 @@ describe('stream', () => {
     );
     expect(firstSyncLine(fs({ pages: 9, transcribed: 9, waiting: 0 }), now)).toBeNull();
   });
+
+  it('writes midnight as 00:05, not 24:05', () => {
+    expect(timeOfDay(new Date(2026, 10, 16, 0, 5).toISOString())).toBe('00:05');
+  });
+
+  it('calls an arrival at 23:30 "Yesterday" when seen at 00:05', () => {
+    const justAfterMidnight = new Date(2026, 10, 17, 0, 5);
+    const days = groupStream([page({ arrived_at: new Date(2026, 10, 16, 23, 30).toISOString() })], justAfterMidnight);
+    expect(days[0].label).toBe('Yesterday');
+  });
+
+  it('says "Nothing new today." when the latest page arrived today but nothing counts as today', () => {
+    expect(
+      lead({ todayCount: 0, latest: { arrived_at: new Date(2026, 10, 16, 9, 0).toISOString(), notebook_name: 'Kitchen' }, folderName: null, now })
+    ).toEqual({ headline: 'Nothing new today.', line: 'The last page came from Kitchen.' });
+  });
+
+  it('wraps December to January in the first-sync line', () => {
+    const dec = new Date(2026, 11, 20, 12, 0);
+    expect(firstSyncLine(fs({ pages: 31, transcribed: 0, waiting: 31 }), dec)).toBe('All 31 wait for January’s allowance');
+  });
+
+  it('is grammatical for one waiting page', () => {
+    expect(firstSyncLine(fs({ pages: 1, transcribed: 0, waiting: 1 }), now)).toBe('1 page waits for December’s allowance');
+    expect(firstSyncLine(fs({ pages: 6, transcribed: 5, waiting: 1 }), now)).toBe(
+      '5 transcribed, 1 waits for December’s allowance'
+    );
+  });
 });

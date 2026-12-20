@@ -74,7 +74,7 @@ export function entryHeading(
 
 /** '18:42' in the viewer's local time. */
 export function timeOfDay(iso: string): string {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 }
 
 export function lead(input: {
@@ -104,7 +104,8 @@ export function lead(input: {
     since = `${arrived.getDate()} ${MONTH_NAMES[arrived.getMonth()]}`;
     if (arrived.getFullYear() !== now.getFullYear()) since += ` ${arrived.getFullYear()}`;
   }
-  return { headline: `Nothing new since ${since}.`, line: `The last page came from ${latest.notebook_name}.` };
+  const headline = diff <= 0 ? 'Nothing new today.' : `Nothing new since ${since}.`;
+  return { headline, line: `The last page came from ${latest.notebook_name}.` };
 }
 
 /** The first-sync status line of a notebook; null when nothing waits (show SentTo instead). */
@@ -112,6 +113,8 @@ export function firstSyncLine(n: FirstSyncNotebook, now: Date = new Date()): str
   if (n.waiting <= 0) return null;
   const month = MONTH_NAMES[(now.getMonth() + 1) % 12];
   const allowance = `for ${month}’s allowance`;
-  if (n.transcribed <= 0) return `All ${n.waiting} wait ${allowance}`;
-  return `${n.transcribed} transcribed, ${n.waiting} wait ${allowance}`;
+  if (n.transcribed <= 0) {
+    return n.waiting === 1 ? `1 page waits ${allowance}` : `All ${n.waiting} wait ${allowance}`;
+  }
+  return `${n.transcribed} transcribed, ${n.waiting} ${n.waiting === 1 ? 'waits' : 'wait'} ${allowance}`;
 }

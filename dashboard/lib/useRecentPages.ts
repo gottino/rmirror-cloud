@@ -22,7 +22,7 @@ const initialState = (enabled: boolean): RecentPagesState => ({
   firstSync: null,
   todayCount: null,
   hasMore: enabled,
-  loading: false,
+  loading: enabled,
   error: null,
   loaded: false,
 });
