@@ -50,3 +50,31 @@ describe('AgentStatusPanel', () => {
     expect(screen.getByText('No activity yet')).toBeInTheDocument();
   });
 });
+
+describe('AgentStatusPanel colour', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-23T12:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const dot = () => screen.getByTestId('agent-status').querySelector('[aria-hidden="true"]') as HTMLElement;
+
+  it('is green only for a recently seen app', () => {
+    render(<AgentStatusPanel status={status({ last_activity_at: '2026-11-23T09:00:00' })} />);
+    expect(dot().className).toContain('bg-status-sent');
+    expect(screen.getByText('Last active 3h ago')).toBeInTheDocument();
+  });
+
+  it('is terracotta when the app was not seen for long', () => {
+    render(<AgentStatusPanel status={status({ last_activity_at: '2026-11-20T12:00:00' })} />);
+    expect(dot().className).toContain('bg-status-wait');
+  });
+
+  it('is neutral when nothing was synced yet', () => {
+    render(<AgentStatusPanel status={status()} />);
+    expect(dot().className).not.toMatch(/status-sent|status-wait/);
+  });
+});

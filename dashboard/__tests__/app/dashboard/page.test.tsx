@@ -131,11 +131,11 @@ describe('home page search', () => {
     setParams('q=oak&range=month');
     render(<Harness />);
     // First render: a search is already active, so no library and no checklist flash
-    expect(screen.queryByRole('heading', { name: 'Next Steps' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Next steps' })).toBeNull();
     expect(await screen.findByRole('heading', { level: 1, name: /1 page mentions/ })).toBeInTheDocument();
     await waitFor(() => expect(getOnboardingProgress).toHaveBeenCalled());
     await settle();
-    expect(screen.queryByRole('heading', { name: 'Next Steps' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Next steps' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Last month', selected: true })).toBeInTheDocument();
     expect(h.searchNotebooks).toHaveBeenCalledTimes(1);
     expect(h.searchNotebooks.mock.calls[0][1]).toBe('oak');
@@ -144,7 +144,7 @@ describe('home page search', () => {
 
   it('shows the checklist outside a search', async () => {
     render(<Harness />);
-    expect(await screen.findByRole('heading', { name: 'Next Steps' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Next steps' })).toBeInTheDocument();
   });
 
   it('renders matches without title or written_on as "Page N" with no date', async () => {
@@ -155,7 +155,7 @@ describe('home page search', () => {
 
   it('ends in the failed state, not "Searching…", when a search runs without a token', async () => {
     render(<Harness />);
-    await screen.findByRole('heading', { name: 'Next Steps' });
+    await screen.findByRole('heading', { name: 'Next steps' });
     h.getToken.mockResolvedValue(null);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'oak' } });
     expect(await screen.findByRole('alert', {}, { timeout: 2000 })).toHaveTextContent('The search didn’t work.');
@@ -173,7 +173,7 @@ describe('home page search', () => {
   it('shows the library, not the search view, for a one-character query', async () => {
     setParams('q=o');
     render(<Harness />);
-    expect(await screen.findByRole('heading', { name: 'Next Steps' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Next steps' })).toBeInTheDocument();
     expect(h.searchNotebooks).not.toHaveBeenCalled();
   });
 
@@ -316,7 +316,7 @@ describe('home page search', () => {
 
     it('(a) a dropped replace: only the latest write lands, then an external ?q= is adopted and searched once', async () => {
       render(<Harness />);
-      await screen.findByRole('heading', { name: 'Next Steps' });
+      await screen.findByRole('heading', { name: 'Next steps' });
       const queued = lateRouter();
       const input = screen.getByRole('searchbox', { name: 'Search' });
       await typeAndWait(input, 'oak');
@@ -336,7 +336,7 @@ describe('home page search', () => {
 
     it('(b) an older URL of its own arriving while the newer is in flight changes nothing and starts no search', async () => {
       render(<Harness />);
-      await screen.findByRole('heading', { name: 'Next Steps' });
+      await screen.findByRole('heading', { name: 'Next steps' });
       const queued = lateRouter();
       const input = screen.getByRole('searchbox', { name: 'Search' });
       await typeAndWait(input, 'oak');
@@ -376,7 +376,7 @@ describe('home page search', () => {
 
     it('(d) a write that never lands is given up after the timeout, then an external change is adopted', async () => {
       render(<Harness />);
-      await screen.findByRole('heading', { name: 'Next Steps' });
+      await screen.findByRole('heading', { name: 'Next steps' });
       lateRouter();
       const input = screen.getByRole('searchbox', { name: 'Search' });
       await typeAndWait(input, 'oaks');
@@ -400,7 +400,7 @@ describe('home page search', () => {
 
   it('typing and emptying the field within the debounce time starts no search', async () => {
     render(<Harness />);
-    await screen.findByRole('heading', { name: 'Next Steps' });
+    await screen.findByRole('heading', { name: 'Next steps' });
     vi.useFakeTimers();
     const input = screen.getByRole('searchbox', { name: 'Search' });
     fireEvent.change(input, { target: { value: 'oak' } });
@@ -424,7 +424,7 @@ describe('home page search', () => {
     expect(screen.queryByText('Page 4')).toBeNull();
     expect(window.location.search).not.toContain('q=');
     expect(screen.getByRole('status')).toHaveTextContent('');
-    expect(await screen.findByRole('heading', { name: 'Next Steps' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Next steps' })).toBeInTheDocument();
   });
 
   it('has one live region whose text follows the busy state', async () => {
@@ -458,7 +458,7 @@ describe('home page search', () => {
 
     it('stream', async () => {
       render(<Harness />);
-      await screen.findByRole('heading', { name: 'Next Steps' });
+      await screen.findByRole('heading', { name: 'Next steps' });
       await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading pages' })).toBeNull());
       expect(h1s()).toHaveLength(1);
     });

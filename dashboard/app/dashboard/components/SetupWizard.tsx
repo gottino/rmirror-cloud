@@ -7,9 +7,6 @@ import {
   CheckCircle,
   Monitor,
   Loader2,
-  ArrowRight,
-  ArrowLeft,
-  ExternalLink,
   FolderOpen,
   ShieldCheck,
   KeyRound,
@@ -54,7 +51,7 @@ interface SetupWizardProps {
 
 function StepNumber({ n }: { n: number }) {
   return (
-    <span className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold bg-primary text-primary-foreground">
+    <span className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold bg-foreground text-background">
       {n}
     </span>
   );
@@ -73,10 +70,10 @@ function ProgressSteps({ current }: { current: WizardStep }) {
               <div
                 className={cn(
                   'w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-all',
-                  reached ? 'bg-terracotta text-primary-foreground' : 'bg-muted text-muted-foreground border-2 border-border',
+                  reached ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground border-2 border-border',
                 )}
               >
-                {done ? <CheckCircle className="w-4 h-4" /> : index + 1}
+                {done ? <CheckCircle className="w-4 h-4" aria-hidden="true" /> : index + 1}
               </div>
               <span
                 className={cn(
@@ -90,7 +87,7 @@ function ProgressSteps({ current }: { current: WizardStep }) {
             </div>
             {index < WIZARD_STEPS.length - 1 && (
               <div
-                className={cn('w-6 h-0.5 mt-4', done ? 'bg-terracotta' : 'bg-border')}
+                className={cn('w-6 h-0.5 mt-4', done ? 'bg-foreground' : 'bg-border')}
               />
             )}
           </li>
@@ -249,17 +246,17 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
       <div className="w-full max-w-lg">
         {onInstallScreen && (
           <div className="text-center">
-            <div className={cn('w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6', agentConnected ? 'bg-sage-green-light' : 'bg-terracotta-light')}>
+            <div className={cn('w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6', agentConnected ? 'bg-status-sent-bg' : 'bg-muted')}>
               {agentConnected ? (
-                <CheckCircle className="w-8 h-8 text-success" />
+                <CheckCircle className="w-8 h-8 text-status-sent" aria-hidden="true" />
               ) : (
-                <Monitor className="w-8 h-8 text-primary" />
+                <Monitor className="w-8 h-8 text-foreground" aria-hidden="true" />
               )}
             </div>
             <h1 className="text-2xl font-bold mb-3 text-foreground">
               {agentConnected ? 'Mac connected' : 'Install rMirror for Mac'}
             </h1>
-            <p className={cn('text-base mb-6', agentConnected ? 'text-success' : 'text-muted-foreground')}>
+            <p className={cn('text-base mb-6', agentConnected ? 'text-status-sent' : 'text-muted-foreground')}>
               {agentConnected
                 ? 'rMirror is running and connected to your account.'
                 : 'Your reMarkable notebooks, searchable and synced to Notion. Setup takes a few minutes.'}
@@ -300,7 +297,7 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                     </>
                   ) : versionQuery.error ? (
                     <div role="alert">
-                      <p className="text-sm mb-3 text-warning-text">{DOWNLOAD_UNAVAILABLE_MESSAGE}</p>
+                      <p className="text-sm mb-3 text-status-wait">{DOWNLOAD_UNAVAILABLE_MESSAGE}</p>
                       <button
                         onClick={() => void versionQuery.reload()}
                         className="text-sm underline hover:opacity-80 text-primary"
@@ -365,13 +362,13 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                   </ol>
                 </div>
 
-                <div className="text-left rounded-xl p-5 mb-4 flex gap-3 bg-warning-light border border-warning-border">
-                  <ShieldCheck className="w-6 h-6 flex-shrink-0 text-warning-accent" />
+                <div className="text-left rounded-xl p-5 mb-4 flex gap-3 bg-muted border border-border">
+                  <ShieldCheck className="w-6 h-6 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
                   <div>
-                    <p className="font-medium mb-1 text-warning-text">
+                    <p className="font-medium mb-1 text-foreground">
                       macOS will ask if you want to open rMirror
                     </p>
-                    <p className="text-sm text-warning-text">
+                    <p className="text-sm text-muted-foreground">
                       Because rMirror comes from the internet, macOS asks &quot;Are you sure you want to open it?&quot;
                       the first time. Click &quot;Open&quot;. rMirror is signed and notarized by Apple.
                     </p>
@@ -379,7 +376,7 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                 </div>
 
                 <div className="text-left rounded-xl p-5 mb-6 flex gap-3 bg-muted border border-border">
-                  <KeyRound className="w-6 h-6 flex-shrink-0 text-primary" />
+                  <KeyRound className="w-6 h-6 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
                   <p className="text-sm text-muted-foreground">
                     rMirror will ask for permission to read your reMarkable folder (Full Disk Access in System Settings).
                     It needs this to find your notebooks, and the app guides you through each step.
@@ -406,8 +403,8 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
 
         {step === 'sync' && syncState && (
           <div className="text-center">
-            <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 bg-terracotta-light">
-              <FolderOpen className="w-8 h-8 text-primary" />
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 bg-muted">
+              <FolderOpen className="w-8 h-8 text-foreground" aria-hidden="true" />
             </div>
             <h1 className="text-2xl font-bold mb-3 text-foreground">
               Sync your first notebooks
@@ -436,7 +433,7 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             </div>
 
             {syncState.phase === 'waiting' && syncState.existing && (
-              <div className="rounded-xl p-5 mb-6 text-left border border-sage-green bg-sage-green-light">
+              <div className="rounded-xl p-5 mb-6 text-left border border-border bg-muted">
                 <p className="font-medium mb-1 text-foreground">
                   Your notebooks are already here
                 </p>
@@ -447,7 +444,6 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                 <div className="flex flex-wrap gap-4 items-center">
                   <Button variant="primary" onClick={onComplete}>
                     Go to all notebooks
-                    <ArrowRight className="w-4 h-4" />
                   </Button>
                   <Link
                     href={`/notebooks/${syncState.existing.id}`}
@@ -460,11 +456,11 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             )}
 
             {syncState.phase === 'waiting' && syncState.showHelp && (
-              <div className="rounded-xl p-5 mb-6 text-left bg-warning-light border border-warning-border">
-                <p className="font-medium mb-2 text-warning-text">
+              <div className="rounded-xl p-5 mb-6 text-left bg-muted border border-border">
+                <p className="font-medium mb-2 text-foreground">
                   Nothing has arrived yet. Please check:
                 </p>
-                <ul className="text-sm space-y-1.5 list-disc pl-5 text-warning-text">
+                <ul className="text-sm space-y-1.5 list-disc pl-5 text-muted-foreground">
                   <li>rMirror is open on your Mac: click its menu bar icon and choose &quot;Open rMirror&quot;.</li>
                   <li>
                     You pressed the button under the notebook list in the rMirror window (it starts with
@@ -476,9 +472,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                   </li>
                   <li>The reMarkable desktop app is installed and has synced your notebooks to this Mac.</li>
                 </ul>
-                <p className="text-sm mt-3 text-warning-text">
+                <p className="text-sm mt-3 text-muted-foreground">
                   Still stuck? Write to{' '}
-                  <a href="mailto:support@rmirror.io" className="underline">support@rmirror.io</a>.
+                  <a href="mailto:support@rmirror.io" className="underline text-foreground">support@rmirror.io</a>.
                 </p>
               </div>
             )}
@@ -486,7 +482,6 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             {syncState.phase === 'uploading' && (
               <Button variant="primary" size="lg" onClick={() => finishWith(syncState.upload)} className="mb-6">
                 Continue
-                <ArrowRight className="w-4 h-4" />
               </Button>
             )}
 
@@ -499,9 +494,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             {!agentConnected && (
               <button
                 onClick={() => setStep('connect')}
-                className="flex items-center gap-1 text-sm hover:opacity-80 mx-auto text-muted-foreground"
+                className="text-sm underline hover:opacity-80 mx-auto text-muted-foreground"
               >
-                <ArrowLeft className="w-4 h-4" /> Back to install steps
+                Back to install steps
               </button>
             )}
           </div>
@@ -509,11 +504,11 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
 
         {step === 'done' && arrived && (
           <div className="text-center">
-            <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 bg-sage-green-light">
-              <CheckCircle className="w-8 h-8 text-success" />
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 bg-status-sent-bg">
+              <CheckCircle className="w-8 h-8 text-status-sent" aria-hidden="true" />
             </div>
             <h1 className="text-2xl font-bold mb-3 text-foreground">
-              You&apos;re All Set!
+              You&apos;re all set
             </h1>
             <p className="text-base mb-8 text-muted-foreground">
               <strong className="text-foreground">{arrived.name}</strong> has arrived.{' '}
@@ -529,7 +524,6 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                 className={buttonClasses('primary', 'lg')}
               >
                 Open {arrived.name}
-                <ArrowRight className="w-4 h-4" />
               </Link>
               <button
                 onClick={onComplete}
@@ -539,9 +533,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
               </button>
               <a
                 href="/integrations"
-                className="flex items-center gap-1 text-sm hover:opacity-80 text-primary"
+                className="text-sm underline hover:opacity-80 text-primary"
               >
-                Connect Notion <ExternalLink className="w-3 h-3" />
+                Connect Notion
               </a>
             </div>
           </div>
@@ -565,7 +559,7 @@ function UploadProgress({ upload }: { upload: NotebookUpload }) {
         aria-valuemax={upload.totalPages}
         aria-valuenow={upload.uploadedPages}
       >
-        <div className="h-full transition-all bg-terracotta" style={{ width: `${percent}%` }} />
+        <div className="h-full transition-all bg-foreground" style={{ width: `${percent}%` }} />
       </div>
     </div>
   );

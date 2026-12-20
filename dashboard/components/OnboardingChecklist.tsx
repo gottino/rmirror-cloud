@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Check, Circle, Download, X, ExternalLink, ChevronDown } from 'lucide-react';
+import { Check, Download, X, ChevronDown } from 'lucide-react';
 import { trackEvent } from '@/lib/analytics';
 import { Button, buttonClasses } from '@/components/ui';
 import { cn } from '@/lib/cn';
@@ -30,19 +30,19 @@ interface OnboardingChecklistProps {
 function StepIcon({ completed, active }: { completed: boolean; active: boolean }) {
   if (completed) {
     return (
-      <div className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 bg-sage-green">
-        <Check className="w-3.5 h-3.5 text-white" />
+      <div className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 bg-status-sent-bg">
+        <Check className="w-3.5 h-3.5 text-status-sent" aria-hidden="true" />
       </div>
     );
   }
 
   return (
     <div
-      className={cn('w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 bg-transparent border-2', active ? 'border-terracotta' : 'border-border')}
+      className={cn('w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 bg-transparent border-2', active ? 'border-foreground' : 'border-border')}
     >
       {active && (
         <div
-          className="w-2 h-2 rounded-full bg-terracotta"
+          className="w-2 h-2 rounded-full bg-foreground"
         />
       )}
     </div>
@@ -63,7 +63,6 @@ function StepAction({ action, onDownloadAgent }: {
         className={buttonClasses('secondary', 'md', 'no-underline')}
       >
         {action.label}
-        <ExternalLink className="w-3.5 h-3.5" />
       </Link>
     );
   }
@@ -108,7 +107,7 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
 
     switch (step.id) {
       case 2:
-        return 'Complete OCR first';
+        return 'Transcribe a page first';
       default:
         return null;
     }
@@ -119,15 +118,13 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
   };
 
   return (
-    <div className="rounded-xl overflow-hidden transition-all duration-300 bg-card border border-border shadow-raised">
+    <div className="rounded-xl overflow-hidden transition-all duration-300 bg-card border border-border">
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-border">
         <div>
-          <h3
-            className="text-lg font-semibold text-foreground m-0 leading-[1.3]"
-          >
-            Next Steps
-          </h3>
+          <h2 className="text-h3 text-foreground m-0">
+            Next steps
+          </h2>
           <p
             className="text-caption text-muted-foreground mt-1 mb-0"
           >
@@ -163,7 +160,7 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
 
                 <div className="flex-1 min-w-0">
                   <span
-                    className={cn('text-body-sm', step.active && !step.completed ? 'font-semibold' : 'font-medium', step.completed ? 'text-muted-foreground' : 'text-foreground')}
+                    className={cn('text-body-sm', step.active && !step.completed ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground')}
                   >
                     {step.title}
                   </span>
@@ -171,7 +168,7 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
                   {/* Completed message inline */}
                   {step.completed && step.completedMessage && (
                     <span
-                      className="text-caption text-success ml-2 font-medium"
+                      className="text-caption text-status-sent ml-2 font-medium"
                     >
                       {step.completedMessage}
                     </span>
@@ -216,9 +213,9 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
                   {/* Completed state in expanded view */}
                   {step.completed && step.completedMessage && (
                     <div
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-caption text-success font-medium bg-sage-green-light"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-caption text-status-sent font-medium bg-status-sent-bg"
                     >
-                      <Check className="w-3.5 h-3.5" />
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
                       {step.completedMessage}
                     </div>
                   )}
@@ -239,15 +236,15 @@ export function OnboardingChecklist({ steps, onDismiss, onDownloadAgent }: Onboa
           </span>
           {completedCount === totalCount && (
             <span
-              className="text-caption font-medium text-success"
+              className="text-caption font-medium text-status-sent"
             >
-              All done!
+              All done
             </span>
           )}
         </div>
         <div className="h-2 rounded-full overflow-hidden bg-muted">
           <div
-            className={cn('h-full rounded-full transition-all duration-500 ease-out', completedCount === totalCount ? 'bg-sage-green' : 'bg-terracotta')}
+            className={cn('h-full rounded-full transition-all duration-500 ease-out', completedCount === totalCount ? 'bg-status-sent' : 'bg-foreground')}
             style={{ width: `${progressPercent}%` }}
           />
         </div>
@@ -272,10 +269,10 @@ export function getDefaultOnboardingSteps({
       id: 1,
       title: 'See your handwriting as text',
       description:
-        "We'll OCR your pages so you can search your notes and copy text from your handwriting.",
+        'Your pages are transcribed so you can search your notes and copy text from your handwriting.',
       completed: hasOcr,
       active: !hasOcr,
-      completedMessage: 'OCR complete',
+      completedMessage: 'First page transcribed',
     },
     {
       id: 2,
@@ -286,7 +283,7 @@ export function getDefaultOnboardingSteps({
       active: hasOcr && !hasNotion,
       completedMessage: 'Notion connected',
       action: {
-        label: 'Set up \u2192',
+        label: 'Set up',
         href: '/integrations',
       },
     },
