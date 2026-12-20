@@ -1,8 +1,13 @@
+import { parseServerDate } from '@/lib/serverDate';
 import type { IntegrationConfig, ObsidianStatusResponse, TodoistStatus } from '@/lib/api';
 
 export type ConnectionKey = 'notion' | 'obsidian' | 'todoist' | 'ntodos';
 export type ConnectionPhase = 'off' | 'half' | 'on' | 'broken';
 
+/**
+ * `null` for `obsidian` / `todoist` means "not connected", never "request failed or
+ * still loading": the screen keeps its own loading and error state.
+ */
 export interface ConnectionsData {
   integrations: IntegrationConfig[];
   obsidian: ObsidianStatusResponse | null;
@@ -116,8 +121,10 @@ function startOfDay(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-export function when(iso: string, now: Date = new Date()): string {
-  const d = new Date(iso);
+/** Relative date for a server timestamp; null when the value is not a valid date. Never throws. */
+export function when(iso: string | null | undefined, now: Date = new Date()): string | null {
+  const d = parseServerDate(iso);
+  if (!d) return null;
   const seconds = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 1000));
   if (seconds < 60) return 'a few moments ago';
   const minutes = Math.floor(seconds / 60);
@@ -144,34 +151,36 @@ export function rowStatus(
   }
   const label = phase === 'on' ? 'Connected' : 'Not sending';
   const tone = phase === 'on' ? 'ok' : 'problem';
-  const at = lastSent ? when(lastSent, now) : null;
+  // lastSent set but unreadable: drop the fact rather than claim "nothing sent".
+  const at = when(lastSent, now);
+  const sentFact = (what: string) => (at ? `${what} ${at}` : lastSent ? null : 'Nothing sent yet');
 
   if (key === 'notion') {
     if (phase === 'broken') return { tone, label, facts: at ? `Last page sent ${at}` : null };
-    return { tone, label, facts: at ? `Last page sent ${at}` : 'Nothing sent yet' };
+    return { tone, label, facts: sentFact('Last page sent') };
   }
   if (key === 'ntodos') {
     if (phase === 'broken') {
       return { tone, label, facts: s.notion.phase === 'broken' ? 'Reconnect Notion above' : null };
     }
-    return { tone, label, facts: at ? `Last todo sent ${at}` : 'Nothing sent yet' };
+    return { tone, label, facts: sentFact('Last todo sent') };
   }
   if (key === 'obsidian') {
-    const o = data.obsidian;
-    if (!o || !o.last_sync) {
+    const o = data.obsidian as ObsidianStatusResponse; // phase 'on' implies it is set
+    if (!o.last_sync) {
       return { tone: 'soft', label: null, facts: 'Waiting for the plugin to fetch your pages for the first time' };
     }
     const facts = [`${plural(o.total_notebooks_synced, 'notebook', 'notebooks')} in your vault`];
     if (o.pending_notebooks > 0) facts.push(`${o.pending_notebooks} on the way`);
-    facts.push(`last fetched ${when(o.last_sync, now)}`);
+    if (at) facts.push(`last fetched ${at}`);
     return { tone, label, facts: facts.join(', ') };
   }
   // todoist
   if (phase === 'broken') return { tone, label, facts: null };
-  const t = data.todoist;
-  if (!t || t.todos_synced === 0) return { tone, label, facts: 'Nothing sent yet' };
+  const t = data.todoist as TodoistStatus; // phase 'on' implies it is set
+  if (t.todos_synced === 0) return { tone, label, facts: 'Nothing sent yet' };
   const facts = [`${plural(t.todos_synced, 'todo', 'todos')} sent`];
-  if (t.last_sync) facts.push(`last one ${when(t.last_sync, now)}`);
+  if (at) facts.push(`last one ${at}`);
   return { tone, label, facts: facts.join(', ') };
 }
 

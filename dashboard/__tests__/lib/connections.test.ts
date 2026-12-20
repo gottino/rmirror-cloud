@@ -131,6 +131,45 @@ describe('connections', () => {
     [new Date(2026, 10, 2, 9, 0), 'on 2 November'],
     [new Date(2025, 10, 2, 9, 0), 'on 2 November 2025'],
   ])('when(%s)', (d, text) => expect(when(d.toISOString(), now)).toBe(text));
+  it('never throws on an unreadable timestamp and returns null', () => {
+    for (const bad of ['', '   ', 'garbage', '2026-13-45T99:00:00', null, undefined]) {
+      expect(when(bad, now)).toBeNull();
+    }
+  });
+  it('drops the fact when a timestamp is unreadable', () => {
+    const d: ConnectionsData = {
+      integrations: [cfg('notion', { last_synced_at: 'garbage' }), cfg('notion-todos', { last_synced_at: 'garbage' })],
+      obsidian: obs({ last_sync: 'garbage' }), todoist: td({ last_sync: 'garbage' }),
+    };
+    const s = connectionStates(d);
+    expect(rowStatus('notion', s, d, now).facts).toBeNull();
+    expect(rowStatus('ntodos', s, d, now).facts).toBeNull();
+    expect(rowStatus('obsidian', s, d, now).facts).toBe('212 notebooks in your vault, 3 on the way');
+    expect(rowStatus('todoist', s, d, now).facts).toBe('11 todos sent');
+  });
+  describe('naive server timestamps are UTC (zone Europe/Zurich)', () => {
+    it('runs in Europe/Zurich', () => {
+      expect(new Date(2026, 10, 16, 12, 0).toISOString()).toBe('2026-11-16T11:00:00.000Z');
+    });
+    it('a few minutes ago', () => {
+      expect(when('2026-11-16T10:58:00', now)).toBe('2 minutes ago');
+      expect(when('2026-11-16T10:58:00.123456', now)).toBe('1 minute ago');
+    });
+    it('late yesterday evening, seen just after local midnight', () => {
+      const late = new Date(Date.UTC(2026, 10, 16, 23, 10)); // 00:10 on 17 November
+      expect(when('2026-11-16T22:50:00', late)).toBe('20 minutes ago');
+      expect(when('2026-11-16T21:30:00', late)).toBe('on Monday');
+    });
+    it('6 versus 7 days back', () => {
+      expect(when('2026-11-10T09:00:00', now)).toBe('on Tuesday');
+      expect(when('2026-11-09T09:00:00', now)).toBe('on 9 November');
+    });
+    it('December to January', () => {
+      const jan = new Date(Date.UTC(2027, 0, 2, 9, 0));
+      expect(when('2026-12-31T23:30:00', jan)).toBe('on Friday');
+      expect(when('2026-12-20T10:00:00', jan)).toBe('on 20 December 2026');
+    });
+  });
   it('joinNames', () => {
     expect(joinNames(['Notion'])).toBe('Notion');
     expect(joinNames(['Notion', 'Obsidian'])).toBe('Notion and Obsidian');

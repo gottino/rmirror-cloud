@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { AGENT_STALE_AFTER_MS, describeAgentActivity, parseServerDate } from '../../lib/agentActivity';
+import { AGENT_STALE_AFTER_MS, describeAgentActivity } from '../../lib/agentActivity';
 import type { AgentStatus } from '../../lib/api';
 
 const NOW = new Date('2026-11-23T12:00:00Z');
@@ -13,18 +13,6 @@ function status(overrides: Partial<AgentStatus> = {}): AgentStatus {
     ...overrides,
   };
 }
-
-describe('parseServerDate', () => {
-  it('reads timestamps without an offset as UTC', () => {
-    expect(parseServerDate('2026-11-23T10:00:00').toISOString()).toBe('2026-11-23T10:00:00.000Z');
-    expect(parseServerDate('2026-11-23T10:00:00.123456').toISOString()).toBe('2026-11-23T10:00:00.123Z');
-  });
-
-  it('keeps explicit offsets', () => {
-    expect(parseServerDate('2026-11-23T10:00:00Z').toISOString()).toBe('2026-11-23T10:00:00.000Z');
-    expect(parseServerDate('2026-11-23T11:00:00+01:00').toISOString()).toBe('2026-11-23T10:00:00.000Z');
-  });
-});
 
 describe('describeAgentActivity', () => {
   beforeEach(() => {
