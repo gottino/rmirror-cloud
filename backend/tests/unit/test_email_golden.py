@@ -151,3 +151,19 @@ def test_template_takes_colours_from_the_design_tokens(template):
     """No colour literals in a template: use ``${t_<token>}`` (see ``_render``)."""
     source = (TEMPLATE_DIR / template).read_text(encoding="utf-8")
     assert re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", source) == []
+
+
+REMOVED = ["t_terracotta", "t_amber", "t_sage", "t_soft_cream", "t_warm_"]
+
+
+@pytest.mark.parametrize("template", sorted(p.name for p in TEMPLATE_DIR.glob("*.html")))
+def test_template_uses_no_brand_tokens(template):
+    text = (TEMPLATE_DIR / template).read_text(encoding="utf-8")
+    assert not [name for name in REMOVED if name in text]
+    assert "box-shadow: 0 4px 12px" not in text
+
+
+def test_warning_alert_uses_the_wait_colour(sent):
+    tokens = json.loads((TEMPLATE_DIR / "tokens.json").read_text(encoding="utf-8"))["tokens"]
+    assert EmailService().send_admin_alert("Disk", "msg", severity="warning") is True
+    assert tokens["status-wait"] in sent[0]["html"]

@@ -15,13 +15,13 @@
                     </div>
 
                     <!-- Content card -->
-                    <div style="background-color: ${t_card}; border-radius: 12px; padding: 32px; box-shadow: ${t_shadow_md}; margin-bottom: 24px;">
+                    <div style="background-color: ${t_card}; border-radius: 12px; padding: 32px; border: 1px solid ${t_border}; margin-bottom: 24px;">
                         <p style="color: ${t_foreground}; font-size: 16px; margin: 0 0 20px 0;">Hi ${user_name},</p>
                         <p style="color: ${t_foreground}; font-size: 16px; margin: 0 0 24px 0;">You've used all <strong style="color: ${t_primary};">${limit} free OCR pages</strong> for this month.</p>
 
                         <!-- Status callout -->
-                        <div style="background-color: ${t_muted}; padding: 20px; border-radius: 8px; border-left: 4px solid ${t_terracotta}; margin-bottom: 28px;">
-                            <p style="color: ${t_foreground}; font-size: 15px; margin: 0 0 8px 0;"><strong>What happens now:</strong></p>
+                        <div style="background-color: ${t_muted}; padding: 20px; border-radius: 8px; margin-bottom: 28px;">
+                            <p style="color: ${t_status_wait}; font-size: 15px; margin: 0 0 8px 0;"><strong>What happens now:</strong></p>
                             <p style="color: ${t_foreground}; font-size: 14px; margin: 0 0 12px 0;">✓ Your notebooks continue syncing to the cloud</p>
                             <p style="color: ${t_foreground}; font-size: 14px; margin: 0 0 12px 0;">✓ PDFs available for viewing in dashboard</p>
                             <p style="color: ${t_foreground}; font-size: 14px; margin: 0 0 12px 0;">✗ OCR transcription paused until quota resets</p>
@@ -50,7 +50,7 @@
                                 Beta tester who needs more pages now?
                             </p>
                             <a href="mailto:support@rmirror.io"
-                               style="display: inline-block; padding: 12px 28px; background-color: ${t_primary}; color: ${t_primary_foreground}; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px; box-shadow: 0 4px 12px ${t_terracotta_highlight};">
+                               style="display: inline-block; padding: 12px 28px; background-color: ${t_primary}; color: ${t_primary_foreground}; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px;">
                                 Contact Us for Early Access
                             </a>
                         </div>

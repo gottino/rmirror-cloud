@@ -56,7 +56,7 @@ export function TermsAcceptanceModal({ onAccept }: TermsAcceptanceModalProps) {
           type="checkbox"
           checked={checked}
           onChange={(e) => setChecked(e.target.checked)}
-          className="mt-0.5 w-4 h-4 rounded accent-terracotta"
+          className="mt-0.5 w-4 h-4 rounded accent-primary"
         />
         <span>
           I have read and agree to the Terms of Service and Privacy Policy.

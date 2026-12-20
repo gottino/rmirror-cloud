@@ -258,7 +258,7 @@ The dashboard is tightly coupled with the backend API. When working on features 
   - Fixed NaN percentage display bug when quota is 0/30
   - Fixed "All Notebooks" sidebar link to navigate to /dashboard instead of landing page
   - Tested end-to-end with real reMarkable device: verified quota enforcement working correctly
-  - All components use Moleskine-inspired design (terracotta, warm charcoal, sage green)
+  - All components use the ink-on-paper design tokens (see the root CLAUDE.md "Design System")
   - Files: components/QuotaDisplay.tsx, components/QuotaWarning.tsx, components/QuotaExceededModal.tsx, app/billing/page.tsx, lib/api.ts, components/shell/SidebarNav.tsx
 - **2026-01-03**: Implemented animated landing page with scroll-triggered hero animation
   - Added two-column hero layout with screenshot on desktop

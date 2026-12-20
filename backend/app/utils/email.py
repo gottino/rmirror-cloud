@@ -170,10 +170,10 @@ class EmailService:
         """
         # Header fills, each dark enough for the white text on it.
         color_map = {
-            "info": _token("success"),
-            "warning": _token("amber-deep"),
-            "error": _token("primary"),
-            "critical": _token("destructive-text"),
+            "info": _token("status-sent"),
+            "warning": _token("status-wait"),
+            "error": _token("foreground"),
+            "critical": _token("status-wait"),
         }
 
         emoji_map = {

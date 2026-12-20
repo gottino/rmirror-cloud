@@ -145,7 +145,7 @@ export function DeleteNotebookModal({
                 type="checkbox"
                 checked={cleanupNotion}
                 onChange={(e) => setCleanupNotion(e.target.checked)}
-                className="rounded accent-terracotta"
+                className="rounded accent-primary"
               />
               Also remove from Notion
             </label>
