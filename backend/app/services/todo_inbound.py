@@ -11,7 +11,7 @@ import logging
 import uuid
 from datetime import datetime
 
-from sqlalchemy import case, func
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from app.integrations.registry import TODO
@@ -25,8 +25,15 @@ from app.services.sync_worker import wake_sync_worker
 logger = logging.getLogger(__name__)
 
 
-def _id_variants(external_id: str) -> list[str]:
-    """The id as given, without dashes, and (for 32 hex digits) re-dashed 8-4-4-4-12; lower case."""
+def _id_variants(target_name: str, external_id: str) -> list[str]:
+    """The exact values to look the id up by, so `idx_sync_target_external` serves the query.
+
+    Todoist ids are case-sensitive: the id as given. Notion ids are UUIDs that the
+    API and its webhooks give (and rMirror stores) lower case and dashed: the id
+    lower-cased, without dashes, and re-dashed 8-4-4-4-12.
+    """
+    if target_name == "todoist":
+        return [external_id]
     external_id = external_id.lower()
     bare = external_id.replace("-", "")
     variants = [external_id, bare]
@@ -39,14 +46,14 @@ def _id_variants(external_id: str) -> list[str]:
 
 
 def find_todo_record(db: Session, target_name: str, external_id: str) -> SyncRecord | None:
-    """The todo sync record for this external id. Notion ids match with or without dashes,
-    in any letter case. With several records for one id, a successful one wins, then the lowest id."""
+    """The todo sync record for this external id. Todoist ids match exactly; Notion ids
+    match with or without dashes (stored lower case). With several records for one id, a successful one wins, then the lowest id."""
     return (
         db.query(SyncRecord)
         .filter(
             SyncRecord.target_name == target_name,
             SyncRecord.item_type == TODO,
-            func.lower(SyncRecord.external_id).in_(_id_variants(external_id)),
+            SyncRecord.external_id.in_(_id_variants(target_name, external_id)),
         )
         .order_by(case((SyncRecord.status == "success", 0), else_=1), SyncRecord.id)
         .first()
@@ -113,10 +120,14 @@ def apply_remote_completed(
         record.updated_at = datetime.utcnow()
     db.commit()
 
+    # Read before the try: after a rollback these attributes are expired and
+    # reading them would hit the database again (and raise on a broken connection).
+    sender = record.target_name
+    user_id = todo.user_id
     try:
-        targets = enabled_todo_targets(db, todo.user_id)
+        targets = enabled_todo_targets(db, user_id)
         if not queue_sender:
-            targets = [t for t in targets if t != record.target_name]
+            targets = [t for t in targets if t != sender]
         if targets:
             queue_todo_sync(db, todo, notebook_uuid, targets)
             wake_sync_worker()
@@ -125,7 +136,7 @@ def apply_remote_completed(
         logger.error(
             "Could not queue todo %s after a remote state change from %s: %s",
             todo_id,
-            record.target_name,
+            sender,
             type(exc).__name__,
         )
     return True

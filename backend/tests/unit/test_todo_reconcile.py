@@ -338,3 +338,44 @@ def test_the_run_loop_calls_the_step():
     from app.services.sync_worker import SyncWorker
 
     assert "_reconcile_todo_states" in inspect.getsource(SyncWorker._run)
+
+
+NOTION_UUID = "11111111-2222-3333-4444-555555555555"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reported", [NOTION_UUID, NOTION_UUID.replace("-", ""), NOTION_UUID.upper()])
+async def test_notion_id_reported_with_or_without_dashes_matches_the_record(db, world, fake_target, reported):
+    record = db.query(SyncRecord).filter_by(target_name="notion-todos", item_id=str(world.todos[0].id)).one()
+    record.external_id = NOTION_UUID
+    db.commit()
+    fake_target.remote_states.return_value = {reported: True}
+    assert await reconcile_todo_states(db, world.user.id, "notion-todos", SINCE) == 1
+    db.refresh(world.todos[0])
+    assert world.todos[0].completed is True
+
+
+@pytest.mark.asyncio
+async def test_todoist_ids_are_matched_exactly(db, world, fake_target):
+    fake_target.remote_states.return_value = {"TASK-1": True}  # a different id from "task-1"
+    assert await reconcile_todo_states(db, world.user.id, "todoist", SINCE) == 0
+    db.refresh(world.todos[0])
+    assert world.todos[0].completed is False
+
+
+def test_the_external_id_lookups_leave_the_column_bare_so_the_index_can_be_used(db, world, fake_target):
+    from sqlalchemy import event
+
+    statements = []
+    engine = db.get_bind()
+    listener = lambda conn, cursor, statement, *a: statements.append(statement)
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        todo_reconcile._apply_states(db, world.user.id, "todoist", {"task-1": True})
+        from app.services.todo_inbound import find_todo_record
+
+        find_todo_record(db, "notion-todos", NOTION_UUID)
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+    lookups = [s for s in statements if "sync_records" in s and "external_id" in s]
+    assert lookups and not any("lower(sync_records.external_id)" in s.lower() for s in lookups)

@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 from notion_client import Client as NotionClient
+from notion_client.errors import APIErrorCode, APIResponseError
 
 from app.core.sync_engine import SyncItem, SyncResult, SyncTarget
 from app.models.sync_record import SyncItemType, SyncStatus
@@ -325,13 +326,21 @@ class NotionTodosSyncTarget(SyncTarget):
     async def read_completed(
         self, page_id: str, changed_property_ids: list[str] | None = None
     ) -> bool | None:
-        """Done-ness of a Notion todo page. None when the page is archived, in trash or unreadable."""
+        """Done-ness of a Notion todo page.
+
+        None only for a page that is archived, in trash, deleted or not shared with
+        the integration (nothing to apply, and a retry would not change that). Any
+        other failure (429, 5xx, network) raises, so the webhook answers 503 and
+        Notion resends the event.
+        """
         try:
             page = self.client.pages.retrieve(page_id=page_id)
-            return self._page_done(page, changed_property_ids)
-        except Exception as e:
-            self.logger.warning(f"Could not read Notion todo page {page_id}: {type(e).__name__}")
-            return None
+        except APIResponseError as e:
+            if e.code in (APIErrorCode.ObjectNotFound, APIErrorCode.RestrictedResource):
+                self.logger.warning(f"Notion todo page {page_id} is gone or not shared: {e.code}")
+                return None
+            raise
+        return self._page_done(page, changed_property_ids)
 
     def _page_done(
         self,

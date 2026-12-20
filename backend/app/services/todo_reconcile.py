@@ -13,7 +13,6 @@ import logging
 from datetime import datetime, timedelta
 from typing import Callable
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.integrations.registry import TODO, create_target
@@ -68,9 +67,9 @@ def _apply_states(db: Session, user_id: int, target_name: str, states: dict[str,
     is not (a push is pending, retrying or failed), rMirror holds a change the
     target has not received, and the outbound sync owns it.
     """
-    wanted: dict[str, str] = {}  # lower-case id variant -> the id as the remote reported it
+    wanted: dict[str, str] = {}  # exact id variant -> the id as the remote reported it
     for external_id in states:
-        for variant in _id_variants(external_id):
+        for variant in _id_variants(target_name, external_id):
             wanted.setdefault(variant, external_id)
 
     records: dict[str, SyncRecord] = {}  # remote id -> the preferred record
@@ -82,12 +81,12 @@ def _apply_states(db: Session, user_id: int, target_name: str, states: dict[str,
                 SyncRecord.target_name == target_name,
                 SyncRecord.item_type == TODO,
                 SyncRecord.user_id == user_id,
-                func.lower(SyncRecord.external_id).in_(chunk),
+                SyncRecord.external_id.in_(chunk),
             )
             .all()
         )
         for record in rows:
-            external_id = wanted.get((record.external_id or "").lower())
+            external_id = wanted.get(record.external_id)
             if external_id is None:
                 continue
             best = records.get(external_id)

@@ -236,3 +236,19 @@ def test_several_records_prefer_success_then_lowest_id(db, world):
     db.add(dup_ok)
     db.commit()
     assert find_todo_record(db, "todoist", "task-1").id == dup_ok.id
+
+
+def test_todoist_ids_match_exactly_not_case_insensitively(db, world):
+    # Todoist ids are mixed-case: "TASK-1" is a different task from "task-1".
+    assert find_todo_record(db, "todoist", "TASK-1") is None
+    assert find_todo_record(db, "todoist", "task-1") is not None
+
+
+def test_notion_id_matches_dashed_and_undashed_lower_case(db, world):
+    dashed = find_todo_record(db, "notion-todos", NOTION_ID)
+    bare = find_todo_record(db, "notion-todos", NOTION_ID.replace("-", ""))
+    assert dashed is not None and bare is not None and dashed.id == bare.id
+
+
+def test_notion_id_in_upper_case_still_matches(db, world):
+    assert find_todo_record(db, "notion-todos", NOTION_ID.upper()) is not None

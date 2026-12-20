@@ -7,7 +7,11 @@ Create Date: 2026-12-20
 ``todos.paper_completed`` is what the page's box showed at the last extraction,
 so paper completes a todo only when its box changes. Existing rows take their
 current ``completed`` value. ``idx_sync_target_external`` finds a sync record
-by the remote task / block id (webhooks).
+by the remote task / block id (webhooks); ``idx_todos_user_page`` serves the
+by-page query (``todos.page_id`` had no index).
+
+Both indexes are built without CONCURRENTLY and the backfill is one UPDATE:
+deploy while the sync queue is idle.
 """
 from typing import Sequence, Union
 
@@ -29,9 +33,11 @@ def upgrade() -> None:
     op.create_index(
         "idx_sync_target_external", "sync_records", ["target_name", "external_id"]
     )
+    op.create_index("idx_todos_user_page", "todos", ["user_id", "page_id"])
 
 
 def downgrade() -> None:
+    op.drop_index("idx_todos_user_page", table_name="todos")
     op.drop_index("idx_sync_target_external", table_name="sync_records")
     with op.batch_alter_table("todos") as batch_op:
         batch_op.drop_column("paper_completed")

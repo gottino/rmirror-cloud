@@ -163,10 +163,47 @@ def test_unreadable_page_is_ignored(client, world, signed, fake_target):
     assert r.status_code == 200 and world.todo_completed() is False and world.queued_targets() == []
 
 
-def test_notion_read_failure_asks_for_a_retry(client, world, signed, fake_target):
-    fake_target.read_completed.side_effect = RuntimeError("boom")
-    r = client.post(URL, **signed(event(PAGE, [])))
+def _real_target_world(fake):
+    """The real NotionTodosSyncTarget over a stubbed Notion SDK client."""
+    from tests.unit.test_notion_todos_sync import make_target
+
+    return patch.object(notion_webhook, "create_target", return_value=make_target(fake)), patch.object(
+        IntegrationConfig, "get_config_or_none", return_value={"access_token": "x", "database_id": "d"}
+    )
+
+
+@pytest.mark.parametrize("status_code, code", [(429, "rate_limited"), (503, "service_unavailable")])
+def test_real_target_read_error_answers_503_so_notion_resends(client, world, signed, status_code, code):
+    from tests.unit.test_notion_todos_sync import FakeNotion, notion_error
+
+    fake = FakeNotion()
+    fake.client.pages.retrieve.side_effect = notion_error(status_code, code)
+    create, config = _real_target_world(fake)
+    with create, config:
+        r = client.post(URL, **signed(event(PAGE, ["cb"])))
     assert r.status_code == 503 and world.todo_completed() is False
+
+
+def test_real_target_missing_page_is_ignored(client, world, signed):
+    from tests.unit.test_notion_todos_sync import FakeNotion, notion_error
+
+    fake = FakeNotion()
+    fake.client.pages.retrieve.side_effect = notion_error(404, "object_not_found")
+    create, config = _real_target_world(fake)
+    with create, config:
+        r = client.post(URL, **signed(event(PAGE, ["cb"])))
+    assert r.status_code == 200 and world.todo_completed() is False
+
+
+def test_real_target_checkbox_tick_completes_the_todo(client, world, signed):
+    from tests.unit.test_notion_todos_sync import FakeNotion
+
+    fake = FakeNotion()
+    fake.page(status="Not started", completed=True)
+    create, config = _real_target_world(fake)
+    with create, config:
+        r = client.post(URL, **signed(event(PAGE, ["cb"])))
+    assert r.status_code == 200 and world.todo_completed() is True
 
 
 def test_missing_or_disabled_integration_is_ignored(client, world, signed, fake_target, db):

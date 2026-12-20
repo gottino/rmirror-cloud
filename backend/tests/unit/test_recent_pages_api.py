@@ -460,3 +460,19 @@ def test_page_at_exactly_24_hours_is_in_the_summary_not_the_feed(client_user, db
     ids = [i["id"] for i in body["items"]]
     assert ids == [after.id]
     assert edge.id not in ids
+
+
+def test_folder_name_with_like_wildcards_is_matched_literally(client_user, db):
+    client, user = client_user
+    folder = _notebook(db, user, "100%_done", document_type="folder", full_path="100%_done")
+    inside = _notebook(db, user, "Inside", parent=folder, full_path="100%_done/Inside")
+    # "100%_done/%" would also match these if % and _ were wildcards.
+    decoy_percent = _notebook(db, user, "Other", full_path="1005_done/Other")
+    decoy_underscore = _notebook(db, user, "Other2", full_path="100%xdone/Other2")
+    inside_page = _page(db, inside, 1, datetime(2026, 12, 18, 10, 0))
+    _page(db, decoy_percent, 1, datetime(2026, 12, 18, 11, 0))
+    _page(db, decoy_underscore, 1, datetime(2026, 12, 18, 12, 0))
+    db.commit()
+
+    body = client.get(URL, params={"folder": folder.notebook_uuid}).json()
+    assert [i["id"] for i in body["items"]] == [inside_page.id]

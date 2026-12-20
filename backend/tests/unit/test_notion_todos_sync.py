@@ -9,6 +9,7 @@ Tests cover:
 
 import time
 
+import httpx
 import pytest
 from datetime import datetime
 from unittest.mock import MagicMock, patch
@@ -598,6 +599,14 @@ class FakeNotion:
         }
 
 
+def notion_error(status_code, code):
+    """The error the real SDK raises for an API failure."""
+    from notion_client.errors import APIResponseError
+
+    response = httpx.Response(status_code, request=httpx.Request("GET", "https://api.notion.com/v1/pages/page-1"))
+    return APIResponseError(response, f"notion said {code}", code)
+
+
 def make_target(fake):
     with patch("app.integrations.notion_todos_sync.NotionClient", return_value=fake.client):
         with patch("app.integrations.notion_todos_sync.httpx.Client"):
@@ -798,10 +807,18 @@ class TestNotionTodosReadCompleted:
         assert await make_target(fake).read_completed("page-1") is None
 
     @pytest.mark.asyncio
-    async def test_read_completed_of_unreadable_page_is_none(self):
+    async def test_read_completed_of_missing_page_is_none(self):
         fake = FakeNotion()
-        fake.client.pages.retrieve.side_effect = Exception("Can't edit block that is archived")
+        fake.client.pages.retrieve.side_effect = notion_error(404, "object_not_found")
         assert await make_target(fake).read_completed("page-1") is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", [notion_error(429, "rate_limited"), notion_error(503, "service_unavailable"), httpx.ConnectError("down"), RuntimeError("boom")])
+    async def test_read_completed_lets_transient_failures_raise(self, failure):
+        fake = FakeNotion()
+        fake.client.pages.retrieve.side_effect = failure
+        with pytest.raises(type(failure)):
+            await make_target(fake).read_completed("page-1")
 
 
 # ---------------------------------------------------------------------------

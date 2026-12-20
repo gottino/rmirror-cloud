@@ -137,7 +137,7 @@ async def list_todos(
 
 
 @router.get("/by-page", response_model=TodosByPageResponse)
-async def list_todos_by_page(
+def list_todos_by_page(
     current_user: Annotated[User, Depends(get_clerk_active_user)],
     db: Annotated[Session, Depends(get_db)],
     status_filter: Annotated[TodoStatus, Query(alias="status")] = "open",
@@ -148,7 +148,8 @@ async def list_todos_by_page(
     """The user's todos grouped by the page they were written on, newest page first.
 
     Declared before ``/{todo_id}`` so "by-page" is not read as an id. Todos
-    without a source page are left out.
+    without a source page are left out. A plain ``def``: the work is blocking
+    database access, which FastAPI runs on a worker thread.
     """
     try:
         return todos_by_page(

@@ -77,7 +77,7 @@ def folder_notebook_filter(db: Session, user_id: int, folder_uuid: str) -> Colum
         return false()
     conditions = [Notebook.notebook_uuid == folder_uuid, Notebook.parent_uuid == folder_uuid]
     if folder.full_path:
-        conditions.append(Notebook.full_path.like(f"{folder.full_path}/%"))
+        conditions.append(Notebook.full_path.startswith(f"{folder.full_path}/", autoescape=True))
     return or_(*conditions)
 
 

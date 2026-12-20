@@ -383,3 +383,18 @@ def test_bad_cursor_content_is_400(client_user, db):  # noqa: F811
     for text in ("x|y", "2026-01-01T00:00:00|0", "2026-01-01T00:00:00|-3", "2026-01-01T00:00:00|99999999999",
                  "2026-01-01T00:00:00", "a|b|c", "2026-13-45T00:00:00|4"):
         assert client.get(URL, params={"cursor": enc(text)}).status_code == 400, text
+
+
+def test_todos_by_page_handler_is_a_plain_def_so_it_runs_off_the_event_loop():
+    import inspect
+
+    from app.api.todos import list_todos_by_page
+
+    assert not inspect.iscoroutinefunction(list_todos_by_page)
+
+
+def test_todos_page_id_is_indexed(db_engine):
+    import sqlalchemy as sa
+
+    indexes = sa.inspect(db_engine).get_indexes("todos")
+    assert any(ix["column_names"][:2] == ["user_id", "page_id"] for ix in indexes)

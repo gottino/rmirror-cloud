@@ -82,6 +82,7 @@ class Todo(Base):
 
     __table_args__ = (
         Index('idx_todos_fuzzy', 'fuzzy_signature', 'notebook_id', 'user_id', unique=True),
+        Index('idx_todos_user_page', 'user_id', 'page_id'),
     )
 
     def __repr__(self) -> str:
