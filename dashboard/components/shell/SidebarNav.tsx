@@ -8,6 +8,7 @@ import { Loader2 } from 'lucide-react';
 import type { NotebookTreeNode } from '@/lib/api';
 import { folderFilter } from '@/lib/folders';
 import { useQuota } from '@/lib/quota-context';
+import { quotaFigures, quotaState } from '@/lib/plan';
 import { useAgentStatus } from '@/lib/useAgentStatus';
 import { useConnections } from '@/lib/useConnections';
 import { useOpenTodoCount } from '@/lib/useTodoCounts';
@@ -78,8 +79,10 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
   const macConnected = activity !== null && activity.kind !== 'not-set-up';
   const macStale = activity?.kind === 'active' && activity.stale;
 
-  const limited = quota && quota.limit >= 0;
-  const quotaPercent = quota && limited ? Math.min(100, Math.max(0, (quota.used / Math.max(quota.limit, 1)) * 100)) : 0;
+  const figures = quota ? quotaFigures(quota) : null;
+  const usedUp = !!quota && quotaState(quota) === 'used-up';
+  // A bar only where there is a real limit to measure against
+  const limit = figures?.limit ?? null;
 
   return (
     <>
@@ -232,21 +235,21 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
 
         {quota && (
           <p className="text-muted-foreground" data-testid="quota-line">
-            {limited
-              ? `${quota.used} of ${quota.limit} pages transcribed this month`
-              : `${quota.used} pages transcribed this month`}
-            {limited && (
+            {limit !== null
+              ? `${figures!.used} of ${limit} pages transcribed this month`
+              : `${figures!.used} pages transcribed this month`}
+            {limit !== null && (
               <span
                 role="progressbar"
                 aria-label="Pages transcribed this month"
                 aria-valuemin={0}
-                aria-valuemax={quota.limit}
-                aria-valuenow={Math.min(quota.used, quota.limit)}
+                aria-valuemax={limit}
+                aria-valuenow={Math.min(figures!.used, limit)}
                 className="mt-[7px] block h-1 rounded-sm bg-border"
               >
                 <span
-                  className={cn('block h-full rounded-sm', quota.is_exhausted ? 'bg-status-wait' : 'bg-foreground')}
-                  style={{ width: `${quotaPercent}%` }}
+                  className={cn('block h-full rounded-sm', usedUp ? 'bg-status-wait' : 'bg-foreground')}
+                  style={{ width: `${figures!.percent}%` }}
                 />
               </span>
             )}

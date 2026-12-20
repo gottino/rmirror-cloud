@@ -16,9 +16,10 @@ vi.mock('next/link', () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) =>
     React.createElement('a', { href, ...rest }, children),
 }));
+const quotaMock = vi.hoisted(() => ({ value: { used: 18, limit: 30, is_exhausted: false } as Record<string, unknown> }));
 vi.mock('../../../lib/quota-context', () => ({
   useQuota: () => ({
-    quota: { used: 18, limit: 30, is_exhausted: false },
+    quota: quotaMock.value,
     loading: false, error: null, refetch: async () => {},
   }),
 }));
@@ -75,6 +76,7 @@ function renderShell(path: string[] = [], extra: { search?: boolean; busy?: bool
 
 describe('AppShell', () => {
   beforeEach(() => {
+    quotaMock.value = { used: 18, limit: 30, is_exhausted: false };
     pathname.value = '/dashboard';
     openTodos.value = null;
     connections.value = { data: null, states: null, loading: false, error: null, reload: async () => {} };
@@ -189,6 +191,28 @@ describe('AppShell', () => {
     expect(within(nav).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '18');
     expect(within(nav).getByText('Mac app connected')).toBeInTheDocument();
     expect(within(nav).getByRole('button', { name: 'Account' })).toBeInTheDocument();
+  });
+
+  it('colours the quota bar terracotta at the limit even when the backend flag is false', () => {
+    quotaMock.value = { used: 30, limit: 30, is_exhausted: false };
+    renderShell();
+    const bar = within(document.getElementById('app-nav')!).getByRole('progressbar');
+    expect(bar.firstElementChild).toHaveClass('bg-status-wait');
+    expect(bar.firstElementChild).toHaveStyle({ width: '100%' });
+  });
+
+  it('keeps the quota bar neutral below the limit', () => {
+    renderShell();
+    const bar = within(document.getElementById('app-nav')!).getByRole('progressbar');
+    expect(bar.firstElementChild).toHaveClass('bg-foreground');
+  });
+
+  it('shows no bar fill for an unlimited or unknown limit', () => {
+    quotaMock.value = { used: 40, limit: -1, is_exhausted: false };
+    renderShell();
+    const nav = document.getElementById('app-nav')!;
+    expect(within(nav).queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(within(nav).getByText(/40 pages transcribed this month/)).toBeInTheDocument();
   });
 
   it('lists where pages go with their state', () => {
