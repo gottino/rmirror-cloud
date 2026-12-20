@@ -197,4 +197,41 @@ describe('useConnections', () => {
     await waitFor(() => expect(api.getIntegrations).toHaveBeenCalledTimes(2));
     stale.unmount();
   });
+
+  it('stops the pending retry when the last consumer unmounts', async () => {
+    vi.useFakeTimers();
+    api.getTodoistStatus.mockRejectedValue(new Error('down'));
+    const { unmount } = renderHook(() => useConnections());
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTIONS_RETRY_MS * 5); });
+    expect(api.getTodoistStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps its cache across a remount in dev-auth mode, where the user id is null', async () => {
+    auth.userId = null;
+    const first = renderHook(() => useConnections());
+    await waitFor(() => expect(first.result.current.data).not.toBeNull());
+    first.unmount();
+    const second = renderHook(() => useConnections());
+    expect(second.result.current.data).not.toBeNull();
+    await act(async () => {});
+    expect(api.getIntegrations).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not give the retries back on a remount, only on reload or a complete round', async () => {
+    vi.useFakeTimers();
+    api.getTodoistStatus.mockRejectedValue(new Error('down'));
+    let view = renderHook(() => useConnections());
+    await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTIONS_RETRY_MS * 4); });
+    expect(api.getTodoistStatus).toHaveBeenCalledTimes(4);
+    view.unmount();
+    view = renderHook(() => useConnections());
+    await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTIONS_RETRY_MS * 4); });
+    expect(api.getTodoistStatus).toHaveBeenCalledTimes(5); // the mount's own request, no retries
+    await act(async () => { await view.result.current.reload(); });
+    expect(api.getTodoistStatus).toHaveBeenCalledTimes(6);
+    await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTIONS_RETRY_MS); });
+    expect(api.getTodoistStatus).toHaveBeenCalledTimes(7); // a reload starts a fresh set of retries
+  });
 });

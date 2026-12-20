@@ -6,8 +6,9 @@ export type ConnectionKey = 'notion' | 'obsidian' | 'todoist' | 'ntodos';
 export type ConnectionPhase = 'off' | 'half' | 'on' | 'broken' | 'unknown';
 
 /**
- * `null` for `obsidian` / `todoist` means "not connected", never "request failed or
- * still loading": the screen keeps its own loading and error state.
+ * `null` for `obsidian` / `todoist` means "not connected" unless the key is listed in
+ * `unknown`, where the status request failed and nothing is known. It never means "still
+ * loading": the screen keeps its own loading and error state.
  */
 export interface ConnectionsData {
   integrations: IntegrationConfig[];
@@ -108,24 +109,25 @@ export function connectionsLead(s: States): { headline: string; line: string } {
     if (todos.length > 0) line += ` Todos still go to ${joinNames(todos)}.`;
     return { headline, line };
   }
-  if (pages.length > 0) {
+  const pagesUnknown = s.obsidian.phase === 'unknown';
+  const todosUnknown = s.todoist.phase === 'unknown';
+  if (pages.length === 0 && todos.length === 0) {
+    if (pagesUnknown || todosUnknown) {
+      return { headline: 'Couldn’t check every connection.', line: 'Try again in a moment.' };
+    }
     return {
-      headline: `Pages go to ${joinNames(pages)}.`,
-      line: todos.length > 0
-        ? `Todos go to ${joinNames(todos)}.`
-        : hasUnknown(s) ? 'Couldn’t check every connection.' : 'Todos stay here.',
+      headline: 'Your pages stay here.',
+      line: 'Connect an app and each page is sent there as soon as it is transcribed.',
     };
   }
-  if (todos.length > 0) {
-    return { headline: 'Pages stay here.', line: `Todos go to ${joinNames(todos)}.` };
-  }
-  if (hasUnknown(s)) {
-    return { headline: 'Couldn’t check every connection.', line: 'Try again in a moment.' };
-  }
-  return {
-    headline: 'Your pages stay here.',
-    line: 'Connect an app and each page is sent there as soon as it is transcribed.',
-  };
+  // Never claim "stays here" for something that could not be checked.
+  const headline = pages.length > 0
+    ? `Pages go to ${joinNames(pages)}.`
+    : pagesUnknown ? 'Couldn’t check where pages go.' : 'Pages stay here.';
+  const line = todos.length > 0
+    ? `Todos go to ${joinNames(todos)}.`
+    : todosUnknown ? 'Couldn’t check where todos go.' : 'Todos stay here.';
+  return { headline, line };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

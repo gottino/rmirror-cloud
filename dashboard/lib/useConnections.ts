@@ -43,6 +43,8 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+    // Nobody is listening: a pending retry would run with a stale token function for no one.
+    if (listeners.size === 0) stopRetry();
   };
 }
 
@@ -105,12 +107,12 @@ function load(
   getToken: () => Promise<string | null>,
   owner: string | null,
   force: boolean,
-  isRetry = false,
+  how: 'normal' | 'retry' | 'manual' = 'normal',
 ): Promise<void> {
-  if (!isRetry) {
-    stopRetry();
-    retries = 0;
-  }
+  if (how !== 'retry') stopRetry();
+  // The retry cap resets on a manual reload, on a complete round and on invalidate; a remount or
+  // a visibility event does not give it back, so retries are not bounded by user activity.
+  if (how === 'manual') retries = 0;
   if (snapshot.owner !== owner) {
     inFlight = null;
     requestId += 1;
@@ -128,13 +130,14 @@ function load(
       const data = await fetchAll(token);
       if (mine !== requestId) return;
       const incomplete = !!data.unknown?.length;
+      if (!incomplete) retries = 0;
       // A round with an unknown connection is never fresh: try again shortly, a few times.
       publish({ ...snapshot, data, error: null, pending: false, at: incomplete ? 0 : Date.now() });
       if (incomplete && retries < MAX_RETRIES) {
         retries += 1;
         retryTimer = setTimeout(() => {
           retryTimer = null;
-          void load(getToken, owner, true, true);
+          void load(getToken, owner, true, 'retry');
         }, CONNECTIONS_RETRY_MS);
       }
     } catch (err) {
@@ -159,8 +162,8 @@ function load(
 /**
  * The state of the three connections, for the Connections screen and the sidebar.
  * `data` and `states` stay null until the list has loaded, and stay null if it
- * failed; `error` then says why. A failing Obsidian or Todoist status is
- * "not connected" (null in `data`), never an error. Nothing is fetched while
+ * failed; `error` then says why. A failing Obsidian or Todoist status is neither:
+ * the connection is `unknown` (listed in `data.unknown`, retried a few times), never "off". Nothing is fetched while
  * `enabled` is false.
  */
 export function useConnections(enabled = true): {
@@ -186,9 +189,13 @@ export function useConnections(enabled = true): {
   }, [enabled, token, owner, snap.generation]);
 
   // Sign-out: forget what the last user had.
+  // Only a real transition counts: in dev-auth mode the id is null while the hook is enabled.
+  const previousUserId = useRef(userId);
   useEffect(() => {
-    if (userId === null) clearConnections();
-  }, [userId]);
+    const signedOut = previousUserId.current && userId === null;
+    previousUserId.current = userId;
+    if (signedOut || (!enabled && userId === null)) clearConnections();
+  }, [userId, enabled]);
 
   // A tab left open: look again when it comes back, if the data has gone stale.
   useEffect(() => {
@@ -200,7 +207,7 @@ export function useConnections(enabled = true): {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [enabled, token, owner]);
 
-  const reload = useCallback(() => load(token, owner, true), [token, owner]);
+  const reload = useCallback(() => load(token, owner, true, 'manual'), [token, owner]);
 
   // A snapshot of another user is not shown, even for the one render before `load` clears it.
   const own = snap.owner === owner || snap.owner === null ? snap : EMPTY;

@@ -204,4 +204,21 @@ describe('unknown connections', () => {
     const lead = connectionsLead(connectionStates(unknownData));
     expect(lead.headline).toBe('Couldn’t check every connection.');
   });
+
+  it('does not say pages stay here when a page destination is unknown', () => {
+    const s = connectionStates({
+      integrations: [], obsidian: null,
+      todoist: { connected: true, needs_reconnect: false, project_id: 'p', last_sync: null, todos_synced: 0 } as never,
+      unknown: ['obsidian'],
+    });
+    expect(connectionsLead(s)).toEqual({ headline: 'Couldn’t check where pages go.', line: 'Todos go to Todoist.' });
+  });
+
+  it('does not say todos stay here when Todoist is unknown', () => {
+    const s = connectionStates({
+      integrations: [{ target_name: 'notion', is_enabled: true, needs_reconnect: false, last_synced_at: null } as never],
+      obsidian: null, todoist: null, unknown: ['todoist'],
+    });
+    expect(connectionsLead(s)).toEqual({ headline: 'Pages go to Notion.', line: 'Couldn’t check where todos go.' });
+  });
 });
