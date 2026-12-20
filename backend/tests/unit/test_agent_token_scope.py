@@ -228,6 +228,7 @@ NON_CLERK_ROUTES = [
     ("GET", f"{API}/waitlist/validate-invite"),
     # Webhook signature
     ("POST", f"{API}/webhooks/clerk"),
+    ("POST", f"{API}/webhooks/todoist"),
     # Obsidian API key
     ("GET", f"{API}/integrations/obsidian/sync"),
     ("POST", f"{API}/integrations/obsidian/sync/confirm"),
