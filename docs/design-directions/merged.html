@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rMirror direction: Document with Stream</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Document's structure (sidebar, reading page, cards and list) with Stream as home.
+   Character sits in one place: Bricolage Grotesque headings. Colour means status only:
+   green = sent on, terracotta = being transcribed or waiting. */
+:root{
+  --chrome:#f2f0eb;--raised:#e6e3db;--bg:#fdfcf9;--ink:#1d1c1a;--soft:#756f64;--line:#e4e0d7;
+  --went:#2f6a4f;--went-bg:#e8f0e9;--wait:#a8442f;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;--ui:"Hanken Grotesk",system-ui,sans-serif;
+}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--ui);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0;text-align:left}
+a{color:inherit}h1,h2,h3,p,ul{margin:0}ul{padding:0}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+
+/* ---------- Sidebar: folders work as a filter ---------- */
+.nav{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:24px 16px 20px;background:var(--chrome);border-right:1px solid var(--line);overflow:auto}
+.brand svg{height:23px;width:auto;margin-right:1px}
+.brand span{font-size:27px}
+.brand{display:flex;align-items:baseline;padding:0 10px;font:700 21px/1 var(--display);letter-spacing:-.02em}
+.find{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--soft);font:inherit;font-size:14px}
+.item{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;padding:7px 10px;border-radius:7px;color:var(--soft)}
+.item:hover{color:var(--ink)}
+.item span{font-size:13px;font-variant-numeric:tabular-nums}
+.item[aria-current]{background:var(--raised);color:var(--ink);font-weight:600}
+.crumbs{display:flex;flex-wrap:wrap;gap:2px 6px;padding:2px 10px 0;font-size:13px;color:var(--soft)}
+.crumbs button{text-decoration:underline;text-underline-offset:3px}
+.crumbs b{color:var(--ink);font-weight:600}
+.label{padding:0 10px 4px;font-size:13px;color:var(--soft)}
+.none{padding:4px 10px;font-size:14px;color:var(--soft)}
+.nav .links{padding-top:14px;border-top:1px solid var(--line)}
+.foot{margin-top:auto;padding:0 10px;font-size:13px}
+.foot h3{margin-bottom:6px;font:500 14px/1.2 var(--display)}
+.foot li{display:flex;justify-content:space-between;list-style:none;padding:3px 0;color:var(--soft)}
+.foot li span{color:var(--went)}
+.meter{margin-top:16px;color:var(--soft)}
+.meter i{display:block;height:4px;margin:7px 0 0;border-radius:2px;background:var(--line)}
+.meter i::after{content:"";display:block;width:60%;height:100%;border-radius:2px;background:var(--ink)}
+
+/* ---------- Main ---------- */
+main{padding:36px 56px 110px;max-width:1180px}
+.tabs{display:flex;gap:26px;margin-bottom:34px;border-bottom:1px solid var(--line)}
+.tabs button{padding:0 0 10px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--soft);font:500 16px/1 var(--display)}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.lead h1{margin-bottom:8px;font:700 52px/1 var(--display);letter-spacing:-.035em}
+.lead p{margin-bottom:8px;font-size:18px;color:var(--soft)}
+.no{color:var(--soft)}
+.ok{padding:2px 9px;border-radius:6px;background:var(--went-bg);color:var(--went);font-weight:600}
+.busy{color:var(--wait);font-weight:600}
+.group{margin:40px 0 12px;font:500 15px/1 var(--display);color:var(--soft)}
+.went{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:14px}
+.link{text-decoration:underline;text-underline-offset:3px}
+
+/* Transcript text, shared by the stream and the notebook */
+.t{max-width:62ch;font-size:17.5px;line-height:1.62}
+.t p,.t ul{margin-bottom:12px}.t ul{padding-left:20px}
+.t .todo{list-style:none;padding-left:0}
+.todo li{display:flex;gap:10px;align-items:baseline}
+.todo li::before{content:"";flex:none;width:14px;height:14px;border:1.5px solid var(--ink);border-radius:4px;transform:translateY(2px)}
+.todo li.done{color:var(--soft);text-decoration:line-through}.todo li.done::before{background:var(--ink)}
+
+/* Stream */
+.entry{display:grid;grid-template-columns:64px minmax(0,1fr);padding:22px 0 26px;border-bottom:1px solid var(--line)}
+.entry time{padding-top:4px;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+.entry .nb{font-size:14px;color:var(--soft)}
+.entry .nb button{text-decoration:underline;text-underline-offset:3px}
+.entry h2,.page h2{margin-bottom:10px;font:700 25px/1.15 var(--display);letter-spacing:-.02em}
+.entry .went,.page .went{margin-top:14px}
+.entry .went .link,.page .went .link{margin-left:auto}
+.entry.wait h2{color:var(--soft)}
+
+/* Cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px}
+.card{display:flex;flex-direction:column;width:100%;min-height:258px;padding:20px 22px 18px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.card:hover{border-color:var(--ink)}
+.card h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px;font:700 24px/1.15 var(--display);letter-spacing:-.02em}
+.card h2 small{font:400 13.5px var(--ui);letter-spacing:0;color:var(--soft);white-space:nowrap}
+.card .latest{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.card .latest span{font-weight:400;font-size:13.5px;color:var(--soft);white-space:nowrap}
+.card .ex{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.card .state,.row .state{margin-top:8px;font-size:14px}
+.card .went{margin-top:auto;padding-top:16px}
+
+/* List */
+.rows{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) 180px 70px 76px;column-gap:22px;align-items:baseline;width:100%;padding:15px 4px;border-bottom:1px solid var(--line)}
+.row:hover h2{text-decoration:underline;text-underline-offset:4px}
+.row h2{font:700 19px/1.2 var(--display);letter-spacing:-.015em}
+.row .ex{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
+.row .ex b{margin-right:10px;color:var(--ink);font-weight:600}
+.row .to{font-size:14px;color:var(--went);font-weight:600}.row .to.no{color:var(--soft);font-weight:400}
+.row .num{text-align:right;font-variant-numeric:tabular-nums}
+.row .state{grid-column:2/-1;margin-top:3px}
+@media (min-width:641px) and (max-width:1250px){.row{grid-template-columns:130px minmax(0,1fr) 70px}.row .to,.row .num{display:none}}
+
+/* ---------- Opened notebook ---------- */
+.back{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:26px;font-size:14px;color:var(--soft)}
+.back button{text-decoration:underline;text-underline-offset:3px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:16px}
+.head h1{font:700 52px/1 var(--display);letter-spacing:-.035em}
+.btn{padding:10px 16px;border-radius:9px;background:var(--ink);color:var(--bg);font-weight:600}
+.btn.quiet{border:1px solid var(--line);background:none;color:var(--ink)}
+.head div{display:flex;gap:8px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 36px;margin:0 0 8px;padding:12px 0;border-top:1.5px solid var(--ink);border-bottom:1px solid var(--line);font-size:13.5px}
+.facts dt{color:var(--soft)}.facts dd{margin:0;font-weight:600}
+.page{position:relative;max-width:720px;padding:36px 0 30px 64px;border-bottom:1px solid var(--line)}
+.page .folio{position:absolute;left:0;top:42px;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+.page.wait h2{color:var(--soft)}
+
+/* ---------- Small screens ---------- */
+.bar,.menu.close{display:none}
+.menu{display:grid;place-items:center;width:44px;height:44px;border-radius:8px}
+.scrim{position:fixed;inset:0;z-index:5;background:rgba(29,28,26,.4)}
+@media (max-width:1023px){
+  .app{display:block}
+  .bar{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:var(--chrome);border-bottom:1px solid var(--line)}
+  .bar .brand{padding:0}
+  .nav{position:fixed;z-index:6;left:0;top:0;width:min(300px,86vw);transform:translateX(-100%);transition:transform .2s ease;box-shadow:0 0 40px rgba(29,28,26,.2)}
+  .menu-open .nav{transform:none}
+  .menu.close{display:grid;position:absolute;right:8px;top:12px}
+  main{padding:28px 32px 100px}
+}
+@media (max-width:640px){
+  main{padding:22px 18px 96px}
+  .tabs{margin-bottom:24px}
+  .lead h1,.head h1{font-size:36px}
+  .lead p{font-size:16.5px}
+  .group{margin-top:30px}
+  .entry{display:block;padding:18px 0 22px}
+  .entry time{float:right;padding:0}
+  .entry h2,.page h2{font-size:22px}
+  .t{font-size:16.5px}
+  .entry .went .link,.page .went .link{margin-left:0}
+  .went .link:first-of-type{flex-basis:100%;margin-top:6px}
+  .cards{grid-template-columns:1fr}
+  .card{min-height:0}
+  .card .went{padding-top:14px}
+  .row{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}
+  .row h2{grid-area:1/1}
+  .row .when{grid-area:1/2;text-align:right}
+  .row .to{grid-area:4/1;margin-top:4px}
+  .row .num{grid-area:4/2;margin-top:4px}
+  .row .ex{grid-area:2/1/3/3}
+  .row .state{grid-area:3/1/4/3}
+  .head{flex-direction:column;align-items:stretch}
+  .head div{display:grid;grid-template-columns:1fr 1fr}
+  .btn{text-align:center;padding:12px 10px}
+  .facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
+  .page{padding:26px 0 24px}
+  .page .folio{position:static;display:block;margin-bottom:2px}
+  .page .folio::before{content:"Page "}
+  .switch{left:12px;right:12px;justify-content:space-between;overflow:auto}
+  .switch a{padding:8px 10px}
+}
+@media (prefers-reduced-motion:reduce){.nav{transition:none}}
+/* ---- Rework for real data: untitled pages, ~400 notebooks, quiet days ---- */
+main.wide{max-width:none}
+.lead h1{font-size:44px}
+.lead.small h1{font-size:30px;letter-spacing:-.025em;margin-bottom:4px}
+.lead.small p{font-size:15px}
+.group{display:flex;gap:10px;align-items:baseline}
+.group span{font:400 13.5px var(--ui)}
+.more{margin-top:16px;font-size:14.5px}
+.entry h2{display:flex;align-items:baseline;gap:10px;margin-bottom:8px;font-size:21px}
+.entry h2 button{font:inherit;letter-spacing:inherit}
+.entry h2 button:hover{text-decoration:underline;text-underline-offset:4px}
+.entry h2 span{font:400 14.5px var(--ui);letter-spacing:0;color:var(--soft)}
+.entry.quiet{padding:16px 0 18px}
+.entry .went{margin-top:10px}.entry.quiet .went,.page.quiet .went{margin-top:0}
+.went b{color:var(--ink);font-weight:600}
+.t h3{margin:0 0 8px;font:600 19px/1.3 var(--ui)}
+.cards{grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:12px}
+.card{min-height:0;padding:14px 16px 13px;border-radius:10px}
+.card h2{display:block;margin-bottom:6px;font-size:17px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .ex{-webkit-line-clamp:3;font-size:13.5px;line-height:1.45;color:var(--soft)}
+.card .state{margin-top:6px;font-size:13px}
+.card .meta{display:flex;justify-content:space-between;gap:10px;margin-top:auto;padding-top:10px;font-size:13px}
+.card .to,.row .to{font-size:13px;color:var(--went);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .to.no,.row .to.no{color:var(--soft);font-weight:400}
+.row{grid-template-columns:190px minmax(0,1fr) 170px 76px 76px;padding:10px 4px;font-size:14px}
+.row h2{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page{padding:26px 0 24px 0;max-width:720px}
+.page .folio{position:static;display:flex;gap:10px;align-items:baseline;margin-bottom:8px;font:700 17px/1.2 var(--display);color:var(--ink)}
+.page .folio span{font:400 14px var(--ui);color:var(--soft)}
+.page.quiet .folio{margin-bottom:4px}
+.danger{display:block;margin-top:44px;color:var(--wait);font-size:14.5px}
+.mac{margin-top:16px;color:var(--soft)}.mac b{display:block;color:var(--ink);font-weight:600}
+.mac b::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--went);vertical-align:1px}
+.acct{display:flex;align-items:center;gap:10px;width:100%;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:14px}
+.acct span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:11px;font-weight:600}
+.demo{position:fixed;z-index:9;left:268px;bottom:16px;display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:#000;box-shadow:0 0 0 1px #444;font:600 12px/1 system-ui,sans-serif}
+.demo span{padding:0 8px 0 12px;color:#888}
+.demo button{padding:8px 12px;border-radius:999px;color:#bbb;font:inherit}
+.demo button[aria-pressed="true"]{background:#fff;color:#000}
+.demo[hidden]{display:none}
+@media (max-width:1023px){.demo{left:12px;bottom:60px}}
+@media (max-width:640px){
+  .lead h1{font-size:32px}.lead.small h1{font-size:26px}
+  .entry h2{display:flex;font-size:20px}
+  .row{grid-template-columns:minmax(0,1fr) auto;padding:12px 4px}
+  .page .folio::before{content:none}
+}
+
+/* Page titles: the underlined first line, with the handwritten date */
+.entry h2{flex-wrap:wrap;gap:4px 9px}
+.entry h2 button{color:var(--soft);font-weight:500}
+.entry h2 i{font-style:normal;color:var(--soft);font-weight:500}
+.entry h2 b{font-weight:700}
+.page h2{margin-bottom:2px;font-size:23px}
+.page .folio.under{font:400 14px var(--ui);color:var(--soft);gap:6px;margin-bottom:12px}
+.page .folio.under span::before{content:", "}
+.page .folio.under span{margin-left:-6px}
+.card .ex b,.row .ex b{margin-right:7px;color:var(--ink);font-weight:600}
+.entry:not(:has(h2 b)) h2 button{color:var(--ink);font-weight:700}
+
+.sub{padding-top:12px}
+.sub + .sub{margin-top:14px;border-top:1px solid var(--line)}
+.sub h3{display:flex;gap:9px;align-items:baseline;margin-bottom:6px;font:600 15.5px/1.3 var(--ui)}
+.sub h3 span{font-weight:400;font-size:14px;color:var(--soft)}
+.sub.quiet h3{margin-bottom:3px}
+.sub .went{margin-top:10px}.sub.quiet .went{margin-top:0}
+
+/* ---- Todos and search ---- */
+.find{color:var(--ink)}.find::placeholder{color:var(--soft)}
+.tabs button span{margin-left:6px;font:400 13.5px var(--ui);font-variant-numeric:tabular-nums}
+.tabs .clear{margin-left:auto;border:0;font:400 14px var(--ui)}
+.ticks{max-width:720px}
+.tk{display:flex;gap:11px;align-items:baseline;width:100%;padding:5px 0;text-align:left;font-size:17px;line-height:1.45}
+.tk::before{content:"";flex:none;width:15px;height:15px;border:1.5px solid var(--ink);border-radius:4px;transform:translateY(2px)}
+.tk:hover::before{background:var(--raised)}
+.tk[aria-checked="true"]{color:var(--soft);text-decoration:line-through}
+.tk[aria-checked="true"]::before{background:var(--ink)}
+.hit{padding:20px 0 22px;border-bottom:1px solid var(--line)}
+.hit h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font:700 21px/1.2 var(--display);letter-spacing:-.02em}
+.hit h2 button{font:inherit;letter-spacing:inherit}
+.hit h2 button:hover{text-decoration:underline;text-underline-offset:4px}
+.hit h2 span{font:400 14.5px var(--ui);letter-spacing:0;color:var(--soft)}
+.pg{display:block;width:100%;max-width:720px;padding:10px 0 0;text-align:left}
+.pg b{display:block;font:600 15px/1.3 var(--ui)}
+.pg b span{margin-left:8px;font-weight:400;font-size:14px;color:var(--soft)}
+.pg p{font-size:15.5px;line-height:1.5;color:var(--soft)}
+.pg:hover p{color:var(--ink)}
+.hit > .link{display:inline-block;margin-top:10px;font-size:14.5px}
+.names{border-top:1px solid var(--line)}
+.names button{display:grid;grid-template-columns:minmax(0,1fr) 200px 80px;gap:16px;align-items:baseline;width:100%;padding:10px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:14px;color:var(--soft)}
+.names button:hover{background:var(--chrome)}
+.names b{font:700 16px/1.2 var(--display);color:var(--ink)}
+.names span:last-child{text-align:right}
+@media (max-width:640px){.names button{grid-template-columns:minmax(0,1fr) auto}.names span:last-child{display:none}}
+mark{padding:0 2px;border-radius:3px;background:var(--raised);color:var(--ink);font-weight:600}
+@media (max-width:640px){.tk{padding:9px 0}.tabs{gap:0 16px;flex-wrap:wrap}.tabs button{font-size:15px;white-space:nowrap}.tabs .clear{order:-1;width:100%;margin:0 0 14px;padding:0;text-align:left}}
+
+/* ---- Connections ---- */
+.cx{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 24px;max-width:860px;padding:22px 0 24px;border-bottom:1px solid var(--line)}
+.cx h2{font:700 21px/1.3 var(--display);letter-spacing:-.02em}
+.cx p{max-width:620px;font-size:17px;line-height:1.5}
+.cx p.off{color:var(--soft)}
+.cx .went{margin-top:10px}
+.cx .acts,.panel .acts{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:14px;font-size:14.5px}
+.cx .acts .stop{color:var(--soft)}
+.cx .said{margin-top:12px;font-size:14.5px;color:var(--went);font-weight:600}
+.panel{max-width:620px;margin-top:16px;padding:18px 20px 20px;border-radius:10px;background:var(--chrome)}
+.panel h3{margin-bottom:4px;font:600 16.5px/1.35 var(--ui)}
+.panel p{font-size:15px;color:var(--soft)}
+.panel label{display:flex;gap:10px;align-items:center;padding:7px 0;font-size:15.5px}
+.panel label:first-of-type{margin-top:8px}
+.panel input{accent-color:var(--ink);width:16px;height:16px;margin:0}
+.panel code{display:block;margin:12px 0 8px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:500 14px/1.4 ui-monospace,Menlo,monospace;word-break:break-all}
+.foot li span.bad{color:var(--wait);font-weight:600}
+@media (max-width:640px){.cx{grid-template-columns:1fr;padding:18px 0 20px}.cx h2{margin-bottom:4px}.cx .btn{width:100%}.panel{padding:16px}}
+
+.switch{position:fixed;z-index:9;right:16px;bottom:16px;display:flex;gap:2px;padding:3px;border-radius:999px;background:#000;box-shadow:0 0 0 1px #444}
+.switch a{padding:8px 14px;border-radius:999px;color:#bbb;font:600 12px/1 system-ui,sans-serif;text-decoration:none}
+.switch a[aria-current]{background:#fff;color:#000}
+</style>
+</head>
+<body>
+<header class="bar">
+  <button class="menu" aria-label="Open menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <span id="bar-brand"></span>
+  <button class="menu" aria-label="Search"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
+</header>
+<div class="scrim" hidden></div>
+<div class="app">
+  <aside class="nav" id="nav">
+    <button class="menu close" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="brand" aria-label="rMirror"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1955.000000 976.000000" fill="currentColor" aria-hidden="true"><g transform="translate(0.000000,976.000000) scale(0.100000,-0.100000)"><path d="M10040 9740 c-25 -10 -62 -19 -83 -19 -46 -1 -149 -43 -197 -81 -19 -15 -51 -34 -71 -43 -32 -13 -79 -62 -79 -83 0 -5 -22 -31 -50 -59 -31 -31 -79 -103 -128 -190 -74 -133 -99 -188 -144 -315 -11 -30 -35 -87 -53 -125 -18 -39 -47 -113 -65 -165 -18 -52 -39 -108 -47 -124 -8 -15 -21 -49 -28 -75 -7 -25 -25 -77 -40 -116 -15 -38 -33 -97 -39 -130 -7 -33 -20 -77 -29 -97 -9 -21 -17 -44 -17 -53 0 -8 -9 -32 -20 -52 -11 -21 -20 -46 -20 -56 0 -10 -7 -32 -16 -49 -15 -30 -40 -96 -70 -188 -8 -25 -21 -58 -28 -75 -8 -16 -18 -48 -21 -70 -4 -22 -12 -49 -18 -59 -5 -11 -15 -42 -23 -70 -16 -63 -41 -138 -65 -192 -11 -23 -19 -48 -19 -57 0 -9 -9 -36 -19 -59 -38 -87 -61 -154 -67 -198 -3 -25 -12 -58 -20 -75 -7 -16 -20 -50 -28 -75 -8 -25 -27 -76 -41 -115 -15 -38 -33 -90 -40 -115 -7 -25 -20 -58 -29 -75 -9 -16 -16 -47 -16 -67 0 -21 -8 -57 -19 -80 -19 -44 -28 -69 -62 -168 -11 -30 -23 -64 -29 -75 -20 -42 -52 -142 -61 -191 -5 -29 -18 -71 -29 -95 -11 -24 -20 -52 -20 -62 0 -9 -9 -34 -20 -54 -11 -21 -20 -46 -20 -56 0 -10 -9 -35 -20 -57 -11 -22 -20 -48 -20 -59 0 -11 -8 -39 -18 -63 -11 -24 -21 -60 -25 -80 -3 -20 -13 -52 -21 -70 -9 -18 -22 -53 -30 -78 -8 -25 -26 -76 -41 -115 -15 -38 -32 -93 -39 -121 -8 -28 -18 -59 -24 -70 -5 -10 -13 -39 -17 -64 -4 -25 -16 -62 -26 -82 -11 -21 -19 -44 -19 -53 0 -9 -9 -33 -20 -55 -11 -22 -20 -53 -20 -69 0 -17 -12 -61 -26 -98 -14 -38 -33 -90 -43 -118 -35 -98 -58 -161 -79 -215 -12 -30 -25 -77 -28 -105 -4 -27 -15 -67 -25 -87 -11 -21 -19 -44 -19 -53 0 -9 -9 -33 -20 -55 -11 -22 -20 -54 -20 -72 0 -18 -9 -55 -20 -83 -11 -27 -30 -79 -43 -115 -13 -36 -29 -81 -36 -100 -7 -19 -24 -64 -38 -100 -13 -36 -29 -90 -34 -120 -5 -30 -17 -75 -28 -100 -10 -25 -23 -60 -30 -77 -6 -18 -16 -48 -22 -65 -7 -18 -18 -49 -26 -68 -8 -19 -19 -59 -24 -90 -5 -30 -18 -73 -29 -95 -11 -21 -20 -47 -20 -57 0 -10 -9 -37 -19 -60 -35 -81 -59 -153 -66 -199 -3 -26 -15 -64 -25 -85 -11 -21 -20 -47 -20 -57 0 -10 -8 -32 -17 -50 -9 -18 -20 -54 -24 -82 -7 -49 -37 -141 -64 -200 -7 -16 -20 -50 -28 -75 -16 -48 -28 -84 -57 -165 -10 -27 -21 -69 -25 -92 -4 -23 -15 -59 -26 -80 -10 -20 -19 -46 -19 -56 0 -10 -7 -32 -16 -49 -9 -17 -20 -54 -24 -82 -9 -52 -42 -157 -61 -190 -6 -10 -15 -45 -20 -78 -5 -33 -19 -78 -29 -99 -11 -21 -20 -45 -20 -54 0 -9 -8 -32 -19 -53 -10 -20 -21 -61 -24 -91 -4 -29 -12 -59 -18 -67 -20 -24 -41 -193 -30 -244 22 -101 56 -154 174 -265 102 -97 123 -111 235 -166 181 -88 201 -91 470 -87 255 5 313 18 489 107 121 61 196 162 234 315 15 60 52 177 145 456 9 25 21 72 29 105 7 33 29 105 49 160 20 55 36 111 36 125 0 14 6 36 13 50 7 14 19 45 26 70 7 25 17 54 21 65 18 44 23 62 30 100 4 22 24 85 43 140 19 55 38 118 42 140 4 21 13 51 20 65 7 14 16 50 20 80 4 30 12 64 18 75 17 32 67 178 67 198 0 10 9 43 21 75 11 31 24 77 29 102 4 25 24 90 43 145 19 55 38 118 42 140 4 21 13 51 20 65 7 14 16 50 20 80 4 30 12 64 18 75 17 32 67 178 67 198 0 9 11 50 25 89 14 39 25 82 25 95 0 13 8 42 18 66 25 57 52 141 67 207 7 30 23 82 35 115 24 68 64 210 85 301 8 34 24 83 35 109 11 25 20 55 20 65 0 10 4 21 8 24 5 3 14 31 21 63 7 32 21 81 31 108 28 77 58 176 64 215 3 19 12 47 20 62 8 14 17 50 21 80 4 29 13 64 20 78 18 35 51 134 68 205 13 53 35 121 58 180 8 22 22 68 37 130 6 22 31 101 57 175 26 74 53 160 60 190 8 30 35 114 61 185 25 72 56 166 69 210 12 44 31 98 42 120 11 22 26 58 33 80 15 49 48 105 61 105 21 0 79 -53 79 -72 0 -10 9 -37 20 -59 11 -21 24 -74 29 -117 5 -42 16 -95 25 -117 8 -22 15 -62 16 -88 0 -27 9 -65 20 -87 13 -25 20 -59 20 -95 0 -37 7 -70 21 -97 14 -28 23 -67 26 -122 3 -47 13 -101 24 -128 13 -32 19 -71 19 -123 0 -56 5 -86 20 -115 16 -32 20 -59 20 -152 0 -90 4 -122 20 -155 11 -26 21 -75 24 -127 3 -53 12 -98 23 -118 13 -25 18 -65 21 -163 4 -102 9 -137 23 -165 14 -25 19 -56 19 -113 0 -61 5 -87 22 -120 17 -34 22 -62 24 -142 2 -75 8 -112 23 -145 15 -32 21 -66 21 -120 0 -56 5 -85 20 -113 15 -28 20 -56 20 -115 0 -58 5 -88 20 -117 15 -29 20 -59 20 -115 0 -54 6 -87 21 -120 12 -27 24 -81 29 -135 4 -49 15 -108 23 -130 9 -22 16 -53 17 -70 0 -16 9 -48 20 -70 11 -22 20 -56 20 -75 0 -19 10 -55 21 -80 11 -24 23 -65 26 -90 3 -25 14 -62 24 -82 11 -21 19 -45 19 -55 0 -10 9 -35 20 -56 11 -20 20 -45 20 -55 0 -10 22 -61 49 -113 159 -309 187 -341 349 -415 59 -26 123 -51 142 -55 19 -4 57 -13 83 -19 59 -15 503 -8 562 8 22 6 70 18 107 26 138 31 280 122 350 224 18 26 38 53 46 61 8 8 25 33 40 55 14 23 38 57 53 76 15 19 71 114 125 210 53 96 107 189 119 205 21 27 97 163 320 570 45 83 95 175 112 205 50 91 68 122 115 195 25 39 103 174 173 300 71 127 141 246 156 265 14 19 73 118 129 220 57 102 111 194 121 205 9 11 48 74 86 140 38 66 85 143 105 170 19 28 57 88 83 135 27 47 56 94 65 105 10 11 50 76 90 145 40 69 82 137 95 152 12 14 39 57 60 95 21 37 48 79 60 93 12 14 51 75 85 135 35 61 76 125 91 143 16 18 36 47 45 65 9 17 24 41 34 52 10 11 40 56 67 100 47 77 96 147 146 210 13 17 43 64 67 105 24 41 56 89 71 105 14 17 39 48 53 70 15 22 51 74 82 115 30 41 62 88 72 104 9 16 29 43 44 61 15 18 42 53 60 79 18 25 67 89 108 143 41 53 88 115 104 137 16 23 48 62 71 87 23 25 54 63 68 85 13 21 39 53 57 69 18 17 57 61 87 98 71 89 183 159 183 115 0 -6 10 -22 23 -36 32 -34 32 -194 -1 -265 -20 -45 -22 -64 -22 -238 0 -162 -3 -195 -17 -222 -15 -26 -19 -67 -23 -228 -4 -154 -8 -200 -20 -214 -12 -14 -16 -62 -21 -224 -4 -179 -8 -211 -25 -241 -17 -31 -20 -62 -24 -260 -5 -184 -9 -232 -23 -262 -15 -32 -17 -72 -17 -290 0 -230 -2 -257 -20 -297 -19 -40 -20 -66 -20 -405 0 -347 -1 -363 -22 -406 -33 -71 -33 -1389 0 -1462 20 -42 22 -64 22 -220 0 -151 3 -179 20 -217 15 -33 20 -65 20 -137 0 -75 4 -103 20 -134 13 -25 20 -59 20 -95 0 -35 7 -71 20 -97 11 -23 23 -64 26 -92 3 -28 12 -60 19 -71 7 -11 16 -36 20 -55 4 -19 24 -66 44 -105 20 -38 43 -90 50 -115 7 -25 23 -63 36 -85 30 -53 104 -190 127 -238 10 -21 34 -55 52 -75 18 -20 42 -53 54 -72 11 -19 53 -64 92 -99 40 -35 90 -88 113 -118 22 -30 57 -63 77 -73 20 -10 66 -46 103 -78 90 -82 225 -146 407 -193 19 -5 65 -9 101 -9 37 0 86 -7 109 -15 52 -18 470 -21 535 -4 22 6 96 14 165 18 69 5 136 13 148 20 12 7 58 16 101 21 78 9 102 15 276 72 111 36 249 100 295 137 19 15 62 46 95 68 103 70 190 176 260 318 47 93 47 93 47 262 1 169 1 169 -33 236 -52 105 -237 267 -305 267 -13 0 -39 8 -59 17 -31 15 -40 15 -68 4 -18 -7 -54 -18 -82 -25 -48 -13 -166 -63 -291 -124 -33 -17 -87 -33 -120 -37 -32 -4 -72 -15 -89 -23 -43 -23 -238 -23 -280 0 -17 9 -48 20 -70 24 -185 34 -401 274 -419 465 -4 40 -15 87 -24 104 -12 23 -17 75 -23 215 -5 125 -12 201 -23 234 -24 75 -24 2187 0 2262 13 40 17 128 23 479 6 359 10 436 23 465 12 27 18 88 23 255 5 163 11 228 22 250 11 22 16 82 20 225 4 150 9 202 21 225 12 22 18 75 23 210 4 138 10 191 24 225 14 35 18 84 22 220 4 143 8 184 24 222 16 39 19 71 19 190 0 118 4 154 20 201 17 49 20 82 20 252 0 170 3 203 20 252 27 77 31 613 5 664 -9 16 -19 60 -22 97 -7 79 -66 209 -124 276 -20 23 -43 55 -52 73 -23 44 -197 202 -249 225 -23 10 -54 30 -68 42 -14 13 -68 43 -120 67 -95 44 -95 44 -346 47 -234 3 -254 2 -302 -17 -29 -12 -60 -21 -70 -21 -25 0 -203 -82 -243 -112 -19 -14 -53 -35 -76 -47 -37 -18 -192 -154 -378 -330 -38 -37 -112 -104 -163 -150 -51 -46 -102 -100 -114 -120 -12 -20 -64 -80 -115 -133 -51 -54 -93 -104 -93 -112 0 -7 -31 -42 -69 -77 -37 -35 -81 -84 -96 -108 -15 -25 -61 -77 -101 -116 -41 -40 -74 -78 -74 -86 0 -8 -23 -37 -51 -64 -28 -28 -58 -63 -66 -80 -9 -16 -44 -60 -79 -98 -35 -37 -64 -73 -64 -80 0 -8 -12 -24 -26 -38 -14 -13 -35 -41 -46 -62 -10 -21 -39 -58 -64 -81 -25 -24 -58 -64 -75 -90 -16 -26 -39 -57 -50 -69 -11 -12 -28 -35 -36 -52 -9 -16 -31 -47 -49 -68 -19 -20 -34 -42 -34 -47 0 -6 -31 -44 -70 -86 -38 -41 -70 -81 -70 -88 0 -7 -12 -23 -26 -37 -14 -13 -34 -40 -44 -59 -10 -19 -37 -57 -59 -84 -23 -26 -41 -52 -41 -56 0 -5 -18 -30 -40 -55 -22 -25 -40 -50 -40 -55 0 -5 -18 -30 -40 -55 -22 -25 -40 -50 -40 -55 0 -5 -22 -37 -50 -71 -27 -34 -50 -66 -50 -71 0 -4 -15 -25 -33 -45 -18 -21 -52 -69 -76 -108 -56 -93 -103 -162 -139 -205 -16 -19 -36 -48 -45 -65 -9 -16 -30 -46 -47 -65 -17 -19 -45 -63 -62 -97 -17 -34 -42 -74 -56 -90 -13 -15 -36 -46 -49 -68 -14 -22 -38 -53 -53 -70 -15 -16 -44 -61 -64 -100 -21 -38 -48 -81 -61 -95 -13 -14 -39 -54 -58 -89 -19 -36 -49 -83 -66 -105 -97 -128 -133 -181 -181 -271 -29 -55 -67 -116 -84 -137 -17 -20 -40 -50 -51 -67 -11 -16 -34 -49 -51 -73 -17 -24 -52 -83 -79 -133 -26 -49 -63 -107 -81 -128 -19 -20 -34 -41 -34 -46 0 -5 -19 -32 -42 -60 -24 -27 -56 -76 -72 -108 -16 -32 -42 -71 -57 -88 -15 -16 -44 -61 -65 -100 -40 -77 -121 -167 -165 -186 -65 -26 -119 25 -119 116 -1 28 -8 68 -17 90 -8 22 -19 84 -24 137 -5 55 -15 108 -23 120 -9 15 -17 64 -22 133 -4 63 -13 122 -21 139 -8 16 -19 77 -23 135 -4 58 -15 126 -24 150 -9 24 -16 72 -16 107 0 37 -8 85 -19 116 -11 29 -21 91 -24 138 -3 48 -15 111 -26 144 -13 38 -21 85 -21 130 -1 40 -8 88 -17 111 -8 22 -19 90 -23 150 -4 65 -13 123 -22 140 -10 19 -18 75 -22 148 -4 68 -14 134 -23 155 -8 20 -19 79 -23 132 -4 52 -15 113 -23 135 -10 25 -16 72 -17 127 0 63 -5 99 -20 133 -15 34 -20 69 -20 131 0 62 -6 98 -21 136 -14 36 -23 89 -28 168 -5 77 -13 124 -23 140 -11 18 -17 58 -20 135 -3 77 -9 118 -20 135 -11 17 -18 62 -22 138 -4 75 -12 121 -21 136 -9 14 -19 65 -24 122 -5 55 -16 117 -24 139 -9 22 -16 70 -17 106 0 44 -7 82 -20 110 -11 25 -20 66 -20 96 0 29 -9 72 -20 98 -11 26 -20 55 -20 66 0 23 -55 196 -72 224 -6 11 -16 38 -22 60 -6 22 -38 92 -71 155 -54 104 -70 125 -162 215 -96 93 -110 103 -212 148 -59 26 -115 47 -124 47 -9 0 -39 9 -67 20 -73 29 -381 29 -450 0z M6045 9023 c-22 -8 -58 -18 -80 -23 -139 -30 -449 -161 -572 -241 -88 -57 -167 -106 -193 -119 -14 -7 -47 -32 -75 -55 -27 -24 -69 -52 -93 -64 -24 -12 -60 -37 -80 -55 -20 -18 -56 -43 -79 -55 -23 -12 -82 -56 -129 -99 -48 -42 -111 -90 -140 -107 -31 -17 -201 -166 -400 -350 -388 -358 -388 -358 -408 -400 -8 -16 -67 -79 -132 -140 -64 -60 -123 -123 -130 -140 -7 -16 -45 -61 -84 -98 -39 -38 -79 -85 -90 -105 -10 -21 -48 -63 -83 -94 -35 -31 -71 -72 -80 -91 -9 -19 -37 -54 -62 -78 -26 -24 -53 -57 -61 -72 -8 -15 -44 -60 -80 -98 -35 -39 -64 -75 -64 -80 0 -6 -20 -35 -45 -66 -25 -30 -45 -59 -45 -65 0 -5 -25 -34 -55 -64 -30 -30 -64 -72 -74 -92 -11 -20 -46 -61 -79 -89 -32 -29 -70 -69 -83 -88 -21 -30 -82 -65 -94 -53 -17 16 6 260 27 304 9 16 18 63 22 104 4 41 13 84 20 95 7 11 17 54 21 95 4 41 14 89 22 106 8 18 18 81 22 140 5 60 16 127 24 149 11 27 16 75 17 150 0 84 5 125 21 175 19 56 22 95 26 285 3 164 8 234 20 274 24 80 23 459 -1 515 -9 21 -16 61 -16 88 0 76 -19 105 -145 222 -149 140 -152 142 -205 155 -25 7 -61 18 -80 25 -157 62 -346 76 -460 36 -30 -11 -71 -19 -90 -20 -85 0 -295 -155 -360 -264 -14 -23 -37 -57 -53 -75 -15 -18 -29 -45 -32 -59 -3 -15 -23 -63 -45 -107 -22 -44 -41 -100 -44 -125 -3 -25 -12 -60 -21 -78 -9 -18 -20 -56 -24 -85 -4 -29 -15 -66 -24 -84 -11 -21 -17 -56 -17 -100 -1 -38 -8 -86 -17 -108 -8 -22 -19 -92 -23 -155 -6 -87 -13 -125 -29 -155 -17 -32 -21 -57 -21 -137 0 -79 -4 -105 -20 -135 -16 -30 -20 -57 -20 -136 0 -78 -4 -106 -20 -137 -16 -31 -20 -59 -20 -130 0 -67 -5 -104 -19 -138 -11 -27 -21 -81 -24 -128 -3 -52 -12 -97 -26 -127 -16 -36 -21 -66 -21 -137 0 -68 -5 -103 -19 -138 -14 -33 -21 -78 -23 -147 -3 -71 -9 -110 -22 -134 -13 -24 -19 -63 -22 -140 -3 -81 -9 -116 -24 -146 -16 -31 -20 -59 -20 -137 0 -79 -4 -105 -20 -135 -16 -30 -20 -57 -20 -131 0 -70 -5 -105 -19 -140 -14 -32 -21 -79 -24 -147 -3 -75 -9 -111 -25 -145 -17 -36 -22 -64 -22 -138 0 -69 -4 -101 -17 -125 -13 -23 -19 -66 -23 -148 -4 -81 -11 -123 -22 -140 -10 -17 -17 -58 -20 -134 -4 -83 -11 -121 -26 -155 -17 -35 -22 -65 -22 -136 0 -70 -5 -102 -20 -135 -15 -34 -20 -66 -20 -142 0 -73 -4 -106 -17 -130 -12 -22 -19 -66 -23 -142 -5 -85 -11 -119 -28 -152 -18 -35 -22 -59 -22 -138 0 -76 -4 -104 -20 -135 -16 -32 -20 -59 -20 -150 0 -87 -4 -121 -19 -158 -14 -32 -21 -80 -24 -152 -4 -81 -10 -114 -26 -145 -17 -32 -21 -57 -21 -137 0 -79 -4 -105 -20 -135 -16 -30 -20 -57 -20 -138 0 -78 -5 -110 -20 -144 -16 -35 -20 -65 -20 -153 0 -85 -4 -116 -17 -141 -13 -24 -19 -66 -23 -162 -5 -105 -10 -139 -28 -177 -21 -45 -22 -60 -22 -324 0 -277 0 -277 48 -367 32 -61 56 -96 76 -106 16 -9 41 -26 55 -38 56 -45 180 -91 311 -114 81 -15 489 -7 518 9 13 7 51 18 85 23 104 17 252 94 335 175 78 76 187 259 218 364 9 30 19 60 24 65 4 6 11 26 15 45 4 19 13 46 20 60 20 37 45 116 61 190 8 36 18 72 23 81 5 8 14 42 20 75 7 32 16 68 20 79 27 65 31 79 31 105 0 15 9 49 20 75 11 26 20 57 20 70 0 14 9 48 19 77 11 29 23 73 26 98 4 25 13 56 20 70 7 14 16 47 20 75 4 27 13 62 21 76 7 15 18 51 23 80 6 30 28 106 50 169 22 63 41 125 41 138 0 12 8 41 18 65 32 72 54 140 62 189 5 25 15 59 23 75 8 15 18 44 22 63 4 19 13 46 21 60 7 14 18 41 23 60 13 45 53 154 74 204 9 21 17 46 17 55 0 9 4 21 8 27 5 5 17 29 26 54 10 25 24 59 31 75 37 83 55 129 55 139 0 7 9 29 19 50 11 21 23 52 27 69 3 17 35 87 70 155 35 69 64 131 64 138 0 12 118 248 175 349 12 22 28 58 35 80 14 44 103 209 130 240 17 19 105 172 185 320 21 39 50 85 64 104 14 19 49 71 76 116 64 104 142 225 192 294 84 119 134 189 176 246 24 33 66 91 93 129 27 38 70 93 96 122 26 30 58 71 72 91 13 21 34 47 46 58 13 11 51 55 86 98 85 104 168 197 349 388 83 86 179 188 215 226 60 63 207 202 438 413 51 47 116 101 145 120 29 19 87 62 129 95 148 116 463 295 608 344 127 43 288 91 305 91 11 0 54 10 95 22 71 21 92 22 399 20 377 -1 351 -8 478 112 111 105 113 110 113 308 0 152 -2 169 -25 226 -14 34 -25 74 -25 90 0 26 -26 83 -112 243 -23 42 -61 86 -128 147 -52 48 -113 104 -135 125 -40 38 -148 97 -179 97 -9 0 -39 9 -68 20 -69 26 -593 29 -663 3z"/></g></svg><span>irror</span></div>
+    <input class="find" id="find" type="search" aria-label="Search" autocomplete="off">
+    <div id="folders"></div>
+    <div class="links">
+      <button class="item" data-view="todos" id="todos-item">Todos<span></span></button>
+      <button class="item" data-view="connections" id="cx-item">Connections<span></span></button>
+    </div>
+    <div class="foot">
+      <h3>Where your pages go</h3>
+      <ul id="goes"></ul>
+      <p class="meter">18 of 30 pages transcribed this month<i></i></p>
+      <p class="mac"><b>Mac app connected</b>Last sync a few moments ago</p>
+      <button class="acct"><span>GO</span>Account</button>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div class="demo" aria-label="Mockup preview"></div>
+<nav class="switch" aria-label="Direction"><a href="merged.html" aria-current="page">Merged</a><a href="index.html">Document</a><a href="scan.html">Index</a><a href="stream.html">Stream</a></nav>
+
+<script>
+// ---- Mock data, shaped like the real account: ~400 notebooks, pages without titles ----
+const detailed = [
+  { id: 'kitchen', latest: 'Worktop samples', name: 'Kitchen', path: ['House', 'Renovation'], pages: 31, group: 'Today', when: 'Today', dest: ['Notion', 'Obsidian', 'Todoist'], state: 'Transcribing 1 page', busy: true, ex: 'Three oak samples on the windowsill since Sunday. The lightest one yellows in the afternoon sun; the middle one stays warm without going orange.', created: '21 Oct 2026' },
+  { id: 'journal', latest: 'Sunday', name: 'Journal', path: [], pages: 120, group: 'Today', when: 'Today', dest: [], ex: 'Slept badly, walked anyway. The fog sat in the valley until eleven and then went all at once. Called home.', created: '3 Jan 2026' },
+  { id: 'ideas', name: 'Ideas', path: [], pages: 52, group: 'Last week', when: '15 Nov', dest: ['Obsidian', 'Todoist'], state: '6 pages wait for December’s allowance', ex: 'Start with the notebook nobody rereads. Three reasons notes die: not findable, not portable, not trusted.', created: '12 Feb 2026' },
+  { id: 'reading26', latest: 'The Overstory, part 2', name: 'Reading 2026', path: ['Reading'], pages: 84, group: 'Last week', when: '12 Nov', dest: ['Obsidian'], ex: 'Trees as slow characters. Each chapter starts with a person and ends with a tree outliving them.', created: '2 Jan 2026' },
+  { id: 'garden', latest: 'Beds for spring', name: 'Garden', path: ['House'], pages: 17, group: 'Last month', when: '3 Nov', dest: ['Notion'], ex: 'Bed 1: broad beans, then squash. Bed 2: garlic is in, leave until June. Order seed potatoes before January.', created: '9 Mar 2026' },
+  { id: 'recipes', latest: 'Focaccia, third try', name: 'Recipes', path: ['House'], pages: 9, group: 'Last month', when: '28 Oct', dest: ['Notion'], ex: '80% hydration, 2% salt, 0.3% yeast. Fold four times in the first two hours, then fridge overnight.', created: '30 May 2026' },
+  { id: 'bathroom', latest: 'Shower or bath', name: 'Bathroom', path: ['House', 'Renovation'], pages: 6, group: 'Last month', when: '20 Oct', dest: ['Notion', 'Obsidian'], ex: 'A bath nobody uses takes the whole wall. Walk-in shower, 90 by 140, niche at shoulder height.', created: '4 Oct 2026' },
+  { id: 'reading25', latest: 'Year in books', name: 'Reading 2025', path: ['Reading'], pages: 141, group: 'Last year', when: 'Dec 2025', dest: ['Obsidian'], ex: 'Thirty-one finished, four abandoned. Best: the Sebald. Most useful: the one about maintenance.', created: '1 Jan 2025' },
+];
+const names = ['Meeting notes', 'Sketches', 'Travel', 'Course notes', 'Budget', 'Bike fit', 'Workshop', 'Letters', 'Book outline', 'Weekly plan', 'Trail log', 'Language practice', 'Talks', 'House hunt', 'Interview prep', 'Daily pages', 'Research', 'Packing lists'];
+const lines = ['Agenda first, then the two open points from last time. Decide who writes it up before leaving the room.', 'Left early, light rain until the pass. Refilled at the hut. Descent on the north side was slower than planned.', 'Chapter three still has no ending. Move the argument about tools up front and cut the anecdote.', 'Vocabulary from lesson nine. Irregular verbs again. Write five sentences without looking anything up.', 'Fixed costs, then the three things that change every month. Check the insurance renewal date.', 'Questions to ask: team size, who decides, what happened to the last person in the role.'];
+const sub = [['Archive', '2025'], ['Archive', '2024'], ['Archive', 'Projects']];
+const filler = Array.from({ length: 389 }, (_, i) => ({
+  id: 'n' + i, name: names[i % names.length] + (i >= names.length ? ' ' + (Math.floor(i / names.length) + 1) : ''),
+  path: sub[i < 120 ? 0 : i < 270 ? 1 : 2], pages: 2 + (i * 37) % 33, group: i < 39 ? 'Last year' : 'Older',
+  when: i < 39 ? ['Sep', 'Jun', 'Mar', 'Jan'][i % 4] + ' 2026' : String(2025 - (i % 3)), dest: i % 3 ? ['Obsidian'] : [], ex: lines[i % lines.length], created: String(2025 - (i % 3)),
+}));
+const notebooks = [...detailed, ...filler];
+
+// Pages have no titles: an entry is a notebook, a page number and the text.
+const TODAY = 'Today, 16 November';
+const entries = [
+  { nb: 'kitchen', page: 14, day: TODAY, time: '18:42', status: 'busy' },
+  { nb: 'kitchen', page: 13, day: TODAY, time: '18:42', title: 'Worktop samples', date: '16 Nov', dest: ['Notion', 'Obsidian'], html: '<p>Three oak samples on the windowsill since Sunday. The lightest one yellows in the afternoon sun; the middle one stays warm without going orange. Oiled, not lacquered: it can be sanded and redone when it gets tired.</p><ul><li>Middle sample, 40 mm, full stave.</li><li>Upstand in the same oak, 60 mm.</li></ul>' },
+  { nb: 'journal', page: 120, day: TODAY, time: '09:10', title: 'Sunday', date: '16 Nov', dest: [], html: '<p>Slept badly, walked anyway. The fog sat in the valley until eleven and then went all at once. Called home. Wrote two pages of the talk and deleted one.</p>' },
+  { nb: 'ideas', page: 52, day: 'Saturday, 15 November', time: '16:20', status: 'quota' },
+  { nb: 'kitchen', page: 12, day: 'Friday, 14 November', time: '18:42', title: 'Call with Marta', date: '14 Nov', dest: ['Notion', 'Obsidian', 'Todoist, 2 todos'], html: '<ul><li>Worktop: oak or steel? Oak, oiled.</li><li>Sink moves to the window wall.</li><li>Three quotes by Friday.</li></ul><ul class="todo"><li>Measure alcove (again!)</li><li>Lead time for tiles?</li><li class="done">Send Marta the floor plan</li></ul><p>Budget: 18k max.</p>' },
+  { nb: 'kitchen', page: 11, day: 'Friday, 14 November', time: '18:41', status: 'failed' },
+  { nb: 'kitchen', page: 10, day: 'Friday, 14 November', time: '18:41', status: 'blank' },
+  { nb: 'reading26', page: 84, day: 'Wednesday, 12 November', time: '22:05', title: 'The Overstory, part 2', date: '11 Nov', dest: ['Obsidian'], html: '<p>Trees as slow characters. Each chapter starts with a person and ends with a tree outliving them. Note the chestnut blight passage for the essay.</p>' },
+  { nb: 'ideas', page: 46, day: 'Sunday, 9 November', time: '11:30', dest: ['Obsidian', 'Todoist, 3 todos'], html: '<p>Start with the notebook nobody rereads. Three reasons notes die: not findable, not portable, not trusted. Then the demo.</p>' },
+];
+// First sync: hundreds of pages in one go, shown per notebook instead of per page.
+const flood = [
+  { nb: 'journal', n: 120, done: 30, wait: 90 }, { nb: 'reading25', n: 141, wait: 141 },
+  { nb: 'reading26', n: 84, wait: 84 }, { nb: 'ideas', n: 52, wait: 52 }, { nb: 'kitchen', n: 31, wait: 31 },
+];
+
+const state = { tab: 'stream', scope: [], open: null, demo: 'busy', more: new Set(), view: null, q: '', range: 'any', todo: 'open', ticked: new Set(), moreHits: false, conn: 'three', panel: null, said: null };
+const byId = (id) => notebooks.find((n) => n.id === id);
+const inScope = (n) => state.scope.every((f, i) => n.path[i] === f);
+const scoped = () => notebooks.filter(inScope);
+const num = (n) => n.toLocaleString('en-US');
+const plural = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
+const groupBy = (items, key) => items.reduce((m, x) => (m.set(key(x), [...(m.get(key(x)) || []), x]), m), new Map());
+const sentTo = (d) => d.length ? '<span class="no">Sent to</span>' + d.map((x) => `<span class="ok">${x}</span>`).join('') : '<span class="no">Stays here, not sent to any app</span>';
+const STATUS = {
+  busy: (n) => `<span class="busy">Being transcribed</span><span class="no">${n.dest.length ? 'Then on to ' + n.dest.filter((d) => d !== 'Todoist').join(' and ') : ''}</span>`,
+  quota: () => '<span class="no"><b>Waits for December’s allowance.</b> It will be transcribed on 1 December.</span><button class="link">Original page</button>',
+  failed: () => '<span class="busy">Couldn’t be transcribed</span><button class="link" style="margin-left:0">Try again</button><button class="link">Original page</button>',
+  blank: () => '<span class="no">No handwriting found on this page</span><button class="link">Original page</button>',
+};
+
+function sidebar() {
+  const list = scoped();
+  const folders = groupBy(list.filter((n) => n.path.length > state.scope.length), (n) => n.path[state.scope.length]);
+  const crumbs = state.scope.length ? `<div class="crumbs">${['All', ...state.scope].map((c, i, a) =>
+    i === a.length - 1 ? `<b>${c}</b>` : `<button data-scope="${i}">${c}</button><span>/</span>`).join('')}</div>` : '';
+  document.getElementById('folders').innerHTML =
+    `<button class="item" data-home ${state.scope.length || state.view ? '' : 'aria-current="page"'}>All notebooks<span>${notebooks.length}</span></button>${crumbs}
+     <p class="label" style="margin-top:14px">${state.scope.length ? 'Folders in ' + state.scope.at(-1) : 'Folders'}</p>` +
+    ([...folders].map(([f, ns]) => `<button class="item" data-folder="${f}">${f}<span>${ns.length}</span></button>`).join('') || '<p class="none">No folders in here</p>');
+  document.getElementById('find').placeholder = state.scope.length ? `Search in ${state.scope.at(-1)}` : 'Search your notes';
+  const ti = document.getElementById('todos-item');
+  ti.lastChild.textContent = todos.filter((g) => inScope(byId(g.nb))).flatMap((g) => g.items).filter((t) => !t.done).length;
+  state.view === 'todos' ? ti.setAttribute('aria-current', 'page') : ti.removeAttribute('aria-current');
+}
+
+function entryHtml(e0, asPage) {
+  const e = state.demo === 'plain' ? { ...e0, title: '' } : e0;
+  const n = byId(e.nb);
+  const went = e.status ? STATUS[e.status](n)
+    : `${sentTo(e.dest)}<button class="link">Copy as Markdown</button><button class="link" style="margin-left:0">Original page</button>`;
+  const body = `${e.html ? `<div class="t">${e.html}</div>` : ''}<div class="went">${went}</div>`;
+  if (asPage === 'sub') return `<section class="sub${e.status ? ' quiet' : ''}"><h3>${e.title ? `${e.title}<span>${e.date}</span>` : `Page ${e.page}`}</h3>${body}</section>`;
+  return asPage
+    ? `<section class="page${e.status ? ' quiet' : ''}">${e.title ? `<h2>${e.title}</h2>` : ''}<p class="folio${e.title ? ' under' : ''}">Page ${e.page}<span>${e.title ? 'dated ' + e.date : 'synced ' + e.day.replace('Today, ', '').replace(/^\w+, /, '')}</span></p>${body}</section>`
+    : `<article class="entry${e.status ? ' quiet' : ''}"><time>${e.time}</time><div><h2><button data-open="${e.nb}">${n.name}</button>${e.title ? `<i aria-hidden="true">·</i><b>${e.title}</b><span>${e.date}</span>` : `<span>page ${e.page}</span>`}</h2>${body}</div></article>`;
+}
+
+// Consecutive pages from one notebook share a heading.
+const runs = (xs) => xs.reduce((a, e) => (a.length && a.at(-1)[0].nb === e.nb ? a.at(-1).push(e) : a.push([e]), a), []);
+
+function stream() {
+  const where = state.scope.length ? `In ${state.scope.join(' / ')}. ` : '';
+  if (state.demo === 'first') {
+    const rows = flood.map((f) => {
+      const n = byId(f.nb);
+      const st = f.wait === f.n ? `<span class="no"><b>All ${f.n} wait for December’s allowance</b></span>`
+        : f.wait ? `<span class="no"><b>${f.done} transcribed</b>, ${f.wait} wait for December’s allowance</span>` : sentTo(n.dest);
+      return `<article class="entry"><time>14:02</time><div><h2><button data-open="${f.nb}">${n.name}</button><span>${num(f.n)} pages</span></h2><div class="went">${st}<button class="link">Show pages</button></div></div></article>`;
+    }).join('');
+    return `<div class="lead"><h1>${num(notebooks.reduce((t, n) => t + n.pages, 0))} pages arrived today.</h1><p>From ${notebooks.length} notebooks. The newest 30 are transcribed; the rest wait for next month’s allowance.</p></div>
+      <h3 class="group">${TODAY}</h3>${rows}<p class="more"><button class="link">Show the other 392 notebooks</button></p>`;
+  }
+  let es = entries.filter((e) => inScope(byId(e.nb)));
+  if (state.demo === 'quiet') es = es.filter((e) => e.day !== TODAY);
+  const today = es.filter((e) => e.day === TODAY);
+  const busy = today.filter((e) => e.status === 'busy').length;
+  let head, subline;
+  if (today.length) {
+    head = `${plural(today.length, 'page')} arrived today.`;
+    subline = `${where}${today.length - busy} transcribed and sent on${busy ? `, ${busy} being transcribed now` : ''}.`;
+  } else if (es.length) {
+    head = `Nothing new since ${es[0].day.split(',')[0]}.`;
+    subline = `${where}The last page came from ${byId(es[0].nb).name}. Your Mac synced a few moments ago.`;
+  } else {
+    head = 'No pages yet.'; subline = `${where}Pages show up here as you write them.`;
+  }
+  return `<div class="lead"><h1>${head}</h1><p>${subline}</p></div>` +
+    [...groupBy(es, (e) => e.day)].map(([day, xs]) => `<h3 class="group">${day}</h3>${runs(xs).map((r) => r.length === 1 ? entryHtml(r[0]) : `<article class="entry"><time>${r[0].time}</time><div><h2><button data-open="${r[0].nb}">${byId(r[0].nb).name}</button><span>${r.length} pages</span></h2>${r.map((e) => entryHtml(e, 'sub')).join('')}</div></article>`).join('')}`).join('');
+}
+
+function library() {
+  const list = scoped();
+  const cards = state.tab === 'cards';
+  const total = list.reduce((s, n) => s + n.pages, 0);
+  const st = (n) => n.state ? `<p class="state ${n.busy ? 'busy' : 'no'}">${n.state}</p>` : '';
+  const to = (n) => `<span class="to${n.dest.length ? '' : ' no'}">${n.dest.join(', ') || 'Stays here'}</span>`;
+  const item = cards
+    ? (n) => `<button class="card" data-open="${n.id}"><h2>${n.name}</h2><p class="ex">${n.latest && state.demo !== 'plain' ? `<b>${n.latest}</b>` : ''}${n.ex}</p>${st(n)}<p class="meta">${to(n)}<span class="no">${n.when}</span></p></button>`
+    : (n) => `<button class="row" data-open="${n.id}"><h2>${n.name}</h2><p class="ex">${n.latest && state.demo !== 'plain' ? `<b>${n.latest}</b>` : ''}${n.ex}</p>${to(n)}<span class="no when">${n.when}</span><span class="no num">${n.pages} pages</span>${st(n)}</button>`;
+  const cap = cards ? 10 : 8;
+  return `<div class="lead small"><h1>${state.scope.at(-1) || 'All notebooks'}</h1><p>${plural(list.length, 'notebook')}, ${num(total)} pages</p></div>` +
+    [...groupBy(list, (n) => n.group)].map(([g, ns]) => {
+      const all = state.more.has(g) || ns.length <= cap + 2;
+      return `<h3 class="group">${g}<span>${num(ns.length)}</span></h3><div class="${cards ? 'cards' : 'rows'}">${(all ? ns : ns.slice(0, cap)).map(item).join('')}</div>` +
+        (all ? '' : `<p class="more"><button class="link" data-more="${g}">Show all ${num(ns.length)} in ${g.toLowerCase()}</button></p>`);
+    }).join('');
+}
+
+// ---- Todos: every checkbox found on a page, grouped by the page it came from ----
+const todos = [
+  { nb: 'kitchen', page: 12, title: 'Call with Marta', date: '14 Nov', to: 'Todoist', items: [['Measure alcove (again!)'], ['Lead time for tiles?'], ['Send Marta the floor plan', 1]] },
+  { nb: 'journal', page: 118, date: '13 Nov', items: [['Book the dentist'], ['Renew passport before February']] },
+  { nb: 'ideas', page: 46, date: '9 Nov', to: 'Todoist', items: [['Find the 2019 notebook for the demo'], ['Ask Lena for the slide template'], ['Rehearse once with a timer']] },
+  { nb: 'garden', page: 17, title: 'Beds for spring', date: '3 Nov', items: [['Order seed potatoes before January'], ['Net for bed 2'], ['Turn the compost', 1]] },
+  { nb: 'bathroom', page: 6, title: 'Shower or bath', date: '20 Oct', to: 'Todoist', items: [['Ask plumber about the niche'], ['Second quote for tiling'], ['Measure the window reveal', 1]] },
+  { nb: 'reading25', page: 141, title: 'Year in books', date: 'Dec 2025', items: [['Return the Sebald to Paolo'], ['Make the 2026 list', 1]] },
+];
+todos.forEach((g) => (g.items = g.items.map(([text, done]) => ({ text, done: !!done }))));
+const esc = (x) => x.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const plain = () => state.demo === 'plain';
+const pageName = (p) => (p.title && !plain() ? `${p.title}<span>${p.date}</span>` : `Page ${p.page}`);
+
+function todosView() {
+  const groups = todos.filter((g) => inScope(byId(g.nb)));
+  const all = groups.flatMap((g) => g.items);
+  const open = all.filter((t) => !t.done).length;
+  const show = (t) => state.todo === 'all' || (state.todo === 'done' ? t.done : !t.done || state.ticked.has(t));
+  const where = state.scope.length ? ` in ${state.scope.at(-1)}` : '';
+  const shown = groups.filter((g) => g.items.some(show));
+  const head = state.todo === 'done' ? `${plural(all.length - open, 'todo')} done${where}.`
+    : open ? `${plural(open, 'open todo')}${where}.` : `No open todos${where}.`;
+  const sub = all.length ? `From ${plural(groups.length, 'page')}. Tick a box here or on paper.`
+    : 'Draw a box in front of a line on your reMarkable and it shows up here.';
+  return `<div class="tabs" role="tablist" aria-label="Show">${[['open', 'Open', open], ['done', 'Done', all.length - open], ['all', 'All', all.length]].map(([k, l, n]) =>
+    `<button role="tab" data-todo="${k}" aria-selected="${state.todo === k}">${l}<span>${n}</span></button>`).join('')}</div>
+    <div class="lead"><h1>${head}</h1><p>${sub}</p></div>` +
+    shown.map((g) => {
+      const n = byId(g.nb);
+      return `<article class="entry"><time>${g.date}</time><div><h2><button data-open="${g.nb}">${n.name}</button>${g.title && !plain() ? `<i aria-hidden="true">·</i><b>${g.title}</b>` : `<span>page ${g.page}</span>`}</h2>
+        <div class="ticks">${g.items.filter(show).map((t) => `<button class="tk" role="checkbox" aria-checked="${t.done}" data-tick="${todos.indexOf(g)}.${g.items.indexOf(t)}">${t.text}</button>`).join('')}</div>
+        <div class="went">${g.to ? `<span class="no">Sent to</span><span class="ok">${g.to}</span>` : '<span class="no">Stays here, not sent to any app</span>'}<button class="link" data-open="${g.nb}">Go to the page</button></div></div></article>`;
+    }).join('');
+}
+
+// ---- Search: notebooks by name, pages by text, grouped by notebook as the API returns them ----
+const RANGES = [['any', 'Any time'], ['week', 'Last week'], ['month', 'Last month'], ['year', 'Last year']];
+const within = { any: null, week: ['Today', 'Last week'], month: ['Today', 'Last week', 'Last month'], year: ['Today', 'Last week', 'Last month', 'Last year'] };
+const text = (html) => html.replace(/<\/(li|p|h3)>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const corpus = new Map(notebooks.map((n) => {
+  const own = entries.filter((e) => e.nb === n.id && e.html).map((e) => ({ page: e.page, title: e.title, date: e.date, text: text(e.html) }));
+  return [n.id, own.length ? own : [{ page: n.pages, title: n.latest, date: n.when, text: n.ex }]];
+}));
+function mark(s, q) {
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  return esc(s).replace(re, (m) => `<mark>${m}</mark>`);
+}
+function snippet(s, q) {
+  const i = s.toLowerCase().indexOf(q.toLowerCase());
+  const a = Math.max(0, s.lastIndexOf(' ', Math.max(0, i - 60)));
+  let b = Math.min(s.length, i + q.length + 120);
+  if (b < s.length) b = s.lastIndexOf(' ', b);
+  return (a ? '… ' : '') + mark(s.slice(a, b).trim(), q) + (b < s.length ? ' …' : '');
+}
+
+function searchView() {
+  const q = state.q.trim(), lq = q.toLowerCase();
+  const has = (x) => x && x.toLowerCase().includes(lq);
+  const pool = scoped().filter((n) => !within[state.range] || within[state.range].includes(n.group));
+  const hits = pool.map((n) => ({ n, name: has(n.name), pages: corpus.get(n.id).filter((p) => has(p.text) || (!plain() && has(p.title))) }))
+    .filter((h) => h.name || h.pages.length);
+  const pages = hits.reduce((s, h) => s + h.pages.length, 0);
+  const named = hits.filter((h) => h.name).length;
+  const where = state.scope.length ? ` in ${state.scope.at(-1)}` : '';
+  const when = state.range === 'any' ? '' : ` from the ${RANGES.find((r) => r[0] === state.range)[1].toLowerCase()}`;
+  const tabs = `<div class="tabs" role="tablist" aria-label="When">${RANGES.map(([k, l]) =>
+    `<button role="tab" data-range="${k}" aria-selected="${state.range === k}">${l}</button>`).join('')}<button class="link clear" data-home>Clear search</button></div>`;
+  if (!hits.length) {
+    return `${tabs}<div class="lead"><h1>Nothing mentions “${esc(q)}”${where}${when}.</h1>
+      <p>Search looks at notebook names and transcribed text. Pages still waiting to be transcribed can’t be found yet.</p></div>
+      <div class="went">${state.scope.length ? '<button class="btn quiet" data-scope="0">Search all notebooks</button>' : ''}${state.range !== 'any' ? '<button class="btn quiet" data-range="any">Search any time</button>' : ''}</div>`;
+  }
+  const head = pages ? `${plural(pages, 'page')} mention${pages === 1 ? 's' : ''} “${esc(q)}”.` : `${plural(named, 'notebook')} named “${esc(q)}”.`;
+  const sub = [pages ? `In ${plural(hits.filter((h) => h.pages.length).length, 'notebook')}${where}${when}.` : `Searched${where || ' all notebooks'}${when}.`,
+    pages && named ? `${plural(named, 'notebook')} ${named === 1 ? 'has' : 'have'} it in the name.` : ''].join(' ');
+  const withPages = hits.filter((h) => h.pages.length), nameOnly = hits.filter((h) => !h.pages.length);
+  const cap = state.moreHits ? nameOnly.length : 8;
+  return `${tabs}<div class="lead"><h1>${head}</h1><p>${sub}</p></div>` +
+    withPages.slice(0, 20).map(({ n, pages: ps }) => `<article class="hit"><h2><button data-open="${n.id}">${mark(n.name, q)}</button><span>${[...n.path, plural(n.pages, 'page')].join(' / ')}</span></h2>
+      ${ps.slice(0, 5).map((p) => `<button class="pg" data-open="${n.id}"><b>${p.title && !plain() ? `${mark(p.title, q)}<span>${p.date}</span>` : `Page ${p.page}`}</b><p>${snippet(p.text, q)}</p></button>`).join('')}
+      ${ps.length > 5 ? `<button class="link" data-open="${n.id}">All ${ps.length} matching pages in ${n.name}</button>` : ''}</article>`).join('') +
+    (nameOnly.length ? `${pages ? `<h3 class="group">Notebooks with “${esc(q)}” in the name<span>${num(nameOnly.length)}</span></h3>` : ''}<div class="names">${nameOnly.slice(0, cap).map(({ n }) =>
+      `<button data-open="${n.id}"><b>${mark(n.name, q)}</b><span>${n.path.join(' / ')}</span><span>${plural(n.pages, 'page')}</span></button>`).join('')}</div>` : '') +
+    (nameOnly.length > cap ? `<p class="more"><button class="link" data-morehits>Show all ${num(nameOnly.length)}</button></p>` : '');
+}
+
+// ---- Connections: where pages and todos are sent. Facts shown are the ones the API has today. ----
+const PRESET = {
+  three: () => ({ notion: { on: true, db: 'Notebooks' }, obsidian: { on: true }, todoist: { on: true, project: 'reMarkable' }, ntodos: { on: false } }),
+  broken: () => ({ notion: { on: true, db: 'Notebooks', broken: true }, obsidian: { on: true }, todoist: { on: true, project: 'reMarkable' }, ntodos: { on: false } }),
+  none: () => ({ notion: { on: false }, obsidian: { on: false }, todoist: { on: false }, ntodos: { on: false } }),
+};
+let cx = PRESET.three();
+const list = (xs) => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1) : xs[0];
+const pagesTo = () => [cx.notion.on && !cx.notion.broken && 'Notion', cx.obsidian.on && 'Obsidian'].filter(Boolean);
+const todosTo = () => [cx.todoist.on && 'Todoist', cx.ntodos.on && !cx.notion.broken && 'Notion'].filter(Boolean);
+const picker = (id, title, note, options, current, fresh, go) => `<div class="panel"><h3>${title}</h3>${note ? `<p>${note}</p>` : ''}
+  ${options.map((o, i) => `<label><input type="radio" name="pick" value="${o}" ${(current ? o === current : !i) ? 'checked' : ''}>${o}</label>`).join('')}
+  <label><input type="radio" name="pick" value="${fresh}">Make a new one called “${fresh}”</label>
+  <div class="acts"><button class="btn" data-do="${id}.pick">${go}</button><button class="link" data-do="cancel">Cancel</button></div></div>`;
+const ask = (title, body, yes, act, no) => `<div class="panel"><h3>${title}</h3><p>${body}</p><div class="acts"><button class="btn" data-do="${act}">${yes}</button><button class="link" data-do="cancel">${no}</button></div></div>`;
+const PANELS = {
+  'notion.db': () => picker('notion', 'Which Notion database should your pages go to?', cx.notion.on ? 'Pages already sent stay in the old database.' : 'You get here after allowing rMirror in Notion.', ['Notebooks', 'Reading list', 'Projects'], cx.notion.db, 'rMirror', 'Use this database'),
+  'notion.off': () => ask('Disconnect Notion?', 'Pages already in Notion stay there. New pages stop going to Notion.', 'Disconnect', 'notion.offyes', 'Keep connected'),
+  'obsidian.key': () => `<div class="panel"><h3>Paste this key into the rMirror plugin in Obsidian</h3><p>You find the field in Obsidian under Settings, rMirror. The key is shown only this once.</p><code>rm_obs_example_4t9w2k7m1c8x5p3d</code>
+    <div class="acts"><button class="btn" data-do="obsidian.copy">${state.said === 'obsidian.copy' ? 'Copied' : 'Copy key'}</button><button class="link" data-do="cancel">Done</button></div></div>`,
+  'obsidian.renew': () => ask('Make a new key?', 'The current key stops working. Obsidian fetches nothing until you paste in the new one.', 'Make a new key', 'obsidian.renewed', 'Keep the current key'),
+  'obsidian.off': () => ask('Disconnect Obsidian?', 'The files already in your vault stay. The plugin stops fetching new pages.', 'Disconnect', 'obsidian.offyes', 'Keep connected'),
+  'todoist.project': () => picker('todoist', 'Which Todoist project should your todos go to?', cx.todoist.on ? 'Todos already sent stay where they are.' : 'You get here after allowing rMirror in Todoist.', ['Inbox', 'reMarkable', 'House'], cx.todoist.project, 'reMarkable Notes', 'Use this project'),
+  'todoist.off': () => ask('Disconnect Todoist?', 'Tasks already in Todoist stay there. New todos stay in rMirror only.', 'Disconnect', 'todoist.offyes', 'Keep connected'),
+  'ntodos.db': () => picker('ntodos', 'Which Notion database should your todos go to?', 'Keep it separate from the one for pages.', ['Tasks', 'Projects'], cx.ntodos.db, 'rMirror todos', 'Use this database'),
+  'ntodos.off': () => ask('Stop sending todos to Notion?', 'Todos already in Notion stay there.', 'Stop sending', 'ntodos.offyes', 'Keep sending'),
+};
+function connectionsView() {
+  const P = pagesTo(), T = todosTo(), b = cx.notion.broken;
+  const head = b ? 'Notion needs reconnecting.' : P.length ? `Pages go to ${list(P)}.` : T.length ? 'Pages stay here.' : 'Your pages stay here.';
+  const sub = b ? `${P.length ? `Pages still go to ${list(P)}.` : 'Pages stay here for now.'} ${T.length ? `Todos still go to ${list(T)}.` : ''}`
+    : !P.length && !T.length ? 'Connect an app and each page is sent there as soon as it is transcribed.'
+    : T.length ? `Todos go to ${list(T)}.` : 'Todos stay here.';
+  const open = (id) => state.panel && state.panel.startsWith(id + '.');
+  const row = (id, name, body, acts) => `<section class="cx"><h2>${name}</h2><div>${body}${open(id) ? PANELS[state.panel]() : acts ? `<div class="acts">${acts}</div>` : ''}${state.said === id + '.test' ? `<p class="said">Notion answered. rMirror can write to ${cx[id].db}.</p>` : ''}</div></section>`;
+  const on = (...facts) => `<div class="went"><span class="ok">Connected</span><span class="no">${facts.join(', ')}</span></div>`;
+  const act = (id, label, cls = 'link') => `<button class="${cls}" data-do="${id}">${label}</button>`;
+  const n = cx.notion, o = cx.obsidian, t = cx.todoist, nt = cx.ntodos;
+  return `<div class="lead"><h1>${head}</h1><p>${sub}</p></div>
+    <h3 class="group">Pages<span>Sent as soon as they are transcribed</span></h3>
+    ${row('notion', 'Notion', n.on && b ? `<p>rMirror can no longer reach your Notion. Pages are still transcribed and kept here.</p><div class="went"><span class="busy">Not sending</span><span class="no">Last page sent 12 November</span></div>`
+      : n.on ? `<p>Each notebook is a page in your Notion database <b>${n.db}</b>.</p>${on('Last page sent 2 minutes ago')}`
+      : '<p class="off">Each notebook becomes a page in a Notion database of your choice, and grows as you write.</p>',
+      n.on && b ? act('notion.connect', 'Reconnect Notion', 'btn') + act('notion.off', 'Disconnect', 'link stop')
+      : n.on ? act('notion.db', 'Change database') + act('notion.test', 'Check the connection') + act('notion.off', 'Disconnect', 'link stop')
+      : act('notion.connect', 'Connect Notion', 'btn'))}
+    ${row('obsidian', 'Obsidian', o.on ? `<p>The rMirror plugin in Obsidian saves each notebook as a Markdown file in your vault.</p>${o.fresh ? '<div class="went"><span class="no">Waiting for the plugin to fetch your pages for the first time</span></div>' : on('212 notebooks in your vault', '3 on the way', 'last fetched 2 minutes ago')}`
+      : '<p class="off">The rMirror plugin in Obsidian saves each notebook as a Markdown file in your vault. You connect it with a key.</p>',
+      o.on ? act('obsidian.renew', 'Make a new key') + act('obsidian.off', 'Disconnect', 'link stop') : act('obsidian.connect', 'Connect Obsidian', 'btn'))}
+    <h3 class="group">Todos<span>Lines you wrote with a box in front</span></h3>
+    ${row('todoist', 'Todoist', t.on ? `<p>Each todo is a task in your Todoist project <b>${t.project}</b>. A box ticked on paper arrives as done.</p>${t.fresh ? on('Nothing sent yet') : on('11 todos sent', 'last one on Friday')}`
+      : '<p class="off">Each todo becomes a task in a Todoist project of your choice.</p>',
+      t.on ? act('todoist.project', 'Change project') + act('todoist.off', 'Disconnect', 'link stop') : act('todoist.connect', 'Connect Todoist', 'btn'))}
+    ${row('ntodos', 'Notion', nt.on ? `<p>Each todo is a row in your Notion database <b>${nt.db}</b>.</p>${b ? '<div class="went"><span class="busy">Not sending</span><span class="no">Reconnect Notion above</span></div>' : on('Nothing sent yet')}`
+      : `<p class="off">Todos get a Notion database of their own, apart from your pages.${n.on && !b ? '' : ' Connect Notion for pages first.'}</p>`,
+      nt.on ? act('ntodos.db', 'Change database') + act('ntodos.test', 'Check the connection') + act('ntodos.off', 'Stop sending', 'link stop')
+      : n.on && !b ? act('ntodos.db', 'Send todos to Notion', 'btn quiet') : '')}
+    <p class="more no" style="margin-top:28px">Readwise, for highlights, is planned and not built yet.</p>`;
+}
+function doConn(a) {
+  const [id, what] = a.split('.');
+  const picked = () => document.querySelector('input[name="pick"]:checked').value;
+  state.said = null;
+  if (a === 'cancel') state.panel = null;
+  else if (a === 'notion.connect') state.panel = 'notion.db';
+  else if (a === 'notion.pick') { cx.notion = { on: true, db: picked() }; state.panel = null; }
+  else if (a === 'todoist.connect') state.panel = 'todoist.project';
+  else if (a === 'todoist.pick') { cx.todoist = { on: true, project: picked(), fresh: !cx.todoist.on || cx.todoist.fresh }; state.panel = null; }
+  else if (a === 'ntodos.pick') { cx.ntodos = { on: true, db: picked() }; state.panel = null; }
+  else if (a === 'obsidian.connect' || a === 'obsidian.renewed') { cx.obsidian = { on: true, fresh: a === 'obsidian.connect' || cx.obsidian.fresh }; state.panel = 'obsidian.key'; }
+  else if (a === 'obsidian.copy') state.said = a;
+  else if (what === 'offyes') { cx[id] = { on: false }; state.panel = null; }
+  else if (what === 'test') { state.said = a; state.panel = null; }
+  else state.panel = a;
+}
+
+function main() {
+  const el = document.getElementById('main');
+  if (state.open) {
+    el.className = '';
+    const n = byId(state.open);
+    const pages = entries.filter((e) => e.nb === n.id);
+    el.innerHTML = `<nav class="back"><button data-close>All notebooks</button>${n.path.map((f, i) => `<span>/</span><button data-close data-path="${i + 1}">${f}</button>`).join('')}<span>/</span><span>${n.name}</span></nav>
+      <div class="head"><h1>${n.name}</h1><div><button class="btn quiet">Search in this notebook</button><button class="btn">Export</button></div></div>
+      <dl class="facts"><div><dt>Pages</dt><dd>${n.pages}</dd></div><div><dt>Last synced</dt><dd>${n.when}</dd></div><div><dt>Created</dt><dd>${n.created}</dd></div><div><dt>Sent to</dt><dd>${n.dest.join(', ') || 'Nowhere'}</dd></div></dl>
+      ${pages.map((e) => entryHtml(e, true)).join('') || '<p class="more no">This mockup has page text for Kitchen, Journal, Ideas and Reading 2026.</p>'}
+      ${pages.length ? `<p class="more"><button class="link">Show the other ${n.pages - pages.length} pages</button></p>` : ''}<button class="link danger">Delete this notebook</button>`;
+    return;
+  }
+  if (state.view) { el.className = ''; el.innerHTML = state.view === 'todos' ? todosView() : state.view === 'connections' ? connectionsView() : searchView(); return; }
+  el.className = state.tab === 'stream' ? '' : 'wide';
+  el.innerHTML = `<div class="tabs" role="tablist" aria-label="View">${['stream', 'cards', 'list'].map((t) =>
+    `<button role="tab" data-tab="${t}" aria-selected="${state.tab === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>` +
+    (state.tab === 'stream' ? stream() : library());
+}
+
+function render() {
+  sidebar(); main();
+  const isCx = state.view === 'connections' && !state.open;
+  document.querySelector('.demo').innerHTML = '<span>Preview</span>' + (isCx
+    ? [['three', 'Three connected'], ['broken', 'Notion broken'], ['none', 'Nothing connected']].map(([k, l]) => `<button data-conn="${k}" aria-pressed="${state.conn === k}">${l}</button>`)
+    : [['busy', 'Busy day'], ['plain', 'No titles'], ['quiet', 'Quiet day'], ['first', 'First sync']].map(([k, l]) => `<button data-demo="${k}" aria-pressed="${state.demo === k}">${l}</button>`)).join('');
+  const places = [['Notion', cx.notion], ['Obsidian', cx.obsidian], ['Todoist', cx.todoist]].filter(([, c]) => c.on);
+  document.getElementById('goes').innerHTML = places.map(([name, c]) => `<li>${name}${c.broken ? '<span class="bad">Reconnect</span>' : '<span>Up to date</span>'}</li>`).join('') || '<li>Nothing connected yet</li>';
+  const ci = document.getElementById('cx-item');
+  ci.querySelector('span').textContent = places.length + (cx.ntodos.on ? 1 : 0) || '';
+  isCx ? ci.setAttribute('aria-current', 'page') : ci.removeAttribute('aria-current');
+  history.replaceState(null, '', '#' + (state.open ? 'nb=' + state.open : state.view === 'todos' ? 'todos' : state.view === 'connections' ? 'connections' : state.view ? 'search=' + encodeURIComponent(state.q) : state.tab));
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.tab) state.tab = d.tab;
+  else if (d.do) doConn(d.do);
+  else if (d.conn) { state.conn = d.conn; cx = PRESET[d.conn](); state.panel = null; state.said = null; }
+  else if (d.view) { state.view = d.view; state.open = null; state.todo = 'open'; state.ticked.clear(); state.q = ''; document.getElementById('find').value = ''; state.panel = null; state.said = null; menu(false); }
+  else if ('home' in d) { state.view = null; state.open = null; state.scope = []; state.q = ''; document.getElementById('find').value = ''; }
+  else if (d.todo) { state.todo = d.todo; state.ticked.clear(); }
+  else if (d.tick) { const [g, i] = d.tick.split('.'); const t = todos[g].items[i]; t.done = !t.done; t.done ? state.ticked.add(t) : state.ticked.delete(t); }
+  else if (d.range) state.range = d.range;
+  else if ('morehits' in d) state.moreHits = true;
+  else if (d.demo) state.demo = d.demo;
+  else if (d.more) state.more.add(d.more);
+  else if (d.folder) { state.scope = [...state.scope, d.folder]; state.open = null; }
+  else if ('scope' in d) { state.scope = state.scope.slice(0, +d.scope); state.open = null; }
+  else if (d.open) { state.open = d.open; scrollTo(0, 0); }
+  else if ('close' in d) { state.scope = d.path ? byId(state.open).path.slice(0, +d.path) : []; state.open = null; state.tab = state.tab === 'stream' ? 'cards' : state.tab; }
+  else return;
+  render();
+});
+// Small screens: the sidebar becomes a drawer behind a menu button
+document.getElementById('bar-brand').innerHTML = document.querySelector('.nav .brand').outerHTML;
+const scrim = document.querySelector('.scrim');
+const menu = (open) => {
+  document.body.classList.toggle('menu-open', open);
+  scrim.hidden = !open;
+  document.querySelector('.bar .menu').setAttribute('aria-expanded', open);
+};
+document.querySelector('.bar .menu').addEventListener('click', () => menu(true));
+document.querySelector('.menu.close').addEventListener('click', () => menu(false));
+scrim.addEventListener('click', () => menu(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
+const find = document.getElementById('find');
+find.addEventListener('input', () => { state.q = find.value; state.moreHits = false; state.open = null; state.view = state.q.trim().length >= 2 ? 'search' : null; render(); });
+find.addEventListener('keydown', (e) => { if (e.key === 'Enter') menu(false); });
+document.querySelector('.bar [aria-label="Search"]').addEventListener('click', () => { menu(true); find.focus(); });
+const h = location.hash.slice(1);
+if (h === 'todos') state.view = 'todos'; else if (h === 'connections') state.view = 'connections'; else if (h.startsWith('search=')) { state.q = decodeURIComponent(h.slice(7)); state.view = 'search'; document.getElementById('find').value = state.q; }
+else if (h.startsWith('nb=')) state.open = h.slice(3); else if (['cards', 'list'].includes(h)) state.tab = h;
+render();
+</script>
+</body>
+</html>

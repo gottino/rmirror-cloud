@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rMirror design variations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="directions.css?v=4">
+</head>
+<body>
+
+<section class="app grid-view" aria-label="Notebooks">
+  <aside class="nav chrome">
+    <div class="brand">rMirror</div>
+    <input class="find" value="Search your notes" aria-label="Search" readonly>
+    <nav>
+      <ul>
+        <li aria-current="page"><a href="#">Notebooks</a><span>6</span></li>
+        <li><a href="#">Todos</a><span>12</span></li>
+        <li><a href="#">Connections</a><span>3</span></li>
+      </ul>
+    </nav>
+    <p class="quota">18 of 30 pages transcribed this month<i></i></p>
+  </aside>
+  <main class="shelf">
+    <header>
+      <div class="title-row">
+        <h1>Notebooks</h1>
+        <div class="views" role="group" aria-label="View">
+          <button data-view="grid">Grid</button><button data-view="list">List</button>
+        </div>
+      </div>
+      <dl class="facts">
+        <div><dt>Notebooks</dt><dd>6</dd></div>
+        <div><dt>Transcribed</dt><dd>307 of 313</dd></div>
+        <div><dt>Last synced</dt><dd>Today, 18:42</dd></div>
+      </dl>
+    </header>
+    <div class="cards">
+      <a class="card" href="#">
+        <h2><span class="name">Kitchen</span><small>31 pages</small></h2>
+        <div class="text"><p class="latest">Worktop samples</p><p class="excerpt">Three oak samples on the windowsill since Sunday. The lightest one yellows in the afternoon sun; the middle one stays warm without going orange.</p></div>
+        
+        <p class="foot"><span>Written 16 Nov</span><span>Notion, Obsidian, Todoist</span></p>
+      </a>
+      <a class="card" href="#">
+        <h2><span class="name">Reading 2026</span><small>84 pages</small></h2>
+        <div class="text"><p class="latest">The Overstory, part 2</p><p class="excerpt">Trees as slow characters. Each chapter starts with a person and ends with a tree outliving them. Note the chestnut blight passage for the essay.</p></div>
+        
+        <p class="foot"><span>Written 12 Nov</span><span>Obsidian</span></p>
+      </a>
+      <a class="card" href="#">
+        <h2><span class="name">Journal</span><small>120 pages</small></h2>
+        <div class="text"><p class="latest">Sunday</p><p class="excerpt">Slept badly, walked anyway. The fog sat in the valley until eleven and then went all at once. Called home. Wrote two pages of the talk and deleted one.</p></div>
+        <p class="state">Transcribing 4 of 12 new pages</p>
+        <p class="foot"><span>Written 15 Nov</span><span>Not sent anywhere</span></p>
+      </a>
+      <a class="card" href="#">
+        <h2><span class="name">Garden</span><small>17 pages</small></h2>
+        <div class="text"><p class="latest">Beds for spring</p><p class="excerpt">Bed 1: broad beans, then squash. Bed 2: garlic is in, leave until June. Order seed potatoes before January, Charlotte and Pink Fir.</p></div>
+        
+        <p class="foot"><span>Written 3 Nov</span><span>Notion</span></p>
+      </a>
+      <a class="card" href="#">
+        <h2><span class="name">Ideas</span><small>52 pages</small></h2>
+        <div class="text"><p class="latest">Talk outline</p><p class="excerpt">Start with the notebook nobody rereads. Three reasons notes die: not findable, not portable, not trusted. Then the demo.</p></div>
+        <p class="state wait">6 pages wait for December’s allowance</p>
+        <p class="foot"><span>Written 9 Nov</span><span>Obsidian, Todoist</span></p>
+      </a>
+      <a class="card" href="#">
+        <h2><span class="name">Recipes</span><small>9 pages</small></h2>
+        <div class="text"><p class="latest">Focaccia, third try</p><p class="excerpt">80% hydration, 2% salt, 0.3% yeast. Fold four times in the first two hours, then fridge overnight. Dimple with wet fingers, more oil than seems right.</p></div>
+        
+        <p class="foot"><span>Written 28 Oct</span><span>Notion</span></p>
+      </a>
+    </div>
+  </main>
+</section>
+
+<section class="app" aria-label="Notebook">
+  <aside class="nav chrome">
+    <div class="brand">rMirror</div>
+    <input class="find" value="Search your notes" aria-label="Search" readonly>
+    <nav>
+      <ul>
+        <li aria-current="page"><a href="#">Kitchen</a><span>31</span></li>
+        <li><a href="#">Reading 2026</a><span>84</span></li>
+        <li><a href="#">Garden</a><span>17</span></li>
+        <li><a href="#">Ideas</a><span>52</span></li>
+        <li><a href="#">Journal</a><span>120</span></li>
+      </ul>
+      <ul>
+        <li><a href="#">Todos</a><span>12</span></li>
+        <li><a href="#">Connections</a><span>3</span></li>
+      </ul>
+    </nav>
+    <p class="quota">18 of 30 pages transcribed this month<i></i></p>
+  </aside>
+
+  <main class="doc">
+    <article>
+      <header>
+        <h1>Kitchen</h1>
+        <dl class="facts">
+          <div><dt>Pages</dt><dd>31, all transcribed</dd></div>
+          <div><dt>Last synced</dt><dd>14 Nov 2026, 18:42</dd></div>
+          <div><dt>Started</dt><dd>21 Oct 2026</dd></div>
+        </dl>
+      </header>
+
+      <section class="page" id="p12">
+        <span class="folio" title="Page 12">12</span>
+        <h2>Call with Marta</h2>
+        <ul>
+          <li>Worktop: oak or steel? Oak, oiled.</li>
+          <li>Sink moves to the window wall.</li>
+          <li>Three quotes by Friday.</li>
+        </ul>
+        <ul class="todo">
+          <li>Measure alcove (again!)</li>
+          <li>Lead time for tiles?</li>
+          <li class="done">Send Marta the floor plan</li>
+        </ul>
+        <p>Budget: 18k max.</p>
+      </section>
+
+      <section class="page" id="p13">
+        <span class="folio" title="Page 13">13</span>
+        <h2>Worktop samples</h2>
+        <p>Three oak samples on the windowsill since Sunday. The lightest one yellows in the afternoon sun; the middle one stays warm without going orange. Oiled, not lacquered: it can be sanded and redone when it gets tired.</p>
+        <ul>
+          <li>Middle sample, 40 mm, full stave.</li>
+          <li>Upstand in the same oak, 60 mm.</li>
+        </ul>
+      </section>
+    </article>
+  </main>
+
+  <aside class="use chrome" aria-label="Use this page">
+    <h2>Call with Marta <small>page 12</small></h2>
+    <button class="btn">Copy as Markdown</button>
+    <ul class="dest">
+      <li><div><b>Notion</b><span>In “Kitchen”, updated 18:43</span></div><a href="#">Open</a></li>
+      <li><div><b>Obsidian</b><span>Kitchen/Call with Marta.md</span></div><a href="#">Open</a></li>
+      <li><div><b>Todoist</b><span>2 todos sent, 1 done</span></div><a href="#">Open</a></li>
+    </ul>
+    <button class="original">
+      <span class="thumb" data-ink></span>
+      <span><b>Original page</b><span>Written 14 Nov</span></span>
+    </button>
+  </aside>
+</section>
+
+<section class="hero" aria-label="Landing hero">
+  <div class="pitch">
+    <h1>Your reMarkable notes, usable everywhere.</h1>
+    <p>rMirror transcribes every page you write into clean text. Search it, copy it, or let it land in Notion, Obsidian and Todoist on its own.</p>
+    <div class="cta"><button class="btn">Create your account</button><a href="#">See what a page turns into</a></div>
+  </div>
+  <div class="outputs" aria-hidden="true">
+    <figure class="out out-note">
+      <figcaption>In Notion</figcaption>
+      <h3>Call with Marta</h3>
+      <ul><li>Worktop: oak or steel? Oak, oiled.</li><li>Sink moves to the window wall.</li><li>Three quotes by Friday.</li></ul>
+    </figure>
+    <figure class="out out-md">
+      <figcaption>In Obsidian</figcaption>
+      <pre>## Call with Marta
+
+- Worktop: oak or steel? Oak, oiled.
+- Sink moves to the window wall.
+- [ ] Measure alcove (again!)
+- [x] Send Marta the floor plan</pre>
+    </figure>
+    <figure class="out out-todo">
+      <figcaption>In Todoist</figcaption>
+      <ul class="todo"><li>Measure alcove (again!)</li><li>Lead time for tiles?</li></ul>
+    </figure>
+  </div>
+</section>
+
+<nav class="switch" aria-label="Variation">
+  <a href="merged.html">Merged</a><a href="index.html" aria-current="page">Document</a><a href="scan.html">Index</a><a href="stream.html">Stream</a>
+  <span class="sep"></span><button data-set="paper">Light</button><button data-set="ink">Dark</button>
+</nav>
+
+<script>
+// The stand-in for the original handwritten page (only ever shown small).
+document.querySelectorAll('[data-ink]').forEach((el) => {
+  el.innerHTML = '<span>Kitchen — call w/ Marta</span><span>– worktop: oak or steel?</span><span>&nbsp;&nbsp;→ oak, oiled</span><span>– sink moves to window wall</span><span>– 3 quotes by Friday</span>';
+});
+const root = document.documentElement;
+const set = (theme) => {
+  root.dataset.theme = theme;
+  history.replaceState(null, '', '#' + theme);
+  document.querySelectorAll('.switch button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.set === theme));
+};
+document.querySelectorAll('.switch button').forEach((b) => b.addEventListener('click', () => set(b.dataset.set)));
+set(location.hash === '#ink' ? 'ink' : 'paper');
+const cards = document.querySelector('.cards');
+const view = (v) => {
+  cards.dataset.view = v;
+  localStorage.setItem('view', v);
+  document.querySelectorAll('.views button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === v));
+};
+document.querySelectorAll('.views button').forEach((b) => b.addEventListener('click', () => view(b.dataset.view)));
+view(new URLSearchParams(location.search).get('view') || localStorage.getItem('view') || 'grid');
+</script>
+</body>
+</html>
