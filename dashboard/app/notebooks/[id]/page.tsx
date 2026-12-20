@@ -13,22 +13,10 @@ import { AppShell } from '@/components/shell/AppShell';
 import { QuotaExceededModal } from '@/components/QuotaExceededModal';
 import { DeleteNotebookModal } from '@/components/DeleteNotebookModal';
 import { NotebookHeader } from '@/components/notebook/NotebookHeader';
+import { NotSyncedNotice } from '@/components/notebook/NotSyncedNotice';
 import { NotebookPageEntry } from '@/components/notebook/NotebookPageEntry';
 import { Skeleton } from '@/components/Skeleton';
 import { Button, Modal, buttonClasses } from '@/components/ui';
-
-// Shown while some pages have not reached the cloud yet. Counts come from the
-// API (page_counts), not from the pages loaded so far.
-function NotSyncedNotice({ totalPages, notSyncedCount }: { totalPages: number; notSyncedCount: number }) {
-  if (totalPages === 0 || notSyncedCount === 0) return null;
-  const synced = totalPages - notSyncedCount;
-  return (
-    <p className="mb-2 mt-4 max-w-[720px] text-sm text-muted-foreground" role="status">
-      {notSyncedCount === 1 ? '1 page is' : `${notSyncedCount} pages are`} not synced from your reMarkable yet.
-      {' '}{synced} of {totalPages} {totalPages === 1 ? 'page is' : 'pages are'} here.
-    </p>
-  );
-}
 
 function NotebookPageContent() {
   const params = useParams();
@@ -78,6 +66,7 @@ function NotebookPageContent() {
       return;
     }
 
+    let cancelled = false;
     const fetchNotebook = async () => {
       try {
         // In dev mode, get JWT token from env var or localStorage
@@ -92,21 +81,21 @@ function NotebookPageContent() {
         const data = await getNotebook(id, token, { includePages: false });
         setNotebook(data);
 
-        // Folder names and uuids for the breadcrumb (non-critical)
-        try {
-          const { tree } = await getNotebooksTree(token);
-          setFolders(folderChainOf(tree, data.id));
-        } catch {
-          // No folder crumbs; the notebook itself still shows
-        }
-
-        // Check Notion integration status for delete modal
-        try {
-          const integrations = await getIntegrations(token);
-          setHasNotion(integrations.some(i => i.target_name === 'notion' && i.is_enabled));
-        } catch {
-          // Non-critical — just leave hasNotion as false
-        }
+        // Folder names and Notion status are not needed for first paint: fetch them in the background
+        void (async () => {
+          try {
+            const { tree } = await getNotebooksTree(token);
+            if (!cancelled) setFolders(folderChainOf(tree, data.id));
+          } catch {
+            // No folder crumbs; the notebook itself still shows
+          }
+          try {
+            const integrations = await getIntegrations(token);
+            if (!cancelled) setHasNotion(integrations.some(i => i.target_name === 'notion' && i.is_enabled));
+          } catch {
+            // Non-critical: just leave hasNotion as false
+          }
+        })();
       } catch (err) {
         if (err instanceof QuotaExceededError) {
           setQuotaModalData(err.quota);
@@ -120,6 +109,7 @@ function NotebookPageContent() {
     };
 
     fetchNotebook();
+    return () => { cancelled = true; };
   }, [params.id, effectiveIsSignedIn, getFreshToken, router]);
 
   // Pages are loaded incrementally, newest (highest page number) first
@@ -291,7 +281,9 @@ function NotebookPageContent() {
             totalPages={totalPages}
             lastSyncedAt={notebook.last_synced_at}
             createdAt={notebook.created_at}
+            destinations={notebook.destinations ?? []}
             exporting={exporting}
+            searchOpen={searchOpen}
             onExport={handleExport}
             onSearch={() => (searchOpen ? closeNotebookSearch() : setSearchOpen(true))}
           />
@@ -302,6 +294,7 @@ function NotebookPageContent() {
                 type="search"
                 autoFocus
                 aria-label="Search in this notebook"
+                onKeyDown={(e) => { if (e.key === 'Escape') closeNotebookSearch(); }}
                 placeholder="Search in this notebook"
                 value={notebookSearchQuery}
                 onChange={(e) => {

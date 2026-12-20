@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronDown, FileDown, FileText } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { SentTo } from '@/components/SentTo';
 
 export interface NotebookHeaderProps {
   name: string;
@@ -13,7 +14,10 @@ export interface NotebookHeaderProps {
   totalPages: number;
   lastSyncedAt: string | null;
   createdAt: string | null;
+  /** Names of the apps any page of the notebook was sent to. */
+  destinations: string[];
   exporting: boolean;
+  searchOpen: boolean;
   onExport: (format: 'markdown' | 'pdf') => void;
   onSearch: () => void;
 }
@@ -21,7 +25,7 @@ export interface NotebookHeaderProps {
 const date = (iso: string | null, empty: string) =>
   iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : empty;
 
-export function NotebookHeader({ name, folders, totalPages, lastSyncedAt, createdAt, exporting, onExport, onSearch }: NotebookHeaderProps) {
+export function NotebookHeader({ name, folders, totalPages, lastSyncedAt, createdAt, destinations, exporting, searchOpen, onExport, onSearch }: NotebookHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -64,7 +68,7 @@ export function NotebookHeader({ name, folders, totalPages, lastSyncedAt, create
           {name}
         </h1>
         <div className="grid grid-cols-2 gap-2 sm:flex">
-          <Button onClick={onSearch}>Search in this notebook</Button>
+          <Button onClick={onSearch} aria-expanded={searchOpen}>Search in this notebook</Button>
           <div className="relative" data-export-menu>
             <Button
               variant="primary"
@@ -103,12 +107,13 @@ export function NotebookHeader({ name, folders, totalPages, lastSyncedAt, create
         <Fact term="Pages" value={String(totalPages)} />
         <Fact term="Last synced" value={date(lastSyncedAt, 'Never')} />
         <Fact term="Created" value={date(createdAt, 'Unknown')} />
+        <Fact term="Sent to" value={<SentTo variant="short" names={destinations} />} />
       </dl>
     </header>
   );
 }
 
-function Fact({ term, value }: { term: string; value: string }) {
+function Fact({ term, value }: { term: string; value: React.ReactNode }) {
   return (
     <div>
       <dt className="text-muted-foreground">{term}</dt>

@@ -6,6 +6,8 @@ import type { Page } from '@/lib/api';
 import { pageState } from '@/lib/pageState';
 import { useObjectUrl } from '@/lib/useObjectUrl';
 import { cn } from '@/lib/cn';
+import { pageHeading } from '@/lib/pageMeta';
+import { SentTo } from '@/components/SentTo';
 
 export interface NotebookPageEntryProps {
   page: Page;
@@ -15,8 +17,14 @@ export interface NotebookPageEntryProps {
 
 const action = 'text-sm underline underline-offset-4 hover:text-muted-foreground disabled:no-underline';
 
-function PageHeading({ number }: { number: number }) {
-  return <h2 className="font-display text-[17px] font-bold leading-tight text-foreground">Page {number}</h2>;
+function PageHeading({ page }: { page: Page }) {
+  const { title, folio } = pageHeading(page);
+  return (
+    <>
+      <h2 className="font-display text-[17px] font-bold leading-tight text-foreground">{title ?? folio}</h2>
+      {title && <p className="mt-0.5 text-sm text-muted-foreground">{folio}</p>}
+    </>
+  );
 }
 
 function CopyButton({ source }: { source: string }) {
@@ -25,7 +33,12 @@ function CopyButton({ source }: { source: string }) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const copy = async () => {
-    await navigator.clipboard.writeText(source);
+    try {
+      await navigator.clipboard.writeText(source);
+    } catch (error) {
+      console.error('Error copying the page:', error);
+      return;
+    }
     setCopied(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 2000);
@@ -75,7 +88,7 @@ export const NotebookPageEntry = memo(function NotebookPageEntry({ page, loadPdf
 
   return (
     <section id={`page-${page.page_number}`} className="scroll-mt-6 max-w-[720px] border-b border-border py-7">
-      <PageHeading number={page.page_number} />
+      <PageHeading page={page} />
 
       {state.kind === 'text' ? (
         <div className="prose prose-lg mt-3 max-w-none text-foreground prose-headings:font-display prose-headings:text-foreground prose-p:text-foreground prose-ul:text-foreground prose-ol:text-foreground prose-li:text-foreground prose-strong:text-foreground prose-a:text-foreground">
@@ -88,7 +101,12 @@ export const NotebookPageEntry = memo(function NotebookPageEntry({ page, loadPdf
       )}
 
       <PageFooter>
-        {state.kind === 'text' && <CopyButton source={markdown} />}
+        {state.kind === 'text' && (
+          <>
+            <SentTo variant="line" names={page.sent_to} />
+            <CopyButton source={markdown} />
+          </>
+        )}
         {canShowOriginal && (
           <button type="button" onClick={toggleOriginal} className={action}>
             {showPdf ? 'Hide original page' : 'Original page'}
@@ -111,7 +129,7 @@ export const NotebookPageEntry = memo(function NotebookPageEntry({ page, loadPdf
   );
 });
 
-// The row under a page's content. A later phase adds the "Sent to" line here.
+// The row under a page's content: where it was sent, then the page's actions.
 function PageFooter({ children }: { children: React.ReactNode }) {
   return <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-foreground empty:hidden">{children}</div>;
 }

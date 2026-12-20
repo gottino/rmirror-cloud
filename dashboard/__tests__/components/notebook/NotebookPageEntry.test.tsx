@@ -73,4 +73,42 @@ describe('NotebookPageEntry', () => {
     const { container } = render(<NotebookPageEntry page={page()} loadPdf={vi.fn()} />);
     expect(container.querySelector('#page-3')).not.toBeNull();
   });
+
+  it('heads a titled page with its title and folio', () => {
+    render(<NotebookPageEntry page={page({ page_number: 13, title: 'Worktop samples', written_on: '2026-11-16' })} loadPdf={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Worktop samples' })).toBeInTheDocument();
+    expect(screen.getByText(/^Page 13, dated 16 Nov/)).toBeInTheDocument();
+  });
+
+  it('an untitled page is headed "Page N" and nothing else', () => {
+    render(<NotebookPageEntry page={page({ page_number: 4, title: null, written_on: '2026-11-16' })} loadPdf={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Page 4' })).toBeInTheDocument();
+    expect(screen.queryByText(/dated/)).toBeNull();
+  });
+
+  it('ends a transcribed page on where it was sent', () => {
+    const { rerender } = render(<NotebookPageEntry page={page({ sent_to: ['Notion'] })} loadPdf={vi.fn()} />);
+    expect(screen.getByText('Sent to')).toBeInTheDocument();
+    expect(screen.getByText('Notion')).toBeInTheDocument();
+    rerender(<NotebookPageEntry page={page({ sent_to: [] })} loadPdf={vi.fn()} />);
+    expect(screen.getByText('Stays here, not sent to any app')).toBeInTheDocument();
+  });
+
+  it('a page waiting for the allowance shows no destinations', () => {
+    render(<NotebookPageEntry page={page({ ocr_status: 'pending_quota', ocr_text: null, sent_to: ['Notion'] })} loadPdf={vi.fn()} />);
+    expect(screen.queryByText('Sent to')).toBeNull();
+    expect(screen.queryByText(/Stays here/)).toBeNull();
+  });
+
+  it('survives a clipboard that refuses the copy', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.assign(navigator, { clipboard: { writeText } });
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<NotebookPageEntry page={page()} loadPdf={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy as Markdown' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy as Markdown' })).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
+    spy.mockRestore();
+  });
 });
