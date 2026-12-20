@@ -560,6 +560,8 @@ export interface MatchedPage {
   page_number: number;
   snippet: SearchSnippet;
   score: number;
+  title: string | null;
+  written_on: string | null; // YYYY-MM-DD
 }
 
 export interface SearchResult {
