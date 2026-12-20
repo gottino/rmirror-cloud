@@ -6,7 +6,7 @@ import hmac
 import json
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from fastapi import FastAPI
@@ -141,11 +141,34 @@ def test_non_ascii_signature_is_rejected(client, world):
     assert r.status_code == 401 and world.todo_completed() is False
 
 
-@pytest.mark.parametrize("value", [None, ""])
+@pytest.mark.parametrize("value", [None, "", "   ", "\t\n"])
 def test_unset_secret_refuses(client, world, signed, secret, value):
     secret.todoist_client_secret = value
     r = client.post(URL, **signed({"event_name": "item:completed", "event_data": {"id": "task-1"}}))
     assert r.status_code == 503 and world.todo_completed() is False
+
+
+def test_oversize_body_is_413_before_signature(client, world):
+    body = b"x" * (64 * 1024 + 1)
+    r = client.post(URL, content=body, headers={HEADER: "bm9wZQ=="})
+    assert r.status_code == 413 and world.todo_completed() is False
+
+
+def test_oversize_body_without_content_length_is_413(client, world):
+    def chunks():
+        for _ in range(3):
+            yield b"x" * (32 * 1024)
+
+    r = client.post(URL, content=chunks(), headers={HEADER: "bm9wZQ=="})
+    assert r.status_code == 413 and world.todo_completed() is False
+
+
+def test_failing_rollback_does_not_become_a_500(client, world, signed, db):
+    with patch.object(todoist_webhook, "apply_remote_completed", side_effect=RuntimeError("boom")), patch.object(
+        db, "rollback", side_effect=RuntimeError("rollback boom")
+    ):
+        r = client.post(URL, **signed({"event_name": "item:completed", "event_data": {"id": "task-1"}}))
+    assert r.status_code == 200 and world.todo_completed() is False
 
 
 def test_unset_secret_refuses_even_with_empty_key_signature(client, world, secret):
