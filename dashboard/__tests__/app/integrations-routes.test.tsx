@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   invalidate: vi.fn(),
   track: vi.fn(),
   redirect: vi.fn(),
+  auth: { isLoaded: true, isSignedIn: true },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -18,6 +19,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => h.params,
   redirect: (url: string) => h.redirect(url),
 }));
+vi.mock('@clerk/nextjs', () => ({ useAuth: () => h.auth }));
 vi.mock('@/lib/useApiToken', () => ({ isDevAuthMode: () => false, useApiToken: () => h.getToken }));
 vi.mock('@/lib/api', () => ({
   notionOAuthCallback: (...a: unknown[]) => h.notionCallback(...a),
@@ -32,9 +34,11 @@ import NotionSetupPage from '@/app/integrations/notion/setup/page';
 import { setupRedirect } from '@/lib/setupRedirect';
 import TodoistSetupPage from '@/app/integrations/todoist/setup/page';
 
+let n = 0;
 beforeEach(() => {
   vi.clearAllMocks();
-  h.params = new URLSearchParams('code=abc&state=xyz');
+  h.auth = { isLoaded: true, isSignedIn: true };
+  h.params = new URLSearchParams(`code=abc${++n}&state=xyz`);
   h.getToken.mockResolvedValue('tok');
   h.notionCallback.mockResolvedValue({});
   h.todoistCallback.mockResolvedValue({});
@@ -62,7 +66,7 @@ describe('OAuth callbacks', () => {
     render(<NotionCallbackPage />);
     expect(screen.getByText('Connecting to Notion…')).toBeInTheDocument();
     await waitFor(() => expect(h.router.replace).toHaveBeenCalledWith('/integrations?pick=notion'));
-    expect(h.notionCallback).toHaveBeenCalledWith('tok', 'abc', 'xyz');
+    expect(h.notionCallback).toHaveBeenCalledWith('tok', expect.stringMatching(/^abc\d+$/), 'xyz');
     expect(h.invalidate).toHaveBeenCalled();
     expect(h.track).toHaveBeenCalledWith({ name: 'integration_connected', data: { service: 'notion' } });
     expect(h.router.push).not.toHaveBeenCalled();
@@ -72,7 +76,7 @@ describe('OAuth callbacks', () => {
     render(<TodoistCallbackPage />);
     expect(screen.getByText('Connecting to Todoist…')).toBeInTheDocument();
     await waitFor(() => expect(h.router.replace).toHaveBeenCalledWith('/integrations?pick=todoist'));
-    expect(h.todoistCallback).toHaveBeenCalledWith('tok', 'abc', 'xyz');
+    expect(h.todoistCallback).toHaveBeenCalledWith('tok', expect.stringMatching(/^abc\d+$/), 'xyz');
     expect(h.track).toHaveBeenCalledWith({ name: 'integration_connected', data: { service: 'todoist' } });
   });
 
@@ -120,10 +124,40 @@ describe('OAuth callbacks', () => {
     warn.mockRestore();
   });
 
-  it('sends a signed-out visitor to sign in', async () => {
+  it('fails without calling the backend when no token can be had', async () => {
     h.getToken.mockResolvedValue(null);
+    render(<NotionCallbackPage />);
+    expect(await screen.findByText('Couldn’t connect to Notion.')).toBeInTheDocument();
+    expect(h.notionCallback).not.toHaveBeenCalled();
+  });
+
+  it('waits for Clerk to load, then exchanges exactly once', async () => {
+    h.auth = { isLoaded: false, isSignedIn: false };
+    const { rerender } = render(<NotionCallbackPage />);
+    await act(async () => { await Promise.resolve(); });
+    expect(h.notionCallback).not.toHaveBeenCalled();
+    expect(h.router.replace).not.toHaveBeenCalled();
+    h.auth = { isLoaded: true, isSignedIn: true };
+    rerender(<NotionCallbackPage />);
+    await waitFor(() => expect(h.router.replace).toHaveBeenCalledWith('/integrations?pick=notion'));
+    rerender(<NotionCallbackPage />);
+    expect(h.notionCallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a visitor who is signed out after Clerk loaded to sign in', async () => {
+    h.auth = { isLoaded: true, isSignedIn: false };
     render(<NotionCallbackPage />);
     await waitFor(() => expect(h.router.replace).toHaveBeenCalledWith('/sign-in'));
     expect(h.notionCallback).not.toHaveBeenCalled();
+  });
+
+  it('does not exchange the same code again after a remount', async () => {
+    h.params = new URLSearchParams('code=samecode&state=xyz');
+    const first = render(<NotionCallbackPage />);
+    await waitFor(() => expect(h.router.replace).toHaveBeenCalledTimes(1));
+    first.unmount();
+    render(<NotionCallbackPage />);
+    await waitFor(() => expect(h.router.replace).toHaveBeenCalledTimes(2));
+    expect(h.notionCallback).toHaveBeenCalledTimes(1);
   });
 });

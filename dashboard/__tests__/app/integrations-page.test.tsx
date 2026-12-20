@@ -34,6 +34,24 @@ describe('/integrations', () => {
     expect(h.replace).toHaveBeenCalledWith('/integrations');
   });
 
+  it.each([
+    ['notion-todos', 'panel:ntodos.db', { ...on, ntodos: { phase: 'on' } }],
+    ['todoist', 'panel:todoist.project', on],
+  ])('opens the picker for ?pick=%s', (pick, text, states) => {
+    h.states = states;
+    h.params = new URLSearchParams(`pick=${pick}`);
+    render(<IntegrationsPage />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(h.replace).toHaveBeenCalledWith('/integrations');
+  });
+
+  it('opens no panel when the connection is off, and still drops the parameter', () => {
+    h.params = new URLSearchParams('pick=notion-todos');
+    render(<IntegrationsPage />);
+    expect(screen.getByText('panel:null')).toBeInTheDocument();
+    expect(h.replace).toHaveBeenCalledWith('/integrations');
+  });
+
   it('opens nothing for an unknown pick or the old ?success=true', () => {
     h.params = new URLSearchParams('pick=nope&success=true');
     render(<IntegrationsPage />);

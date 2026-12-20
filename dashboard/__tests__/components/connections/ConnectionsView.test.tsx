@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { connectionStates, type ConnectionsData } from '../../../lib/connections';
 import type { IntegrationConfig } from '../../../lib/api';
@@ -435,5 +435,37 @@ describe('ConnectionsView', () => {
     feed(none());
     view({ initialPanel: 'notion.db' });
     expect(screen.queryByRole('heading', { name: /Which Notion database/ })).not.toBeInTheDocument();
+  });
+  it('returns focus to "Check the connection" when the check ends', async () => {
+    api.testIntegrationConnection.mockResolvedValueOnce({ success: true, target_name: 'notion', message: 'ok' });
+    view();
+    const btn = within(row('Notion')).getByRole('button', { name: 'Check the connection' });
+    btn.focus();
+    fireEvent.click(btn);
+    await screen.findByText('Notion answered.');
+    await waitFor(() => expect(within(row('Notion')).getByRole('button', { name: 'Check the connection' })).toHaveFocus());
+  });
+
+  it('enables the rows again when the page is restored from the back/forward cache', async () => {
+    feed(none());
+    vi.stubGlobal('location', { href: '' });
+    api.getNotionOAuthUrl.mockResolvedValue({ authorization_url: 'https://notion.example/auth' });
+    view();
+    fireEvent.click(within(row('Notion')).getByRole('button', { name: 'Connect Notion' }));
+    await waitFor(() => expect(within(row('Todoist')).getByRole('button', { name: 'Connect Todoist' })).toBeDisabled());
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+    expect(within(row('Todoist')).getByRole('button', { name: 'Connect Todoist' })).toBeDisabled();
+    act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+    await waitFor(() => expect(within(row('Todoist')).getByRole('button', { name: 'Connect Todoist' })).toBeEnabled());
+    vi.unstubAllGlobals();
+  });
+
+  it('does not throw when "Try again" on the load error fails again', async () => {
+    feed(null, { error: 'boom' });
+    reload.mockRejectedValueOnce(new Error('still down'));
+    view();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 });

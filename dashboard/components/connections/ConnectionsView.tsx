@@ -62,6 +62,8 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
   const busyRef = useRef(false);
   const panelRef = useRef<Panel | null>(null);
   const [pendingFocus, setPendingFocus] = useState<ConnectionKey | null>(null);
+  // The row whose "Check the connection" just ran: the button was disabled meanwhile, so focus returns to it.
+  const [checkFocus, setCheckFocus] = useState<ConnectionKey | null>(null);
   const [rowError, setRowError] = useState<{ key: ConnectionKey; message: string } | null>(null);
   const [said, setSaid] = useState<{ key: ConnectionKey; ok: boolean; text: string } | null>(null);
 
@@ -164,6 +166,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
       } catch (err) {
         setSaid({ key, ok: false, text: `Notion did not answer: ${messageOf(err, 'the check failed')}` });
       }
+      setCheckFocus(key);
     });
 
   const pickNotion = (from: Panel, type: 'notebooks' | 'todos') => (choice: PickerChoice | { create: string }) => exclusive(async () => {
@@ -272,12 +275,28 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
     setPendingFocus(null);
   }, [pendingFocus, busy, panel]);
 
+  useEffect(() => {
+    if (!checkFocus || busy) return;
+    const buttons = document.querySelectorAll<HTMLButtonElement>(`[data-row="${checkFocus}"] button`);
+    Array.from(buttons).find((b) => b.textContent === 'Check the connection')?.focus();
+    setCheckFocus(null);
+  }, [checkFocus, busy]);
+
+  // After Back from the provider's page the browser may restore this page from its cache, redirecting still set.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setRedirecting(false);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
   if (error && !data) {
     return (
       <div className="max-w-[860px]">
         <h1 className="sr-only">Connections</h1>
         <p role="alert" className="text-sm text-status-wait">Couldn’t load your connections.</p>
-        <button type="button" onClick={() => void reload()} className={cn(textButton, 'mt-2')}>Try again</button>
+        <button type="button" onClick={() => void refresh()} className={cn(textButton, 'mt-2')}>Try again</button>
       </div>
     );
   }
@@ -323,7 +342,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
     <ConnectionRow name={name} rowKey={key}>
       {text(offText, true)}
       {status(key)}
-      <div className={acts} data-actions>{L('Try again', () => void reload())}</div>
+      <div className={acts} data-actions>{L('Try again', () => void refresh())}</div>
     </ConnectionRow>
   );
 
@@ -405,7 +424,7 @@ export function ConnectionsView({ initialPanel = null, now }: { initialPanel?: P
       {error && (
         <p role="alert" className="mb-4 text-sm text-status-wait">
           Couldn’t refresh your connections.{' '}
-          <button type="button" onClick={() => void reload()} className={textButton}>Try again</button>
+          <button type="button" onClick={() => void refresh()} className={textButton}>Try again</button>
         </p>
       )}
       <h1 className="mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]">

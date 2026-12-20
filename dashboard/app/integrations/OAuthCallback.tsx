@@ -6,11 +6,15 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { trackEvent } from '@/lib/analytics';
 import { invalidateConnections } from '@/lib/useConnections';
-import { useApiToken } from '@/lib/useApiToken';
+import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
+import { useAuth } from '@clerk/nextjs';
 
 type Service = 'notion' | 'todoist';
 
 const NAME: Record<Service, string> = { notion: 'Notion', todoist: 'Todoist' };
+
+// Codes whose exchange has started in this page life (keyed by the code, which is never logged or rendered).
+const exchanges = new Map<string, Promise<boolean>>();
 
 /**
  * The page the provider sends the user back to. It exchanges the code once, then replaces
@@ -26,42 +30,57 @@ export function OAuthCallback({
   exchange: (token: string, code: string, state: string) => Promise<unknown>;
 }) {
   const getToken = useApiToken();
+  const { isLoaded, isSignedIn } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [failed, setFailed] = useState(false);
   // A code works once: React's StrictMode runs effects twice in development.
   const started = useRef(false);
 
+  // Development mode bypass, as on the other pages
+  const ready = isDevAuthMode() || isLoaded;
+  const signedIn = isDevAuthMode() || isSignedIn;
+
   useEffect(() => {
     if (started.current) return;
+    const code = searchParams.get('code');
+    const state = searchParams.get('state');
+    if (searchParams.get('error') || !code || !state) {
+      setFailed(true);
+      return;
+    }
+    // Clerk has not loaded yet: its token would be null and the code would be lost.
+    if (!ready) return;
+    if (!signedIn) {
+      router.replace('/sign-in');
+      return;
+    }
     started.current = true;
 
-    async function run() {
-      const code = searchParams.get('code');
-      const state = searchParams.get('state');
-      if (searchParams.get('error') || !code || !state) {
-        setFailed(true);
-        return;
-      }
-      try {
-        const token = await getToken();
-        if (!token) {
-          router.replace('/sign-in');
-          return;
+    // The same code is never exchanged twice in one page life, even across a remount.
+    let exchanged = exchanges.get(code);
+    if (!exchanged) {
+      exchanged = (async () => {
+        try {
+          const token = await getToken();
+          if (!token) return false;
+          await exchange(token, code, state);
+        } catch {
+          return false;
         }
-        await exchange(token, code, state);
-      } catch {
-        setFailed(true);
-        return;
-      }
-      invalidateConnections();
-      trackEvent({ name: 'integration_connected', data: { service } });
-      router.replace(`/integrations?pick=${service}`);
+        invalidateConnections();
+        trackEvent({ name: 'integration_connected', data: { service } });
+        return true;
+      })();
+      exchanges.set(code, exchanged);
     }
-    void run();
-    // runs once per mount, guarded by the ref
+    void exchanged.then((ok) => {
+      if (ok) router.replace(`/integrations?pick=${service}`);
+      else setFailed(true);
+    });
+    // the search params and callbacks are read once; the ref and the map guard repeats
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ready, signedIn]);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-6">
