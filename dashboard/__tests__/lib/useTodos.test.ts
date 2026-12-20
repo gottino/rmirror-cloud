@@ -3,13 +3,14 @@ import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TodoCounts, TodoPageGroup, TodosByPageResponse } from '../../lib/api';
 
-const counts = vi.hoisted(() => ({ note: vi.fn() }));
+const counts = vi.hoisted(() => ({ note: vi.fn(), publish: vi.fn() }));
 vi.mock('../../lib/useTodoCounts', () => ({
   noteOpenTodoChange: counts.note,
+  publishOpenTodoCount: counts.publish,
   useCountOwner: () => 'user_1',
 }));
 
-import { useTodos, REFRESH_MS, type FetchTodos, type SaveTick } from '../../lib/useTodos';
+import { useTodos, REFRESH_MS, SAVE_TIMEOUT_MS, type FetchTodos, type SaveTick } from '../../lib/useTodos';
 
 const FAIL_TEXT = 'Couldn’t save that. The box is back as it was.';
 
@@ -176,6 +177,45 @@ describe('useTodos', () => {
     act(() => result.current.tick(1, true));
     expect(result.current.tickError).toBeNull();
     await flush();
+  });
+
+  it('treats a save that never answers as failed after the timeout, with rollback', async () => {
+    const fetchTodos = vi
+      .fn<Parameters<FetchTodos>, ReturnType<FetchTodos>>()
+      .mockResolvedValue(response([group(1, [{ id: 1 }])]));
+    const save = vi.fn<Parameters<SaveTick>, ReturnType<SaveTick>>().mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useTodos('open:all', fetchTodos, save));
+    await flush();
+
+    act(() => result.current.tick(1, true));
+    expect(result.current.groups[0].todos[0].completed).toBe(true);
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_TIMEOUT_MS - 1);
+    });
+    expect(result.current.tickError).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current.tickError).toBe(FAIL_TEXT);
+    expect(result.current.groups[0].todos[0].completed).toBe(false);
+    expect(counts.note).not.toHaveBeenCalled();
+  });
+
+  it('gives the sidebar only what the server returned, never an optimistic number', async () => {
+    counts.publish.mockClear();
+    const fetchTodos = vi
+      .fn<Parameters<FetchTodos>, ReturnType<FetchTodos>>()
+      .mockResolvedValue(response([group(1, [{ id: 1 }])]));
+    const saving = deferred<unknown>();
+    const save = vi.fn<Parameters<SaveTick>, ReturnType<SaveTick>>().mockReturnValue(saving.promise);
+    const { result } = renderHook(() => useTodos('open:house', fetchTodos, save));
+    await flush();
+    expect(counts.publish).toHaveBeenCalledTimes(1);
+    expect(counts.publish).toHaveBeenLastCalledWith('house', COUNTS.open, 'user_1');
+
+    act(() => result.current.tick(1, true));
+    expect(result.current.counts?.open).toBe(COUNTS.open - 1);
+    expect(counts.publish).toHaveBeenCalledTimes(1);
   });
 
   it('settles on the last intent when the same todo is ticked twice', async () => {
@@ -377,7 +417,7 @@ describe('useTodos', () => {
     await flush();
     act(() => result.current.tick(1, true));
     await act(async () => {
-      vi.advanceTimersByTime(REFRESH_MS); // refresh starts after the tick, while the save is pending
+      window.dispatchEvent(new Event('focus')); // refresh starts after the tick, while the save is pending
     });
     expect(fetchTodos).toHaveBeenCalledTimes(2);
     expect(result.current.groups[0].todos[0].completed).toBe(true);
@@ -549,7 +589,7 @@ describe('useTodos', () => {
     await flush();
     act(() => result.current.tick(1, true));
     await act(async () => {
-      vi.advanceTimersByTime(REFRESH_MS); // starts while the save is pending
+      window.dispatchEvent(new Event('focus')); // starts while the save is pending
     });
     await act(async () => saving.resolve({}));
     await act(async () => slow.resolve(response([group(1, [{ id: 1 }])]))); // older than the save

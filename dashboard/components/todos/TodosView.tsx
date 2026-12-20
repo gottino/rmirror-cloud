@@ -1,12 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { useAuth } from '@clerk/nextjs';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getTodosByPage, updateTodo, type TodoCounts, type TodoStatus } from '@/lib/api';
 import { TABS, todosLead } from '@/lib/todos';
 import { useTodos, type FetchTodos, type SaveTick } from '@/lib/useTodos';
-import { publishOpenTodoCount, useCountOwner } from '@/lib/useTodoCounts';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { TodoGroupEntry } from '@/components/todos/TodoGroupEntry';
@@ -44,7 +43,7 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
     const params = new URLSearchParams(searchParams.toString());
     if (next === 'open') params.delete('show');
     else params.set('show', next);
-    router.push(params.toString() ? `/todos?${params}` : '/todos', { scroll: false });
+    router.replace(params.toString() ? `/todos?${params}` : '/todos', { scroll: false });
   };
 
   const fetchTodos = useCallback<FetchTodos>(
@@ -55,11 +54,18 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
     },
     [getToken, tab, folder]
   );
+  // One polite announcement per tick, made once the save is confirmed; a failed save
+  // is the alert line's business. The text comes from what is on screen.
+  const [announcement, setAnnouncement] = useState('');
+  const textOf = useRef(new Map<number, string>());
   const saveTick = useCallback<SaveTick>(
     async (id, completed) => {
       const token = await getToken();
       if (token === null) throw new Error('Failed to get authentication token');
-      return updateTodo(token, id, { completed });
+      const saved = await updateTodo(token, id, { completed });
+      const text = textOf.current.get(id);
+      if (text) setAnnouncement(`${completed ? 'Ticked' : 'Unticked'}: ${text}`);
+      return saved;
     },
     [getToken]
   );
@@ -70,25 +76,13 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
     saveTick
   );
 
+  textOf.current = new Map(groups.flatMap((g) => g.todos).map((t) => [t.id, t.text]));
+
   // The tabs keep the last counts while another tab loads, so they do not blink
   const lastCounts = useRef<TodoCounts | null>(null);
   if (counts) lastCounts.current = counts;
   const shownCounts = counts ?? lastCounts.current;
 
-  // Tell the sidebar the exact number whenever it changes
-  const owner = useCountOwner();
-  const open = counts?.open ?? null;
-  useEffect(() => {
-    if (open !== null) publishOpenTodoCount(folder, open, owner);
-  }, [open, folder, owner]);
-
-  // One polite announcement per tick; the failed-save line is an alert of its own
-  const [announcement, setAnnouncement] = useState('');
-  const onTick = (id: number, completed: boolean) => {
-    const text = groups.flatMap((g) => g.todos).find((t) => t.id === id)?.text;
-    if (text) setAnnouncement(`${completed ? 'Ticked' : 'Unticked'}: ${text}`);
-    tick(id, completed);
-  };
 
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -156,7 +150,14 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
     );
   }
 
-  const lead = todosLead({ tab, counts, folderName });
+  const base = todosLead({ tab, counts, folderName });
+  const nothingAtAll = counts.open + counts.done === 0;
+  const tabEmpty = tab === 'done' ? counts.done === 0 : tab === 'open' ? counts.open === 0 : nothingAtAll;
+  // An empty tab says so in a line of its own; "From N pages" only sits above a list
+  const lead = {
+    headline: tab === 'done' && counts.done === 0 ? 'Nothing ticked off yet.' : base.headline,
+    line: !tabEmpty ? base.line : nothingAtAll ? base.line : null,
+  };
 
   return (
     <div className="max-w-[860px]">
@@ -165,7 +166,7 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
       <h1 className="mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]">
         {lead.headline}
       </h1>
-      <p className="mb-2 text-[16.5px] text-muted-foreground sm:text-lg">{lead.line}</p>
+      {lead.line && <p className="mb-2 text-[16.5px] text-muted-foreground sm:text-lg">{lead.line}</p>}
 
       {tickError && (
         <p role="alert" className="mt-4 text-sm text-status-wait">
@@ -175,7 +176,7 @@ export function TodosView({ folder, folderName, now }: TodosViewProps) {
 
       <div className="mt-6">
         {groups.map((g) => (
-          <TodoGroupEntry key={g.page_id} group={g} tab={tab} sticky={sticky} onTick={onTick} now={now} />
+          <TodoGroupEntry key={g.page_id} group={g} tab={tab} sticky={sticky} onTick={tick} now={now} />
         ))}
       </div>
 

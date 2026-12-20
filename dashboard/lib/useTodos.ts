@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TodoCounts, TodoPageGroup, TodosByPageResponse } from './api';
 import { applyTick, keepTicked, shiftCounts } from './todos';
-import { noteOpenTodoChange, useCountOwner } from './useTodoCounts';
+import { noteOpenTodoChange, publishOpenTodoCount, useCountOwner } from './useTodoCounts';
 
 export const REFRESH_MS = 20_000;
 const FIRST_WINDOW = 30;
 const MAX_REFRESH_WINDOW = 100;
+/** A save that has not answered by then counts as failed. */
+export const SAVE_TIMEOUT_MS = 15_000;
 const TICK_FAILED = 'Couldn’t save that. The box is back as it was.';
 
 export type FetchTodos = (
@@ -113,6 +115,14 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
     setState(next);
   }, []);
 
+  /** The server's open count for this view's folder goes to the sidebar (never an optimistic one). */
+  const publishServerCount = useCallback((open: number) => {
+    const key = keyRef.current ?? '';
+    const sep = key.indexOf(':');
+    const folder = sep === -1 ? 'all' : key.slice(sep + 1);
+    publishOpenTodoCount(folder === 'all' ? null : folder, open, ownerRef.current);
+  }, []);
+
   /** Fetch the next window (the first, when nothing is loaded). */
   const loadMore = useCallback(async (): Promise<void> => {
     if (loadInFlight.current) return loadInFlight.current;
@@ -140,13 +150,14 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         if (gen !== generation.current) return;
         const prev = stateRef.current;
         cursorRef.current = res.next_cursor;
+        // A tick since the request left (or a save under way when it left) makes these
+        // numbers older than the ones on screen; the first window has nothing to protect.
+        const keepOld = prev.counts !== null && (tickCount.current !== startedAt || savingAtStart);
+        if (!keepOld) publishServerCount(res.counts.open);
         commit({
           ...prev,
           groups: first ? res.groups : appendGroups(prev.groups, res.groups),
-          // A tick since the request left (or a save under way when it left) makes these
-          // numbers older than the ones on screen; the first window has nothing to protect.
-          counts:
-            prev.counts !== null && (tickCount.current !== startedAt || savingAtStart) ? prev.counts : res.counts,
+          counts: keepOld ? prev.counts : res.counts,
           hasMore: res.next_cursor !== null,
           loading: false,
           error: null,
@@ -164,7 +175,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
     })();
     loadInFlight.current = request;
     return request;
-  }, [commit]);
+  }, [commit, publishServerCount]);
 
   /** Fetch what is shown again from the start and replace it. */
   const refresh = useCallback(async (): Promise<void> => {
@@ -191,6 +202,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
         if (tickCount.current !== startedAt || savingAtStart) return;
         const prev = stateRef.current;
         cursorRef.current = res.next_cursor;
+        publishServerCount(res.counts.open);
         commit({
           ...prev,
           groups: openTab ? keepTicked(res.groups, prev.groups, prev.sticky) : res.groups,
@@ -206,7 +218,7 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
     })();
     refreshInFlight.current = request;
     return request;
-  }, [commit]);
+  }, [commit, publishServerCount]);
 
   // Reset and load the first window whenever the key changes.
   useEffect(() => {
@@ -322,11 +334,20 @@ export function useTodos(key: string | null, fetchTodos: FetchTodos, saveTick: S
       const send = (): Promise<unknown> => {
         if (seq !== mine.seq) return Promise.resolve(SUPERSEDED);
         if (waited && mine.confirmed === completed) return Promise.resolve(UNCHANGED);
+        let call: Promise<unknown>;
         try {
-          return Promise.resolve(saveRef.current(id, completed));
+          call = Promise.resolve(saveRef.current(id, completed));
         } catch (err) {
           return Promise.reject(err);
         }
+        // A save that never answers must not hold the todo for ever.
+        return new Promise<unknown>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('Saving timed out')), SAVE_TIMEOUT_MS);
+          call.then(
+            (v) => { clearTimeout(timer); resolve(v); },
+            (e) => { clearTimeout(timer); reject(e); }
+          );
+        });
       };
       // Saves of one todo go out one after the other, so the server ends on the last intent.
       const saved = waited ? mine.tail.then(send) : send();

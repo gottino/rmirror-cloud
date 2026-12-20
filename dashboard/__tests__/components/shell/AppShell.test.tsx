@@ -291,8 +291,8 @@ describe('AppShell', () => {
     const link = screen.getByRole('link', { name: /^Todos/ });
     expect(link).toHaveAttribute('href', '/todos');
     expect(link).toHaveAttribute('aria-current', 'page');
-    expect(link).toHaveAccessibleName('Todos 12 open todos');
-    expect(within(link).getByText('12 open todos')).toBeInTheDocument();
+    expect(link).toHaveAccessibleName('Todos, 12 open');
+    expect(within(link).getByText('12')).toBeInTheDocument();
   });
 
   it('shows Todos without a number while it loads or when nothing is open', () => {
@@ -303,6 +303,16 @@ describe('AppShell', () => {
     cleanup();
     renderShell();
     expect(screen.getByRole('link', { name: 'Todos' })).toBeInTheDocument();
+  });
+
+  it('marks Todos for /todos/... but not for paths that merely start with the letters', () => {
+    pathname.value = '/todos-archive';
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Todos' })).not.toHaveAttribute('aria-current');
+    cleanup();
+    pathname.value = '/todos/x';
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Todos' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('puts Todos above Connections in the same block', () => {

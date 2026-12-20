@@ -192,6 +192,20 @@ describe('useOpenTodoCount', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('refetches once when a save is confirmed while the first request is still in flight', async () => {
+    let resolveFirst!: (v: unknown) => void;
+    api.getTodosByPage.mockReturnValueOnce(new Promise((r) => (resolveFirst = r)));
+    api.getTodosByPage.mockResolvedValueOnce(answer(7));
+    const { result } = renderHook(() => useOpenTodoCount(null, true));
+    await flush();
+    act(() => noteOpenTodoChange('user_1', null, -1));
+    // The answer was read before the save: it must not be kept as fresh
+    await act(async () => resolveFirst(answer(9)));
+    // The stale answer is dropped and a new request goes out at once
+    expect(api.getTodosByPage).toHaveBeenCalledTimes(2);
+    expect(result.current).toBe(7);
+  });
+
   it('ignores a change that belongs to another owner', async () => {
     const { result } = renderHook(() => useOpenTodoCount(null, true));
     await flush();

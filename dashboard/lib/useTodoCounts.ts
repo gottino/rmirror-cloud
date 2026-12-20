@@ -99,13 +99,16 @@ export function invalidateOpenTodoCounts(): void {
  * about a second after the last save. Ignored when the cache belongs to someone else.
  */
 export function noteOpenTodoChange(owner: string | null, folder: string | null, delta: number): void {
-  if (owner === null || store.owner !== owner) return;
+  if (owner === null || (store.owner !== null && store.owner !== owner)) return;
+  // An empty cache may have a first request in flight that was read before this save:
+  // taking the epoch over drops that answer, and the refetch below asks again.
+  const base = store.owner === owner ? store : storeFor(owner);
   const entries = new Map<string, Entry>();
-  store.entries.forEach((e, k) => {
+  base.entries.forEach((e, k) => {
     const moves = k === folderKey(folder) || k === '*';
     entries.set(k, { n: moves ? Math.max(0, e.n + delta) : e.n, at: 0 });
   });
-  setStore({ ...store, entries, epoch: store.epoch + 1 });
+  setStore({ ...base, entries, epoch: base.epoch + 1 });
   stopRefetch();
   if (listeners.size > 0) refetchTimer = setTimeout(invalidateOpenTodoCounts, OPEN_COUNT_REFETCH_MS);
 }

@@ -55,6 +55,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
   // With any connection unknown, say nothing rather than "Nothing connected yet".
   const places = connections && !hasUnknown(connections) ? sidebarPlaces(connections) : null;
   const connectionCount = connections ? connectedCount(connections) : 0;
+  const onTodos = pathname === '/todos' || pathname.startsWith('/todos/');
   const openTodos = useOpenTodoCount(filter?.path.at(-1) ?? null, signedIn);
 
   const model = useMemo(
@@ -179,15 +180,13 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
         <Link
           href="/todos"
           onClick={onNavigate}
-          aria-current={pathname.startsWith('/todos') ? 'page' : undefined}
-          className={itemClass(pathname.startsWith('/todos'))}
+          aria-current={onTodos ? 'page' : undefined}
+          aria-label={openTodos !== null && openTodos > 0 ? `Todos, ${openTodos} open` : undefined}
+          className={itemClass(onTodos)}
         >
           Todos
           {openTodos !== null && openTodos > 0 && (
-            <>
-              <span aria-hidden="true" className={countClass}>{openTodos}</span>
-              <span className="sr-only">{openTodos === 1 ? '1 open todo' : `${openTodos} open todos`}</span>
-            </>
+            <span className={countClass}>{openTodos}</span>
           )}
         </Link>
         <Link

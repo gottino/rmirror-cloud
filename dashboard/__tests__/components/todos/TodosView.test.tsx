@@ -4,7 +4,7 @@ import type { TodoPageGroup, TodosByPageResponse, TodoStatus } from '../../../li
 
 const getTodosByPage = vi.fn();
 const updateTodo = vi.fn();
-const nav = vi.hoisted(() => ({ search: '', push: vi.fn() }));
+const nav = vi.hoisted(() => ({ search: '', replace: vi.fn() }));
 
 vi.mock('../../../lib/api', async (orig) => ({
   ...(await orig<typeof import('../../../lib/api')>()),
@@ -17,7 +17,7 @@ vi.mock('../../../lib/useApiToken', () => ({
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/todos',
-  useRouter: () => ({ push: nav.push, replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
 
@@ -75,7 +75,7 @@ beforeEach(() => {
   updateTodo.mockReset();
   updateTodo.mockResolvedValue({ id: 0, completed: true });
   nav.search = '';
-  nav.push.mockReset();
+  nav.replace.mockReset();
 });
 
 describe('TodosView', () => {
@@ -112,10 +112,72 @@ describe('TodosView', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 open todo.');
   });
 
+  it('announces only once the save is confirmed, not on failure', async () => {
+    serve();
+    let finish!: () => void;
+    updateTodo.mockReturnValueOnce(new Promise((r) => { finish = () => r({ id: 11, completed: true }); }));
+    renderView();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Measure alcove' }));
+    await waitFor(() => expect(updateTodo).toHaveBeenCalled());
+    expect(screen.queryByText('Ticked: Measure alcove')).not.toBeInTheDocument();
+    finish();
+    expect(await screen.findByText('Ticked: Measure alcove')).toBeInTheDocument();
+  });
+
+  it('does not announce a failed save as ticked', async () => {
+    serve();
+    updateTodo.mockRejectedValue(new Error('offline'));
+    renderView();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Measure alcove' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByText(/^Ticked/)).not.toBeInTheDocument();
+  });
+
+  it('removes an unticked todo from the done tab at once', async () => {
+    nav.search = 'show=done';
+    serve();
+    renderView();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Order tiles' }));
+    expect(screen.queryByRole('checkbox', { name: 'Order tiles' })).not.toBeInTheDocument();
+    await waitFor(() => expect(updateTodo).toHaveBeenCalledWith('tok', 10, { completed: false }));
+  });
+
+  it('drops a todo ticked in the open tab at the next load', async () => {
+    serve();
+    const { unmount } = renderView();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Measure alcove' }));
+    expect(screen.getByRole('checkbox', { name: 'Measure alcove' })).toBeInTheDocument();
+    unmount();
+    // The server now has it done
+    serve([
+      group({ todos: [{ id: 10, text: 'Order tiles', completed: true }, { id: 11, text: 'Measure alcove', completed: true }], sent_to: ['Todoist'] }),
+      journal, third,
+    ]);
+    renderView();
+    await screen.findByRole('checkbox', { name: 'Book dentist' });
+    expect(screen.queryByRole('checkbox', { name: 'Measure alcove' })).not.toBeInTheDocument();
+  });
+
+  it('says so on an empty done tab, with no "From N pages" line', async () => {
+    nav.search = 'show=done';
+    getTodosByPage.mockResolvedValue(response([], { counts: { open: 2, done: 0, pages: 1 } }));
+    renderView();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nothing ticked off yet.' })).toBeInTheDocument();
+    expect(screen.queryByText(/From \d+ pages?/)).not.toBeInTheDocument();
+  });
+
+  it('says no open todos when everything is done, with no "From N pages" line', async () => {
+    getTodosByPage.mockResolvedValue(response([], { counts: { open: 0, done: 3, pages: 2 } }));
+    renderView();
+    expect(await screen.findByRole('heading', { level: 1, name: 'No open todos.' })).toBeInTheDocument();
+    expect(screen.queryByText(/From \d+ pages?/)).not.toBeInTheDocument();
+  });
+
   it('announces a tick once, politely', async () => {
     serve();
     renderView();
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Measure alcove' }));
+    await screen.findByText('Ticked: Measure alcove');
     const live = screen.getAllByRole('status').filter((n) => n.textContent?.includes('Measure alcove'));
     expect(live).toHaveLength(1);
     expect(live[0]).toHaveTextContent('Ticked: Measure alcove');
@@ -128,7 +190,7 @@ describe('TodosView', () => {
     expect(screen.getByRole('checkbox', { name: 'Measure alcove' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /^Done/ }));
     await waitFor(() => expect(getTodosByPage).toHaveBeenLastCalledWith('tok', expect.objectContaining({ status: 'done' }), expect.anything()));
-    expect(nav.push).toHaveBeenCalledWith('/todos?show=done', { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith('/todos?show=done', { scroll: false });
   });
 
   it('opens on the tab named in the URL', async () => {
@@ -144,7 +206,7 @@ describe('TodosView', () => {
     serve();
     renderView({ folder: 'house', folderName: 'House' });
     fireEvent.click(await screen.findByRole('tab', { name: /^All/ }));
-    expect(nav.push).toHaveBeenCalledWith('/todos?folder=house&show=all', { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith('/todos?folder=house&show=all', { scroll: false });
   });
 
   it('shows where a page’s todos went and links to the page', async () => {

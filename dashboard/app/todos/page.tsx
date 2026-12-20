@@ -1,12 +1,12 @@
 'use client';
 
 import { useAuth } from '@clerk/nextjs';
-import { Suspense, useCallback, useMemo } from 'react';
+import { Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/shell/AppShell';
 import { TodosView } from '@/components/todos/TodosView';
 import { Skeleton } from '@/components/Skeleton';
-import { folderFilter, pathForFolder } from '@/lib/folders';
+import { folderFilter, pathForFolder, shouldDropFolderParam } from '@/lib/folders';
 import { getNotebooksTree, type NotebookTree } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
@@ -41,6 +41,13 @@ function TodosContent() {
     },
     [router, searchParams]
   );
+
+  // A uuid in ?folder= that is not a folder of this tree (stale link, deleted folder) is dropped
+  useEffect(() => {
+    const treeLoaded = !notebooks.loading && !notebooks.error && notebooks.data !== null;
+    if (!shouldDropFolderParam({ treeLoaded, folderParam, path })) return;
+    onChange([]);
+  }, [notebooks.loading, notebooks.error, notebooks.data, folderParam, path, onChange]);
 
   // With a ?folder= still waiting for the tree, hold the list back so it does not load unfiltered first
   const folderPending = folderParam !== null && notebooks.data === null && !notebooks.error;
