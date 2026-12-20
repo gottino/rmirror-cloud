@@ -633,4 +633,12 @@ def test_todos_by_page_query_count_is_constant(client_user, db, db_engine):
     assert len(many) == len(few), (len(few), len(many))
     # The refresh of the expired test user, then folder, grouped select, todos, sync records.
     assert [stmt.split()[0:2] for stmt in many][0] == ["SELECT", "users.id"]
-    assert len(many) <= 5
+    assert len(many) == 5
+
+    # The user is loaded now: the folder path is folder lookup, grouped select, todos, sync records;
+    # without a folder the lookup is gone.
+    with count_statements(db_engine) as scoped:
+        client.get(url)
+    with count_statements(db_engine) as unscoped:
+        assert client.get(f"{API}/todos/by-page?status=all&limit=50").status_code == 200
+    assert (len(scoped), len(unscoped)) == (4, 3)

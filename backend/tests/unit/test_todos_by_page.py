@@ -1,5 +1,6 @@
 """GET /todos/by-page: the user's todos grouped by the page they were written on."""
 
+import base64
 import uuid
 from datetime import date, datetime, timedelta
 
@@ -274,3 +275,111 @@ def test_old_todos_still_group_when_nothing_written_on(client_user, db):  # noqa
 
     assert [g["page_number"] for g in body["groups"]] == [None, None]
     assert [g["todos"][0]["text"] for g in body["groups"]] == ["Newer", "Older"]
+
+
+def _walk(client, **params):
+    seen, cursor = [], None
+    while True:
+        body = client.get(URL, params={"limit": 2, **params, **({"cursor": cursor} if cursor else {})}).json()
+        seen.extend(g["page_id"] for g in body["groups"])
+        cursor = body["next_cursor"]
+        if cursor is None:
+            return seen
+
+
+def test_cursor_walk_in_done_tab_and_inside_a_folder(client_user, db):  # noqa: F811
+    client, user = client_user
+    house = _notebook(db, user, "House", document_type="folder", full_path="House")
+    inside = _notebook(db, user, "Inside", parent_uuid=house.notebook_uuid, full_path="House/Inside")
+    outside = _notebook(db, user, "Outside")
+    done_ids, inside_ids = [], []
+    for number in range(1, 6):
+        page = _page(db, inside, number, written_on=date(2026, 10, number))
+        _todo(db, user, inside, page, f"Done {number}", completed=True)
+        _todo(db, user, inside, page, f"Open {number}")
+        inside_ids.append(page.id)
+    for number in range(1, 4):
+        page = _page(db, outside, number, written_on=date(2026, 9, number))
+        _todo(db, user, outside, page, f"Open outside {number}")
+    db.commit()
+
+    newest_first = list(reversed(inside_ids))
+    assert _walk(client, status="done") == newest_first
+    assert _walk(client, folder=house.notebook_uuid, status="all") == newest_first
+    assert len(_walk(client, status="all")) == 8
+
+
+def test_cursor_round_trips_old_sort_keys(client_user, db):  # noqa: F811
+    client, user = client_user
+    nb = _notebook(db, user, "Old")
+    recent = _page(db, nb, 1, written_on=date(2026, 11, 1))
+    ancient_written = _page(db, nb, 2, written_on=date(1969, 12, 31))
+    ancient_created = _page(db, nb, 3)
+    _todo(db, user, nb, recent, "Recent")
+    _todo(db, user, nb, ancient_written, "Written 1969", created_at=datetime(2026, 3, 1))
+    _todo(db, user, nb, ancient_created, "Created 1960", created_at=datetime(1960, 1, 1))
+    db.commit()
+
+    # limit 2: the window ends on the 1960 page, so next_cursor carries year 1960 or earlier keys.
+    first = client.get(URL, params={"limit": 2}).json()
+    assert [g["page_id"] for g in first["groups"]] == [recent.id, ancient_written.id]
+    second = client.get(URL, params={"limit": 1, "cursor": first["next_cursor"]}).json()
+    assert [g["page_id"] for g in second["groups"]] == [ancient_created.id]
+    assert second["next_cursor"] is None
+    # The stored date is returned unchanged.
+    assert first["groups"][1]["written_on"] == "1969-12-31"
+
+    # A window that ends on the 1960 page produces a cursor the next request accepts.
+    by_one = client.get(URL, params={"limit": 3}).json()
+    assert by_one["next_cursor"] is None
+    only_old = client.get(URL, params={"limit": 1, "cursor": first["next_cursor"]})
+    assert only_old.status_code == 200
+    page_three = _walk(client)
+    assert page_three == [recent.id, ancient_written.id, ancient_created.id]
+
+
+def test_cursor_after_a_1960_row_is_accepted(client_user, db):  # noqa: F811
+    client, user = client_user
+    nb = _notebook(db, user, "Old")
+    newer = _page(db, nb, 1, written_on=date(2026, 11, 1))
+    ancient = _page(db, nb, 2)
+    last = _page(db, nb, 3)
+    _todo(db, user, nb, newer, "Newer")
+    _todo(db, user, nb, ancient, "Created 1960", created_at=datetime(1960, 1, 1))
+    _todo(db, user, nb, last, "Created 1950", created_at=datetime(1950, 1, 1))
+    db.commit()
+
+    first = client.get(URL, params={"limit": 2}).json()
+    assert [g["page_id"] for g in first["groups"]] == [newer.id, ancient.id]
+    assert first["next_cursor"] is not None
+    nxt = client.get(URL, params={"limit": 2, "cursor": first["next_cursor"]})
+    assert nxt.status_code == 200
+    assert [g["page_id"] for g in nxt.json()["groups"]] == [last.id]
+
+
+def test_implausible_written_on_is_ignored_for_ordering(client_user, db):  # noqa: F811
+    client, user = client_user
+    nb = _notebook(db, user, "Dates")
+    normal = _page(db, nb, 1, written_on=date(2026, 12, 1))
+    future = _page(db, nb, 2, written_on=date(2099, 1, 1))
+    ancient = _page(db, nb, 3, written_on=date(1969, 12, 31))
+    _todo(db, user, nb, normal, "Normal", created_at=datetime(2026, 12, 1, 12))
+    _todo(db, user, nb, future, "Future", created_at=datetime(2026, 11, 1))
+    _todo(db, user, nb, ancient, "Ancient", created_at=datetime(2026, 10, 1))
+    db.commit()
+
+    body = client.get(URL).json()
+
+    assert [g["page_id"] for g in body["groups"]] == [normal.id, future.id, ancient.id]
+    assert {g["page_id"]: g["written_on"] for g in body["groups"]}[future.id] == "2099-01-01"
+
+
+def test_bad_cursor_content_is_400(client_user, db):  # noqa: F811
+    client, _ = client_user
+
+    def enc(text):
+        return base64.urlsafe_b64encode(text.encode()).decode()
+
+    for text in ("x|y", "2026-01-01T00:00:00|0", "2026-01-01T00:00:00|-3", "2026-01-01T00:00:00|99999999999",
+                 "2026-01-01T00:00:00", "a|b|c", "2026-13-45T00:00:00|4"):
+        assert client.get(URL, params={"cursor": enc(text)}).status_code == 400, text

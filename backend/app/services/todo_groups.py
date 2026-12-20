@@ -9,7 +9,9 @@ pages or notebooks there are: the folder lookup (folder only), one grouped
 select, the todos of the window, their sync records.
 """
 
-from datetime import UTC, date, datetime, time
+import base64
+import binascii
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, field_serializer
@@ -24,8 +26,6 @@ from app.schemas.recent_pages import _utc_z
 from app.services.destinations import display_names
 from app.services.recent_pages import (
     InvalidCursor,
-    decode_cursor,
-    encode_cursor,
     folder_notebook_filter,
 )
 
@@ -86,13 +86,43 @@ class TodosByPageResponse(BaseModel):
     next_cursor: str | None
 
 
-def _sort_at(written_on: date | None, last_todo_at: datetime) -> datetime:
+# A written date is read from handwriting and can be anything. Outside this
+# range (before 1990, or after tomorrow) it is ignored for ordering only; the
+# response still carries the stored date.
+_EARLIEST_WRITTEN_ON = date(1990, 1, 1)
+_MAX_PAGE_ID = 2**31 - 1
+
+
+def _naive_utc(value: datetime) -> datetime:
+    if value.tzinfo is not None:
+        return value.astimezone(UTC).replace(tzinfo=None)
+    return value
+
+
+def _sort_at(written_on: date | None, last_todo_at: datetime, latest_written_on: date) -> datetime:
     """Pages are ordered by the day written on, else by their newest todo."""
-    if written_on is not None:
+    if written_on is not None and _EARLIEST_WRITTEN_ON <= written_on <= latest_written_on:
         return datetime.combine(written_on, time.min)
-    if last_todo_at.tzinfo is not None:
-        return last_todo_at.astimezone(UTC).replace(tzinfo=None)
-    return last_todo_at
+    return _naive_utc(last_todo_at)
+
+
+# This endpoint has its own cursor: the sort key can be any datetime (a todo's
+# created_at), while the Stream's cursor rejects years before 1970.
+def _encode_cursor(sort_at: datetime, page_id: int) -> str:
+    return base64.urlsafe_b64encode(f"{sort_at.isoformat()}|{page_id}".encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, int]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor.encode()).decode()
+        stamp, page_id_text = raw.split("|")
+        sort_at = _naive_utc(datetime.fromisoformat(stamp))
+        page_id = int(page_id_text)
+    except (ValueError, OverflowError, UnicodeError, binascii.Error) as exc:
+        raise InvalidCursor("Invalid cursor") from exc
+    if not 1 <= page_id <= _MAX_PAGE_ID:
+        raise InvalidCursor("Invalid cursor")
+    return sort_at, page_id
 
 
 def _wanted(status: TodoStatus, completed: bool) -> bool:
@@ -108,7 +138,8 @@ def todos_by_page(
     limit: int,
     cursor: str | None,
 ) -> TodosByPageResponse:
-    after = decode_cursor(cursor) if cursor is not None else None
+    latest_written_on = datetime.now(UTC).date() + timedelta(days=1)
+    after = _decode_cursor(cursor) if cursor is not None else None
 
     scope = [
         Todo.user_id == user_id,
@@ -120,6 +151,8 @@ def todos_by_page(
     if folder:
         scope.append(folder_notebook_filter(db, user_id, folder))
 
+    # One row per page that has todos: the counts need all of them, so the
+    # window is cut and sorted in Python below.
     rows = db.execute(
         select(
             Page.id.label("page_id"),
@@ -156,10 +189,12 @@ def todos_by_page(
     )
 
     keyed = [
-        ((_sort_at(r.written_on, r.last_todo_at), r.page_id), r)
+        ((_sort_at(r.written_on, r.last_todo_at, latest_written_on), r.page_id), r)
         for r in rows
         if (r.open if status == "open" else r.done if status == "done" else r.open + r.done)
     ]
+    # Keyset paging on a key that can change between requests (a new todo, a
+    # re-transcribed date) may skip or repeat a group.
     keyed.sort(key=lambda item: item[0], reverse=True)
     if after is not None:
         keyed = [item for item in keyed if item[0] < after]
@@ -167,7 +202,7 @@ def todos_by_page(
     next_cursor = None
     if len(keyed) > limit:
         last_sort_at, last_page_id = window[-1][0]
-        next_cursor = encode_cursor(last_sort_at, last_page_id)
+        next_cursor = _encode_cursor(last_sort_at, last_page_id)
 
     todos_by_page_id: dict[int, list[Todo]] = {}
     targets_by_todo: dict[str, set[str]] = {}
