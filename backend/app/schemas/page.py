@@ -1,6 +1,6 @@
 """Page schemas."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
@@ -21,6 +21,9 @@ class Page(PageBase):
     ocr_text: str | None = None
     ocr_error: str | None = None
     pdf_s3_key: str | None = None
+    title: str | None = None
+    written_on: date | None = None
+    sent_to: list[str] = []
     created_at: datetime
     updated_at: datetime
 

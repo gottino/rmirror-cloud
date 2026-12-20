@@ -6,6 +6,7 @@ Statements are counted with SQLAlchemy's ``before_cursor_execute`` event.
 
 import uuid
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +16,7 @@ from app.auth.clerk import get_clerk_active_user
 from app.models.notebook import Notebook
 from app.models.notebook_page import NotebookPage
 from app.models.page import Page
+from app.models.sync_record import SyncRecord
 from app.models.user import User
 from tests.test_config import test_app  # noqa: F401,F811 - fixture
 
@@ -149,20 +151,82 @@ def test_tree_previews_and_progress(client_user, db):
     assert node("pdf")["preview"] is None and node("pdf")["sync_progress"] is None
 
 
+def _sync_record(db, user, target, item_type, notebook, page=None):
+    db.add(SyncRecord(
+        user_id=user.id, target_name=target, item_type=item_type, status="success",
+        content_hash="h", external_id="x", notebook_uuid=notebook.notebook_uuid,
+        page_uuid=page.page_uuid if page else notebook.notebook_uuid, synced_at=datetime.utcnow(),
+    ))
+
+
+def _seed_destinations(db, user, nbs):
+    for nb in nbs.values():
+        _sync_record(db, user, "obsidian", "notebook", nb)
+    first = db.query(Page).filter(Page.notebook_id == nbs["latest_text"].id).first()
+    _sync_record(db, user, "notion", "page_text", nbs["latest_text"], first)
+    db.commit()
+
+
+def test_tree_latest_title_and_destinations(client_user, db):
+    client, user = client_user
+    folder = _add_notebook(db, user, "Folder", [], document_type="folder")
+    titled = _add_notebook(
+        db, user, "Titled", ["completed"] * 3, ["a", "b", "c"], parent_uuid=folder.notebook_uuid
+    )
+    untitled = _add_notebook(db, user, "Untitled", ["completed"], ["x"])
+    pages = {
+        np_.page_number: db.get(Page, np_.page_id)
+        for np_ in db.query(NotebookPage).filter_by(notebook_id=titled.id)
+    }
+    base = datetime(2026, 12, 1)
+    for number, title in ((1, "Old"), (2, None), (3, "New")):
+        pages[number].title = title
+        pages[number].ocr_completed_at = base + timedelta(days=number)
+    _sync_record(db, user, "obsidian", "notebook", titled)
+    db.commit()
+
+    body = client.get(f"{API}/notebooks/tree").json()
+    nodes = _nodes_by_uuid(body["tree"])
+    assert nodes[titled.notebook_uuid]["latest_title"] == "New"
+    assert nodes[titled.notebook_uuid]["destinations"] == ["Obsidian"]
+    assert nodes[untitled.notebook_uuid]["latest_title"] is None
+    assert nodes[untitled.notebook_uuid]["destinations"] == []
+    assert nodes[folder.notebook_uuid]["latest_title"] is None
+    assert nodes[folder.notebook_uuid]["destinations"] == []
+
+
+def test_tree_destinations_do_not_leak_across_users(client_user, db):
+    client, user = client_user
+    other = User(email="tree-other@example.com", clerk_user_id="clerk_tree_other")
+    db.add(other)
+    db.flush()
+    mine = _add_notebook(db, user, "Mine", ["completed"], ["x"])
+    theirs = _add_notebook(db, other, "Theirs", ["completed"], ["y"])
+    _sync_record(db, other, "obsidian", "notebook", theirs)
+    _sync_record(db, other, "obsidian", "notebook", mine)
+    db.commit()
+
+    nodes = _nodes_by_uuid(client.get(f"{API}/notebooks/tree").json()["tree"])
+    assert theirs.notebook_uuid not in nodes
+    assert nodes[mine.notebook_uuid]["destinations"] == []
+
+
 def test_tree_query_count_is_constant(client_user, db, db_engine):
     client, user = client_user
-    _seed_tree(db, user, extra_notebooks=2)
+    _, nbs = _seed_tree(db, user, extra_notebooks=2)
+    _seed_destinations(db, user, nbs)
     with count_statements(db_engine) as few:
         assert client.get(f"{API}/notebooks/tree").status_code == 200
 
-    _seed_tree(db, user, extra_notebooks=40)
+    _, nbs_many = _seed_tree(db, user, extra_notebooks=40)
+    _seed_destinations(db, user, nbs_many)
     with count_statements(db_engine) as many:
         resp = client.get(f"{API}/notebooks/tree")
     assert resp.status_code == 200
     assert resp.json()["total"] == 7 + 2 + 7 + 40
 
     assert len(many) == len(few), many
-    assert len(many) <= 5
+    assert len(many) <= 6
 
 
 # ---------------------------------------------------------------------------
@@ -322,3 +386,4 @@ def test_metadata_sync_repeated_entries_in_one_request(client_user, db):
     # The last entry defines the order (merging both lists could give two pages
     # the same number, which notebook_pages does not allow).
     assert order == {p2: 1}
+
