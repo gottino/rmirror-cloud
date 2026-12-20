@@ -23,7 +23,7 @@ import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { Skeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/cn';
-import { groupByDate, parseView, type LibraryView } from '@/lib/library';
+import { groupByDate, homeContent, parseView, type LibraryView } from '@/lib/library';
 import { LibraryTabs } from '@/components/library/LibraryTabs';
 import { StreamView } from '@/components/stream/StreamView';
 import { NotebookCards } from '@/components/library/NotebookCards';
@@ -52,6 +52,7 @@ function DashboardContent() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchLoadingMore, setSearchLoadingMore] = useState(false);
   const [isSearchMode, setIsSearchMode] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [dateRange, setDateRange] = useState<'any' | 'week' | 'month' | 'year'>('any');
   const debounceTimer = useRef<NodeJS.Timeout>();
   const initializedFromUrl = useRef(false);
@@ -171,6 +172,7 @@ function DashboardContent() {
   const executeSearch = useCallback(async (query: string, range?: 'any' | 'week' | 'month' | 'year') => {
     const generation = ++searchGeneration.current;
     setSearchLoading(true);
+    setSearchFailed(false);
     setSearchLoadingMore(false);
     setIsSearchMode(true);
 
@@ -207,6 +209,7 @@ function DashboardContent() {
     } catch (err) {
       console.error('Search error:', err);
       setSearchResults(null);
+      if (generation === searchGeneration.current) setSearchFailed(true);
     } finally {
       setSearchLoading(false);
     }
@@ -359,6 +362,17 @@ function DashboardContent() {
   );
 
   // Name of the folder being filtered (last one in the path)
+  // A search is active from the first render of a ?q= deep link, before the restore effect runs
+  const searchActive = isSearchMode || (searchParams.get('q') ?? '').length >= 2;
+  const content = homeContent({
+    isSearchMode: searchActive,
+    hasResults: searchResults !== null,
+    searchLoading,
+    searchFailed,
+    showWizard,
+    view,
+  });
+
   const folderName =
     currentFolderPath.length > 0
       ? findNodeByUuid(tree, currentFolderPath[currentFolderPath.length - 1])?.visible_name ?? ''
@@ -440,7 +454,7 @@ function DashboardContent() {
             </div>
           )}
 
-          {isSearchMode && searchResults ? (
+          {content === 'search' && searchResults ? (
             <SearchResults
               results={searchResults.results}
               query={searchResults.query}
@@ -449,13 +463,22 @@ function DashboardContent() {
               onLoadMore={loadMoreSearchResults}
               loadingMore={searchLoadingMore}
             />
-          ) : showWizard && onboardingLoading ? (
+          ) : content === 'searching' ? (
+            <p role="status" className="text-muted-foreground">Searching…</p>
+          ) : content === 'search-error' ? (
+            <p role="alert" className="text-status-wait">
+              The search didn’t work.{' '}
+              <button type="button" onClick={clearSearch} className="underline underline-offset-4">
+                Clear the search
+              </button>
+            </p>
+          ) : content === 'wizard' && onboardingLoading ? (
             // Wait for onboarding progress so the wizard starts at the right step
             <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4" aria-busy="true">
               <Skeleton className="w-[280px] h-8" />
               <Skeleton className="w-[360px] h-[200px]" />
             </div>
-          ) : showWizard ? (
+          ) : content === 'wizard' ? (
             <SetupWizard
               getToken={getToken}
               onComplete={() => {
@@ -473,11 +496,11 @@ function DashboardContent() {
               <LibraryTabs view={view} onChange={setView} />
 
               {/* Mounted only on the Stream tab and outside search, so it fetches nothing otherwise */}
-              {view === 'stream' && (
+              {content === 'stream' && (
                 <StreamView folder={streamFolder} folderName={streamFolderName} />
               )}
 
-              {view !== 'stream' && (
+              {content !== 'stream' && (
                 <div className="mb-6">
                   <h1 className="m-0 mb-1 font-display text-[30px] font-bold leading-none tracking-tight">
                     {filteredNotebooks.length === 1 ? '1 notebook' : `${filteredNotebooks.length} notebooks`}
@@ -486,7 +509,7 @@ function DashboardContent() {
                 </div>
               )}
 
-              {view !== 'stream' && (filteredNotebooks.length > 0 || !searchQuery) &&
+              {content !== 'stream' && (filteredNotebooks.length > 0 || !searchQuery) &&
                 (view === 'list' ? (
                   <NotebookList
                     groups={groupedNotebooks}
@@ -501,7 +524,7 @@ function DashboardContent() {
                   />
                 ))}
 
-              {view !== 'stream' && filteredNotebooks.length === 0 && searchQuery && (
+              {content !== 'stream' && filteredNotebooks.length === 0 && searchQuery && (
                 <div className="text-center py-12 rounded-lg bg-card border border-border">
                   <Search className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
                   <h3 className="text-xl font-semibold mb-2">

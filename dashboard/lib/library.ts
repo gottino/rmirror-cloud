@@ -123,3 +123,25 @@ export function formatNotebookDate(dateStr: string | null, now: Date = new Date(
     ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
   });
 }
+
+export type HomeContent = 'search' | 'searching' | 'search-error' | 'wizard' | 'stream' | 'cards' | 'list';
+
+/**
+ * What the home page's main area shows. While a search is active neither the Stream nor
+ * Cards / List mount (the Stream would fetch and flash under the search).
+ */
+export function homeContent(s: {
+  isSearchMode: boolean;
+  hasResults: boolean;
+  searchLoading: boolean;
+  searchFailed: boolean;
+  showWizard: boolean;
+  view: LibraryView;
+}): HomeContent {
+  if (s.isSearchMode) {
+    if (s.hasResults) return 'search';
+    if (!s.searchLoading && s.searchFailed) return 'search-error';
+    return 'searching';
+  }
+  return s.showWizard ? 'wizard' : s.view;
+}

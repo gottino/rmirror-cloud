@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupByDate, plainExcerpt, notebookState, parseView } from '@/lib/library';
+import { groupByDate, plainExcerpt, notebookState, parseView, homeContent } from '@/lib/library';
 import type { NotebookTreeNode } from '@/lib/api';
 
 function nb(id: number, synced: string | null): NotebookTreeNode {
@@ -98,5 +98,32 @@ describe('parseView', () => {
     ['stream', 'stream'],
   ])('parseView(%s)', (param, view) => {
     expect(parseView(param)).toBe(view);
+  });
+});
+
+describe('homeContent', () => {
+  const base = { isSearchMode: false, hasResults: false, searchLoading: false, searchFailed: false, showWizard: false, view: 'stream' as const };
+  it.each(['stream', 'cards', 'list'] as const)('shows the %s tab without a search', (view) => {
+    expect(homeContent({ ...base, view })).toBe(view);
+  });
+  it('shows the wizard without a search', () => {
+    expect(homeContent({ ...base, showWizard: true })).toBe('wizard');
+  });
+  it.each(['stream', 'cards', 'list'] as const)('shows "searching" on %s while a search has no results yet', (view) => {
+    expect(homeContent({ ...base, isSearchMode: true, view })).toBe('searching');
+    expect(homeContent({ ...base, isSearchMode: true, searchLoading: true, view })).toBe('searching');
+  });
+  it.each(['stream', 'cards', 'list'] as const)('shows search results on %s', (view) => {
+    expect(homeContent({ ...base, isSearchMode: true, hasResults: true, view })).toBe('search');
+  });
+  it('keeps showing results while a refined search loads', () => {
+    expect(homeContent({ ...base, isSearchMode: true, hasResults: true, searchLoading: true })).toBe('search');
+  });
+  it('shows the error when the search failed', () => {
+    expect(homeContent({ ...base, isSearchMode: true, searchFailed: true })).toBe('search-error');
+    expect(homeContent({ ...base, isSearchMode: true, searchFailed: true, searchLoading: true })).toBe('searching');
+  });
+  it('a search wins over the wizard', () => {
+    expect(homeContent({ ...base, isSearchMode: true, hasResults: true, showWizard: true })).toBe('search');
   });
 });
