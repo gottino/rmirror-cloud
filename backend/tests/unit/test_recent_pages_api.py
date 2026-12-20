@@ -1,7 +1,7 @@
 """GET /pages/recent: pages across notebooks, newest arrival first."""
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -157,7 +157,7 @@ def test_limit_default_and_cap(client_user, db):
     client, user = client_user
     nb = _notebook(db, user, "A")
     for n in range(1, 36):
-        _page(db, nb, n, datetime(2026, 12, 1, 0, n))
+        _page(db, nb, n, datetime(2026, 11, 1) + timedelta(days=n))
     db.commit()
     body = client.get(URL).json()
     assert len(body["items"]) == 30
@@ -235,3 +235,133 @@ def test_today_count(client_user, db):
     assert body["today_count"] == 3
     assert len(body["items"]) == 5
     assert client.get(URL).json()["today_count"] is None
+
+
+# ---------------------------------------------------------------------------
+# First-sync summary
+# ---------------------------------------------------------------------------
+
+DAY1 = datetime(2026, 12, 1, 9, 0)
+
+
+def _first_day(db, user, kitchen, journal, total=31, waiting=3):
+    """`total` pages in Kitchen and Journal within three hours of DAY1 (Kitchen: 20, rest Journal)."""
+    pages = []
+    for n in range(total):
+        nb = kitchen if n < 20 else journal
+        status = "pending_quota" if (nb is kitchen and n < waiting) else "completed"
+        pages.append(
+            _page(db, nb, n + 1, DAY1 + timedelta(minutes=n * 5), status=status, text=None if status != "completed" else "t")
+        )
+    return pages
+
+
+def test_31_pages_on_the_first_day_become_a_summary(client_user, db):
+    client, user = client_user
+    kitchen = _notebook(db, user, "Kitchen")
+    journal = _notebook(db, user, "Journal")
+    garden = _notebook(db, user, "Garden")
+    _first_day(db, user, kitchen, journal)
+    g1 = _page(db, garden, 1, DAY1 + timedelta(days=3))
+    g2 = _page(db, garden, 2, DAY1 + timedelta(days=3, minutes=5))
+    db.add(
+        SyncRecord(
+            user_id=user.id, target_name="notion", item_type="page_text", status="success",
+            content_hash="h", external_id="x", page_uuid=g1.page_uuid, notebook_uuid=kitchen.notebook_uuid,
+        )
+    )
+    db.commit()
+
+    body = client.get(URL, params={"today_start": "2026-12-01T00:00:00Z"}).json()
+    assert [i["id"] for i in body["items"]] == [g2.id, g1.id]
+    assert body["next_cursor"] is None
+    summary = body["first_sync"]
+    assert summary["pages"] == 31
+    assert summary["started_at"] == "2026-12-01T09:00:00Z"
+    assert summary["ended_at"] == "2026-12-01T11:30:00Z"
+    names = [n["name"] for n in summary["notebooks"]]
+    assert names == ["Journal", "Kitchen"]  # latest arrival first
+    journal_row, kitchen_row = summary["notebooks"]
+    assert set(kitchen_row) == {
+        "notebook_id", "notebook_uuid", "name", "pages", "transcribed", "waiting", "sent_to", "arrived_at",
+    }
+    assert (kitchen_row["pages"], kitchen_row["transcribed"], kitchen_row["waiting"]) == (20, 17, 3)
+    assert (journal_row["pages"], journal_row["transcribed"], journal_row["waiting"]) == (11, 11, 0)
+    assert kitchen_row["sent_to"] == ["Notion"]
+    assert journal_row["sent_to"] == []
+    assert kitchen_row["arrived_at"] == "2026-12-01T10:35:00Z"
+    assert body["today_count"] == 33
+
+
+def test_exactly_30_pages_is_not_a_first_sync(client_user, db):
+    client, user = client_user
+    kitchen = _notebook(db, user, "Kitchen")
+    journal = _notebook(db, user, "Journal")
+    _first_day(db, user, kitchen, journal, total=30)
+    db.commit()
+    body = client.get(URL).json()
+    assert body["first_sync"] is None
+    assert len(body["items"]) == 30
+
+
+def test_summary_only_at_the_end_of_the_stream(client_user, db):
+    client, user = client_user
+    kitchen = _notebook(db, user, "Kitchen")
+    journal = _notebook(db, user, "Journal")
+    _first_day(db, user, kitchen, journal)
+    garden = _notebook(db, user, "Garden")
+    for n in range(40):
+        _page(db, garden, n + 1, DAY1 + timedelta(days=3, minutes=n))
+    db.commit()
+
+    first = client.get(URL, params={"limit": 30}).json()
+    assert len(first["items"]) == 30
+    assert first["first_sync"] is None
+    assert first["next_cursor"] is not None
+    second = client.get(URL, params={"limit": 30, "cursor": first["next_cursor"]}).json()
+    assert len(second["items"]) == 10
+    assert second["next_cursor"] is None
+    assert second["first_sync"]["pages"] == 31
+    assert all(i["notebook_name"] == "Garden" for i in first["items"] + second["items"])
+
+
+def test_summary_respects_the_folder(client_user, db):
+    client, user = client_user
+    house = _notebook(db, user, "House", document_type="folder", full_path="House")
+    kitchen = _notebook(db, user, "Kitchen", parent=house, full_path="House/Kitchen")
+    journal = _notebook(db, user, "Journal", full_path="Journal")
+    _first_day(db, user, kitchen, journal)
+    db.commit()
+
+    body = client.get(URL, params={"folder": house.notebook_uuid}).json()
+    assert body["items"] == []
+    summary = body["first_sync"]
+    assert [n["name"] for n in summary["notebooks"]] == ["Kitchen"]
+    assert summary["pages"] == 20
+
+
+def test_pages_after_the_window_are_streamed(client_user, db):
+    client, user = client_user
+    kitchen = _notebook(db, user, "Kitchen")
+    journal = _notebook(db, user, "Journal")
+    _first_day(db, user, kitchen, journal)
+    late = _page(db, journal, 99, DAY1 + timedelta(hours=25))
+    db.commit()
+    body = client.get(URL).json()
+    assert [i["id"] for i in body["items"]] == [late.id]
+    assert body["first_sync"]["pages"] == 31
+
+
+def test_first_sync_ignores_other_users_pages(client_user, db):
+    client, user = client_user
+    other = User(email="recent-other4@example.com", clerk_user_id="clerk_recent_other4")
+    db.add(other)
+    db.flush()
+    theirs = _notebook(db, other, "Theirs")
+    for n in range(40):
+        _page(db, theirs, n + 1, DAY1 + timedelta(minutes=n))
+    mine = _page(db, _notebook(db, user, "Mine"), 1, DAY1 + timedelta(days=5))
+    db.commit()
+    body = client.get(URL).json()
+    assert body["first_sync"] is None
+    assert [i["id"] for i in body["items"]] == [mine.id]

@@ -408,7 +408,8 @@ def test_metadata_sync_repeated_entries_in_one_request(client_user, db):
 # ---------------------------------------------------------------------------
 
 
-def _seed_recent(db, user, folder, notebooks, pages_each, offset=0):
+def _seed_recent(db, user, folder, notebooks, pages_each, offset=0, step=timedelta(minutes=1)):
+    """Pages arrive `step` apart, so the default piles them up and a day of them is a first sync."""
     base = datetime(2026, 12, 1)
     made = []
     for n in range(notebooks):
@@ -419,7 +420,7 @@ def _seed_recent(db, user, folder, notebooks, pages_each, offset=0):
                 page_uuid=str(uuid.uuid4()),
                 ocr_status="completed",
                 ocr_text="t",
-                ocr_completed_at=base + timedelta(minutes=offset + n * 10 + number),
+                ocr_completed_at=base + step * (offset + n * 10 + number),
             )
             db.add(page)
             db.flush()
@@ -429,18 +430,21 @@ def _seed_recent(db, user, folder, notebooks, pages_each, offset=0):
     return made
 
 
+DAILY = timedelta(days=1)
+
+
 def test_recent_pages_query_count_is_constant(client_user, db, db_engine):
     client, user = client_user
     folder = _add_notebook(db, user, "Folder", [], document_type="folder")
     folder.full_path = "Folder"
-    _seed_recent(db, user, folder, notebooks=1, pages_each=5)
+    _seed_recent(db, user, folder, notebooks=1, pages_each=5, step=DAILY)
     db.commit()
     url = f"{API}/pages/recent?folder={folder.notebook_uuid}&today_start=2026-12-01T00:00:00Z"
 
     with count_statements(db_engine) as few:
         assert len(client.get(url).json()["items"]) == 5
 
-    made = _seed_recent(db, user, folder, notebooks=20, pages_each=3, offset=1000)
+    made = _seed_recent(db, user, folder, notebooks=20, pages_each=3, offset=1000, step=DAILY)
     seen = set()
     for nb, page in made:
         _sync_record(db, user, "notion", "page_text", nb, page)
@@ -453,4 +457,63 @@ def test_recent_pages_query_count_is_constant(client_user, db, db_engine):
         assert len(client.get(url).json()["items"]) == 30
 
     assert len(many) == len(few), (len(few), len(many))
-    assert len(many) <= 6
+    assert len(many) <= 7  # auth user, folder, minimum, window count, items, destinations, today count
+
+
+def _seed_first_sync(db, user, folder, notebooks, pages_each):
+    """A burst of pages on 2026-11-01, an hour apart at most: the account's first sync."""
+    made = []
+    for n in range(notebooks):
+        nb = _add_notebook(db, user, f"F{n}", [], parent_uuid=folder.notebook_uuid)
+        for number in range(1, pages_each + 1):
+            status = "completed" if number % 4 else "pending_quota"
+            page = Page(
+                notebook_id=nb.id,
+                page_uuid=str(uuid.uuid4()),
+                ocr_status=status,
+                ocr_text="t" if status == "completed" else None,
+                ocr_completed_at=datetime(2026, 11, 1, 8, 0) + timedelta(minutes=n * 7 + number),
+            )
+            db.add(page)
+            db.flush()
+            db.add(NotebookPage(notebook_id=nb.id, page_id=page.id, page_number=number))
+            made.append((nb, page))
+    db.flush()
+    return made
+
+
+def test_first_sync_query_count_is_constant(client_user, db, db_engine):
+    client, user = client_user
+    folder = _add_notebook(db, user, "Folder", [], document_type="folder")
+    folder.full_path = "Folder"
+    _seed_first_sync(db, user, folder, notebooks=1, pages_each=31)
+    _seed_recent(db, user, folder, notebooks=1, pages_each=5, step=DAILY)
+    db.commit()
+    url = f"{API}/pages/recent?folder={folder.notebook_uuid}&today_start=2026-12-01T00:00:00Z&limit=50"
+
+    with count_statements(db_engine) as few:
+        body = client.get(url).json()
+    assert len(body["items"]) == 5
+    assert body["first_sync"]["pages"] == 31
+    assert len(body["first_sync"]["notebooks"]) == 1
+
+    burst = _seed_first_sync(db, user, folder, notebooks=15, pages_each=4)
+    made = _seed_recent(db, user, folder, notebooks=9, pages_each=4, offset=1000, step=DAILY)
+    seen = set()
+    for nb, page in burst + made:
+        _sync_record(db, user, "notion", "page_text", nb, page)
+        if nb.id not in seen and len(seen) % 2 == 0:
+            _sync_record(db, user, "obsidian", "notebook", nb)
+        seen.add(nb.id)
+    db.commit()
+
+    with count_statements(db_engine) as many:
+        body = client.get(url).json()
+    assert len(body["items"]) == 41
+    assert body["first_sync"]["pages"] == 31 + 15 * 4
+    assert len(body["first_sync"]["notebooks"]) == 16
+    assert any(n["sent_to"] for n in body["first_sync"]["notebooks"])
+
+    assert len(many) == len(few), (len(few), len(many))
+    # auth user, folder, minimum, window count, items, destinations, today count, summary, summary destinations
+    assert len(many) <= 9

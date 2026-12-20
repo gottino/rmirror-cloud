@@ -5,6 +5,11 @@ from datetime import UTC, date, datetime
 from pydantic import BaseModel, field_serializer
 
 
+def _utc_z(value: datetime) -> str:
+    aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    return aware.strftime("%Y-%m-%dT%H:%M:%S.%f").rstrip("0").rstrip(".") + "Z"
+
+
 class RecentPage(BaseModel):
     id: int
     page_number: int
@@ -21,12 +26,35 @@ class RecentPage(BaseModel):
 
     @field_serializer("arrived_at")
     def _serialize_arrived_at(self, value: datetime) -> str:
-        aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-        return aware.strftime("%Y-%m-%dT%H:%M:%S.%f").rstrip("0").rstrip(".") + "Z"
+        return _utc_z(value)
+
+
+class FirstSyncNotebook(BaseModel):
+    notebook_id: int
+    notebook_uuid: str
+    name: str
+    pages: int
+    transcribed: int
+    waiting: int  # pending_quota
+    sent_to: list[str]
+    arrived_at: datetime  # latest arrival in the window; UTC
+
+    @field_serializer("arrived_at")
+    def _serialize_arrived_at(self, value: datetime) -> str:
+        return _utc_z(value)
 
 
 class FirstSync(BaseModel):
-    """Filled in by the first-sync summary (Task 2)."""
+    """What the account's first big sync brought in, one row per notebook."""
+
+    started_at: datetime
+    ended_at: datetime
+    pages: int
+    notebooks: list[FirstSyncNotebook]  # latest arrival first
+
+    @field_serializer("started_at", "ended_at")
+    def _serialize_bounds(self, value: datetime) -> str:
+        return _utc_z(value)
 
 
 class RecentPagesResponse(BaseModel):

@@ -9,19 +9,24 @@ runs however many pages or notebooks there are.
 
 import base64
 import binascii
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, and_, false, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, false, func, or_, select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import Select
 
 from app.models.notebook import Notebook
 from app.models.notebook_page import NotebookPage
 from app.models.page import Page
-from app.schemas.recent_pages import RecentPage, RecentPagesResponse
-from app.services.destinations import PageRef, page_destinations
+from app.schemas.recent_pages import FirstSync, FirstSyncNotebook, RecentPage, RecentPagesResponse
+from app.services.destinations import PageRef, notebook_destinations, page_destinations
 
 DEFAULT_LIMIT = 30
 MAX_LIMIT = 50
+FIRST_SYNC_MIN_PAGES = 30  # more than this many pages in the window is a first sync
+FIRST_SYNC_WINDOW = timedelta(hours=24)
+
+_ARRIVED = func.coalesce(Page.ocr_completed_at, Page.updated_at)
 
 
 class InvalidCursor(ValueError):  # noqa: N818 - named by the API contract
@@ -61,6 +66,90 @@ def folder_notebook_filter(db: Session, user_id: int, folder_uuid: str) -> Colum
     return or_(*conditions)
 
 
+def _live_scope(user_id: int) -> list[ColumnElement[bool]]:
+    return [
+        Notebook.user_id == user_id,
+        Notebook.deleted == False,  # noqa: E712
+        Page.removed_at.is_(None),
+    ]
+
+
+def _pages_from() -> Select:
+    return (
+        select()
+        .select_from(Page)
+        .join(NotebookPage, NotebookPage.page_id == Page.id)
+        .join(Notebook, Notebook.id == NotebookPage.notebook_id)
+    )
+
+
+def first_sync_window(db: Session, user_id: int) -> tuple[datetime, datetime] | None:
+    """(started_at, ended_at) of the account's first sync, or None.
+
+    The first sync is the burst of more than FIRST_SYNC_MIN_PAGES live pages
+    that arrived within FIRST_SYNC_WINDOW of the user's earliest arrival, over
+    every live notebook (no folder). ended_at is the last arrival inside the
+    window. Two statements: the minimum, then the count and last arrival.
+    """
+    scope = _live_scope(user_id)
+    started_at = db.execute(_pages_from().add_columns(func.min(_ARRIVED)).where(*scope)).scalar_one()
+    if started_at is None:
+        return None
+    count, ended_at = db.execute(
+        _pages_from()
+        .add_columns(func.count(), func.max(_ARRIVED))
+        .where(*scope, _ARRIVED <= started_at + FIRST_SYNC_WINDOW)
+    ).one()
+    if count <= FIRST_SYNC_MIN_PAGES:
+        return None
+    return started_at, ended_at
+
+
+def _first_sync_summary(
+    db: Session,
+    user_id: int,
+    scope: list[ColumnElement[bool]],
+    window: tuple[datetime, datetime],
+) -> FirstSync:
+    started_at, ended_at = window
+    latest = func.max(_ARRIVED)
+    rows = db.execute(
+        _pages_from()
+        .add_columns(
+            Notebook.id,
+            Notebook.notebook_uuid,
+            Notebook.visible_name,
+            func.count().label("pages"),
+            func.coalesce(func.sum(case((Page.ocr_status == "completed", 1), else_=0)), 0).label("transcribed"),
+            func.coalesce(func.sum(case((Page.ocr_status == "pending_quota", 1), else_=0)), 0).label("waiting"),
+            latest.label("arrived"),
+        )
+        .where(*scope, _ARRIVED >= started_at, _ARRIVED <= ended_at)
+        .group_by(Notebook.id, Notebook.notebook_uuid, Notebook.visible_name)
+        .order_by(latest.desc(), Notebook.id.desc())
+    ).all()
+    sent_to = notebook_destinations(db, user_id, [r.notebook_uuid for r in rows])
+    notebooks = [
+        FirstSyncNotebook(
+            notebook_id=r.id,
+            notebook_uuid=r.notebook_uuid,
+            name=r.visible_name,
+            pages=r.pages,
+            transcribed=r.transcribed,
+            waiting=r.waiting,
+            sent_to=sent_to.get(r.notebook_uuid, []),
+            arrived_at=r.arrived,
+        )
+        for r in rows
+    ]
+    return FirstSync(
+        started_at=started_at,
+        ended_at=ended_at,
+        pages=sum(n.pages for n in notebooks),
+        notebooks=notebooks,
+    )
+
+
 def recent_pages(
     db: Session,
     user_id: int,
@@ -71,14 +160,11 @@ def recent_pages(
     today_start: datetime | None,
 ) -> RecentPagesResponse:
     """today_start is naive UTC."""
-    arrived = func.coalesce(Page.ocr_completed_at, Page.updated_at)
-    scope = [
-        Notebook.user_id == user_id,
-        Notebook.deleted == False,  # noqa: E712
-        Page.removed_at.is_(None),
-    ]
+    arrived = _ARRIVED
+    scope = _live_scope(user_id)
     if folder:
         scope.append(folder_notebook_filter(db, user_id, folder))
+    sync_window = first_sync_window(db, user_id)
 
     stmt = (
         select(
@@ -101,6 +187,9 @@ def recent_pages(
         .join(Notebook, Notebook.id == NotebookPage.notebook_id)
         .where(*scope)
     )
+    if sync_window is not None:
+        # The first sync is summarised, not streamed.
+        stmt = stmt.where(arrived > sync_window[1])
     if cursor is not None:
         cursor_arrived, cursor_id = decode_cursor(cursor)
         stmt = stmt.where(
@@ -146,4 +235,10 @@ def recent_pages(
             .where(*scope, arrived >= today_start)
         ).scalar_one()
 
-    return RecentPagesResponse(items=items, next_cursor=next_cursor, today_count=today_count)
+    first_sync = None
+    if sync_window is not None and next_cursor is None:
+        first_sync = _first_sync_summary(db, user_id, scope, sync_window)
+
+    return RecentPagesResponse(
+        items=items, next_cursor=next_cursor, today_count=today_count, first_sync=first_sync
+    )
