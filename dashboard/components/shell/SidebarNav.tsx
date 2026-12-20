@@ -9,6 +9,8 @@ import type { NotebookTreeNode } from '@/lib/api';
 import { folderFilter } from '@/lib/folders';
 import { useQuota } from '@/lib/quota-context';
 import { useAgentStatus } from '@/lib/useAgentStatus';
+import { useConnections } from '@/lib/useConnections';
+import { connectedCount, sidebarPlaces } from '@/lib/connections';
 import { describeAgentActivity } from '@/lib/agentActivity';
 import { isDevAuthMode } from '@/lib/useApiToken';
 import { SETUP_WIZARD_HREF } from '@/components/AgentStatusPanel';
@@ -46,7 +48,11 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
   const { quota } = useQuota();
   const isDevelopmentMode = isDevAuthMode()
     && typeof window !== 'undefined' && window.location.hostname === 'localhost';
-  const agentStatus = useAgentStatus({ enabled: !!(isDevelopmentMode || isSignedIn), pollMs: 60000 });
+  const signedIn = !!(isDevelopmentMode || isSignedIn);
+  const agentStatus = useAgentStatus({ enabled: signedIn, pollMs: 60000 });
+  const { states: connections } = useConnections(signedIn);
+  const places = connections ? sidebarPlaces(connections) : null;
+  const connectionCount = connections ? connectedCount(connections) : 0;
 
   const model = useMemo(
     () => (filter ? folderFilter(filter.tree, filter.path) : null),
@@ -174,10 +180,39 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
           className={itemClass(pathname.startsWith('/integrations'))}
         >
           Connections
+          {connectionCount > 0 && <span className={countClass}>{connectionCount}</span>}
         </Link>
       </div>
 
       <div className="mt-auto px-2.5 text-[13px]">
+        {places && (
+          <div className="mb-4">
+            <h3 className="mb-1.5 text-[13px] font-normal text-muted-foreground">Where your pages go</h3>
+            <ul className="flex flex-col gap-1">
+              {places.length === 0 ? (
+                <li className="text-muted-foreground">Nothing connected yet</li>
+              ) : (
+                places.map(({ name, reconnect }) => (
+                  <li key={name} className="flex items-baseline justify-between gap-2.5">
+                    <span className="text-foreground">{name}</span>
+                    {reconnect ? (
+                      <Link
+                        href="/integrations"
+                        onClick={onNavigate}
+                        className="font-semibold text-status-wait underline underline-offset-[3px]"
+                      >
+                        Reconnect
+                      </Link>
+                    ) : (
+                      <span className="text-muted-foreground">Up to date</span>
+                    )}
+                  </li>
+                ))
+              )}
+            </ul>
+          </div>
+        )}
+
         {quota && (
           <p className="text-muted-foreground" data-testid="quota-line">
             {limited

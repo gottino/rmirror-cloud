@@ -30,6 +30,11 @@ vi.mock('../../../lib/useAgentStatus', () => ({
     onboarding_state: 'agent_connected',
   }),
 }));
+const connections = vi.hoisted(() => ({ value: { data: null, states: null as unknown, loading: false, error: null, reload: async () => {} } }));
+vi.mock('../../../lib/useConnections', () => ({
+  useConnections: () => connections.value,
+  invalidateConnections: () => {},
+}));
 vi.mock('../../../components/UserMenu', () => ({
   default: () => <button type="button">Account</button>,
 }));
@@ -65,7 +70,19 @@ function renderShell(path: string[] = [], extra: { search?: boolean; busy?: bool
 }
 
 describe('AppShell', () => {
-  beforeEach(() => { pathname.value = '/dashboard'; });
+  beforeEach(() => {
+    pathname.value = '/dashboard';
+    connections.value = { data: null, states: null, loading: false, error: null, reload: async () => {} };
+  });
+
+  const phases = (p: Partial<Record<'notion' | 'obsidian' | 'todoist' | 'ntodos', 'off' | 'half' | 'on' | 'broken'>>) => {
+    const all = { notion: 'off', obsidian: 'off', todoist: 'off', ntodos: 'off', ...p } as Record<string, string>;
+    connections.value = {
+      ...connections.value,
+      data: {} as never,
+      states: Object.fromEntries(Object.entries(all).map(([key, phase]) => [key, { key, phase, lastSent: null }])),
+    };
+  };
 
   it('choosing a folder calls onChange with the longer path', () => {
     const { onChange } = renderShell();
@@ -167,6 +184,52 @@ describe('AppShell', () => {
     expect(within(nav).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '18');
     expect(within(nav).getByText('Mac app connected')).toBeInTheDocument();
     expect(within(nav).getByRole('button', { name: 'Account' })).toBeInTheDocument();
+  });
+
+  it('lists where pages go with their state', () => {
+    phases({ notion: 'broken', obsidian: 'on' });
+    renderShell();
+    const nav = document.getElementById('app-nav')!;
+    expect(within(nav).getByRole('heading', { name: 'Where your pages go' })).toBeInTheDocument();
+    const items = within(nav).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(within(items[0]).getByText('Notion')).toBeInTheDocument();
+    const reconnect = within(items[0]).getByRole('link', { name: 'Reconnect' });
+    expect(reconnect).toHaveAttribute('href', '/integrations');
+    expect(reconnect.className).toContain('text-status-wait');
+    expect(within(items[1]).getByText('Obsidian')).toBeInTheDocument();
+    expect(within(items[1]).getByText('Up to date')).toBeInTheDocument();
+    expect(within(items[1]).getByText('Up to date').className).not.toContain('text-status-sent');
+  });
+
+  it('says nothing is connected yet', () => {
+    phases({});
+    renderShell();
+    const nav = document.getElementById('app-nav')!;
+    expect(within(nav).getByRole('heading', { name: 'Where your pages go' })).toBeInTheDocument();
+    expect(within(nav).getByText('Nothing connected yet')).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Connections' })).toBeInTheDocument();
+  });
+
+  it('renders nothing about where pages go until the first load returns, or when it fails', () => {
+    renderShell();
+    expect(screen.queryByText('Where your pages go')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nothing connected yet')).not.toBeInTheDocument();
+    connections.value = { ...connections.value, error: 'boom' } as never;
+    renderShell();
+    expect(screen.queryByText('Where your pages go')).not.toBeInTheDocument();
+  });
+
+  it('shows the number of connections', () => {
+    phases({ notion: 'on', obsidian: 'on', todoist: 'broken' });
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Connections 3' })).toBeInTheDocument();
+  });
+
+  it('shows no number when nothing is connected', () => {
+    phases({});
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Connections' })).toBeInTheDocument();
   });
 
   it('shows a spinner and aria-busy on the search field while a search is in flight', () => {
