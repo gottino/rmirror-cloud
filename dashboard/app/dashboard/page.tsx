@@ -30,13 +30,14 @@ import { NotebookCards } from '@/components/library/NotebookCards';
 import { NotebookList } from '@/components/library/NotebookList';
 
 const SEARCH_PAGE_SIZE = 20;
+const OWN_WRITE_TIMEOUT_MS = 2000;
 
 // The same type as the h1 of SearchView, so the lead does not jump between states
 const searchLeadClass =
   'mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]';
 
 function DashboardContent() {
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const getToken = useApiToken();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -63,9 +64,16 @@ function DashboardContent() {
   const debounceTimer = useRef<NodeJS.Timeout>();
   // The key (query, range, folder) of the search last started from the URL; null when none
   const lastSearchKey = useRef<string | null>(null);
-  // ?q= values this page wrote that the router has not shown back yet (value -> count). A URL that
-  // arrives late with one of them is the page's own and must not overwrite what is being typed.
-  const pendingWrites = useRef(new Map<string, number>());
+  // The latest ?q= this page wrote while the router has not shown it yet (null: nothing in flight).
+  // While set, the field is authoritative and only this value may start a search; it is cleared when
+  // the URL shows it, or after OWN_WRITE_TIMEOUT_MS in case the router dropped it.
+  const ownWrite = useRef<string | null>(null);
+  const ownWriteTimer = useRef<ReturnType<typeof setTimeout>>();
+  const clearOwnWrite = useCallback(() => {
+    if (ownWriteTimer.current) clearTimeout(ownWriteTimer.current);
+    ownWrite.current = null;
+  }, []);
+  useEffect(() => () => { if (ownWriteTimer.current) clearTimeout(ownWriteTimer.current); }, []);
   // Incremented per new search so a late "load more" for an old query is dropped
   const searchGeneration = useRef(0);
   // Parameters of the search currently shown, reused by "load more"
@@ -148,7 +156,9 @@ function DashboardContent() {
     if ('query' in changes) {
       const written = changes.query ?? '';
       if (written !== (params.get('q') ?? '')) {
-        pendingWrites.current.set(written, (pendingWrites.current.get(written) ?? 0) + 1);
+        ownWrite.current = written;
+        if (ownWriteTimer.current) clearTimeout(ownWriteTimer.current);
+        ownWriteTimer.current = setTimeout(() => { ownWrite.current = null; }, OWN_WRITE_TIMEOUT_MS);
       }
       set('q', changes.query);
     }
@@ -291,16 +301,14 @@ function DashboardContent() {
 
   // Back / forward and deep links: show the query from a URL this page did not write
   useEffect(() => {
-    const pending = pendingWrites.current.get(urlQuery) ?? 0;
-    if (pending > 0) {
-      if (pending === 1) pendingWrites.current.delete(urlQuery);
-      else pendingWrites.current.set(urlQuery, pending - 1);
+    if (ownWrite.current !== null) {
+      // The page's own latest write is in flight: the field stays as typed
+      if (urlQuery === ownWrite.current) clearOwnWrite();
       return;
     }
-    // Not one of ours: back / forward or a link
-    pendingWrites.current.clear();
+    // Not ours: back / forward or a link
     setSearchQuery(urlQuery);
-  }, [urlQuery]);
+  }, [urlQuery, clearOwnWrite]);
 
   // The one place a search starts: when q, range or the resolved folder of the URL changes
   const searchFolderUuid = currentFolderPath[currentFolderPath.length - 1];
@@ -313,6 +321,8 @@ function DashboardContent() {
     }
     // Not before sign-in is ready: the key below would lock a search that failed for want of a token
     if (!effectiveIsSignedIn || folderPending) return;
+    // An older URL of the page's own arriving late must not start a search for the older text
+    if (ownWrite.current !== null && urlQuery !== ownWrite.current) return;
     const key = JSON.stringify([urlQuery, dateRange, searchFolderUuid ?? null]);
     if (key === lastSearchKey.current) return;
     lastSearchKey.current = key;
@@ -345,7 +355,9 @@ function DashboardContent() {
   );
 
   // A search is active from the first render of a ?q= deep link
-  const searchActive = urlQuery.length >= 2;
+  // (Signed out, the middleware sends the visitor away; show nothing search-specific meanwhile)
+  const signedOut = isLoaded && !effectiveIsSignedIn;
+  const searchActive = urlQuery.length >= 2 && !signedOut;
   const content = homeContent({
     isSearchMode: searchActive,
     hasResults: searchResults !== null,

@@ -7,6 +7,7 @@ const h = vi.hoisted(() => {
     getToken: vi.fn(),
     params: new URLSearchParams(),
     signedIn: true,
+    loaded: true,
     searchNotebooks: vi.fn(),
     listeners: new Set<() => void>(),
     // A stable router, like Next's; replace applies the URL and re-renders the page
@@ -29,7 +30,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@clerk/nextjs', () => ({
-  useAuth: () => ({ isSignedIn: h.signedIn, isLoaded: true, userId: 'user_mock_id', getToken: vi.fn() }),
+  useAuth: () => ({ isSignedIn: h.signedIn, isLoaded: h.loaded, userId: 'user_mock_id', getToken: vi.fn() }),
   useUser: () => ({ user: { id: 'user_mock_id', emailAddresses: [] }, isLoaded: true, isSignedIn: h.signedIn }),
 }));
 
@@ -118,6 +119,7 @@ describe('home page search', () => {
     vi.clearAllMocks();
     h.router.replace.mockImplementation((url: string) => h.navigate(url));
     h.signedIn = true;
+    h.loaded = true;
     h.getToken.mockResolvedValue('tok');
     h.searchNotebooks.mockResolvedValue(response());
     setParams('');
@@ -258,6 +260,7 @@ describe('home page search', () => {
 
   it('waits for sign-in before searching a ?q= deep link, then searches once', async () => {
     h.signedIn = false;
+    h.loaded = false;
     h.getToken.mockResolvedValue(null);
     setParams('q=oak');
     render(<Harness />);
@@ -267,6 +270,7 @@ describe('home page search', () => {
     expect(screen.queryByRole('alert')).toBeNull();
 
     h.signedIn = true;
+    h.loaded = true;
     h.getToken.mockResolvedValue('tok');
     act(() => h.listeners.forEach((l) => l()));
     expect(await screen.findByText('Page 4')).toBeInTheDocument();
@@ -297,27 +301,101 @@ describe('home page search', () => {
     expect(window.location.search).toContain('range=month');
   });
 
-  it('never shows an older ?q= of its own again while URLs arrive late and out of step', async () => {
+  describe('the field and a lagging URL', () => {
+    const typeAndWait = async (input: HTMLElement, value: string, ms = 400) => {
+      fireEvent.change(input, { target: { value } });
+      await act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+    };
+    const lateRouter = () => {
+      const queued: string[] = [];
+      h.router.replace.mockImplementation((url: string) => { queued.push(url); });
+      return queued;
+    };
+    const land = (url: string) => act(async () => { h.navigate(url); });
+    const searchedFor = () => h.searchNotebooks.mock.calls.map((c) => c[1]);
+
+    it('(a) a dropped replace: only the latest write lands, then an external ?q= is adopted and searched once', async () => {
+      render(<Harness />);
+      await screen.findByRole('heading', { name: 'Next Steps' });
+      const queued = lateRouter();
+      const input = screen.getByRole('searchbox', { name: 'Search' });
+      await typeAndWait(input, 'oak');
+      await typeAndWait(input, 'oaks');
+      expect(queued).toHaveLength(2);
+
+      await land(queued[1]);
+      expect(input).toHaveValue('oaks');
+      await settle();
+      expect(searchedFor()).toEqual(['oaks']);
+
+      await land('/dashboard?q=oak');
+      await settle();
+      expect(input).toHaveValue('oak');
+      expect(searchedFor()).toEqual(['oaks', 'oak']);
+    });
+
+    it('(b) an older URL of its own arriving while the newer is in flight changes nothing and starts no search', async () => {
+      render(<Harness />);
+      await screen.findByRole('heading', { name: 'Next Steps' });
+      const queued = lateRouter();
+      const input = screen.getByRole('searchbox', { name: 'Search' });
+      await typeAndWait(input, 'oak');
+      await typeAndWait(input, 'oaks');
+
+      await land(queued[0]);
+      await settle();
+      expect(input).toHaveValue('oaks');
+      expect(h.searchNotebooks).not.toHaveBeenCalled();
+
+      await land(queued[1]);
+      await settle();
+      expect(input).toHaveValue('oaks');
+      expect(searchedFor()).toEqual(['oaks']);
+    });
+
+    it('(c) clearing, then typing a new query before the clearing URL lands, loses nothing', async () => {
+      setParams('q=oak');
+      render(<Harness />);
+      await screen.findByRole('tab', { name: 'Any time' });
+      await settle();
+      h.searchNotebooks.mockClear();
+      const queued = lateRouter();
+      const input = screen.getByRole('searchbox', { name: 'Search' });
+      fireEvent.change(input, { target: { value: '' } });
+      await typeAndWait(input, 'pine');
+      expect(queued).toHaveLength(2);
+
+      await land(queued[0]);
+      await settle();
+      expect(input).toHaveValue('pine');
+      await land(queued[1]);
+      await settle();
+      expect(input).toHaveValue('pine');
+      expect(searchedFor()).toEqual(['pine']);
+    });
+
+    it('(d) a write that never lands is given up after the timeout, then an external change is adopted', async () => {
+      render(<Harness />);
+      await screen.findByRole('heading', { name: 'Next Steps' });
+      lateRouter();
+      const input = screen.getByRole('searchbox', { name: 'Search' });
+      await typeAndWait(input, 'oaks');
+      await land('/dashboard?q=pine');
+      expect(input).toHaveValue('oaks');
+
+      await act(async () => { await new Promise((r) => setTimeout(r, 2100)); });
+      await land('/dashboard?q=oak');
+      expect(input).toHaveValue('oak');
+    });
+  });
+
+  it('shows nothing search-specific for a ?q= link when sign-in resolves to signed out', async () => {
+    h.signedIn = false;
+    setParams('q=oak');
     render(<Harness />);
-    await screen.findByRole('heading', { name: 'Next Steps' });
-    const queued: string[] = [];
-    h.router.replace.mockImplementation((url: string) => { queued.push(url); });
-    const input = screen.getByRole('searchbox', { name: 'Search' });
-    fireEvent.change(input, { target: { value: 'oak' } });
-    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
-    fireEvent.change(input, { target: { value: 'oaks' } });
-    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
-    expect(queued).toHaveLength(2);
-
-    // The newer URL arrives first, the older one afterwards
-    await act(async () => { h.navigate(queued[1]); });
-    expect(input).toHaveValue('oaks');
-    await act(async () => { h.navigate(queued[0]); });
-    expect(input).toHaveValue('oaks');
-
-    // A change the page did not write (back / forward) does update the field
-    await act(async () => { h.navigate('/dashboard?q=pine'); });
-    expect(input).toHaveValue('pine');
+    await settle();
+    expect(screen.queryByRole('heading', { name: 'Searching…' })).toBeNull();
+    expect(h.searchNotebooks).not.toHaveBeenCalled();
   });
 
   it('typing and emptying the field within the debounce time starts no search', async () => {
