@@ -19,7 +19,7 @@ export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps)
       {groups.map((group) => {
         const shown = visibleNotebooks(group.notebooks, expanded.has(group.label));
         return (
-          <section key={group.label}>
+          <section key={group.label} className="mt-10 first:mt-0">
             <GroupHeading label={group.label} count={group.notebooks.length} />
             <div className="border-t border-border">
               {shown.map((n) => {
