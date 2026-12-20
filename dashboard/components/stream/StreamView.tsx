@@ -60,9 +60,15 @@ export function StreamView({ folder, folderName }: { folder: string | null; fold
   );
 
   if (!loaded) {
-    if (error) return <div className="max-w-[860px]">{retry}</div>;
+    if (error) return (
+      <div className="max-w-[860px]">
+        <h1 className="sr-only">Recent pages</h1>
+        {retry}
+      </div>
+    );
     return (
       <div role="status" aria-label="Loading pages" aria-busy="true" className="max-w-[860px]">
+        <h1 className="sr-only">Recent pages</h1>
         <Skeleton className="mb-3 h-11 w-2/3 max-w-md" />
         <Skeleton className="mb-10 h-5 w-1/2 max-w-sm" />
         {[0, 1, 2].map((i) => (

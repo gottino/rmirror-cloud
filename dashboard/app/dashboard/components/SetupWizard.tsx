@@ -256,9 +256,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                 <Monitor className="w-8 h-8 text-primary" />
               )}
             </div>
-            <h2 className="text-2xl font-bold mb-3 text-foreground">
+            <h1 className="text-2xl font-bold mb-3 text-foreground">
               {agentConnected ? 'Mac connected' : 'Install rMirror for Mac'}
-            </h2>
+            </h1>
             <p className={cn('text-base mb-6', agentConnected ? 'text-success' : 'text-muted-foreground')}>
               {agentConnected
                 ? 'rMirror is running and connected to your account.'
@@ -409,9 +409,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 bg-terracotta-light">
               <FolderOpen className="w-8 h-8 text-primary" />
             </div>
-            <h2 className="text-2xl font-bold mb-3 text-foreground">
+            <h1 className="text-2xl font-bold mb-3 text-foreground">
               Sync your first notebooks
-            </h2>
+            </h1>
             <p className="text-base mb-6 text-muted-foreground">
               In the rMirror window on your Mac, press the button under the suggested notebooks. It reads like
               &quot;Sync 3 notebooks (23 pages)&quot;. Can&apos;t see the window? Click the rMirror icon in the
@@ -512,9 +512,9 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-6 bg-sage-green-light">
               <CheckCircle className="w-8 h-8 text-success" />
             </div>
-            <h2 className="text-2xl font-bold mb-3 text-foreground">
+            <h1 className="text-2xl font-bold mb-3 text-foreground">
               You&apos;re All Set!
-            </h2>
+            </h1>
             <p className="text-base mb-8 text-muted-foreground">
               <strong className="text-foreground">{arrived.name}</strong> has arrived.{' '}
               {arrived.pendingQuotaPages > 0

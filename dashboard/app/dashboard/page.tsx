@@ -31,6 +31,10 @@ import { NotebookList } from '@/components/library/NotebookList';
 
 const SEARCH_PAGE_SIZE = 20;
 
+// The same type as the h1 of SearchView, so the lead does not jump between states
+const searchLeadClass =
+  'mb-2 font-display text-[32px] font-bold leading-none tracking-[-0.035em] text-foreground sm:text-[44px]';
+
 function DashboardContent() {
   const { isSignedIn } = useAuth();
   const getToken = useApiToken();
@@ -38,7 +42,8 @@ function DashboardContent() {
   const searchParams = useSearchParams();
   // "Set up the Mac app" in the sidebar opens the wizard even when notebooks exist
   const setupRequested = searchParams.get('setup') === '1';
-  const [searchQuery, setSearchQuery] = useState('');
+  // The text in the sidebar field. ?q= is the source of truth for the search itself.
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') ?? '');
   // The library view lives in the URL (?view=cards|list); no value is the Stream
   const view: LibraryView = parseView(searchParams.get('view'));
   const [showQuotaModal, setShowQuotaModal] = useState(false);
@@ -51,11 +56,15 @@ function DashboardContent() {
   const [searchResults, setSearchResults] = useState<SearchResponse | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchLoadingMore, setSearchLoadingMore] = useState(false);
-  const [isSearchMode, setIsSearchMode] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
-  const [dateRange, setDateRange] = useState<SearchRange>(() => parseRange(searchParams.get('range')));
+  // ?q=, ?range= and ?folder= decide what is searched; the effect below runs it once per change
+  const urlQuery = searchParams.get('q') ?? '';
+  const dateRange: SearchRange = parseRange(searchParams.get('range'));
   const debounceTimer = useRef<NodeJS.Timeout>();
-  const initializedFromUrl = useRef(false);
+  // The key (query, range, folder) of the search last started from the URL; null when none
+  const lastSearchKey = useRef<string | null>(null);
+  // The ?q= value this page wrote last, so the input is only synced from URLs it did not write
+  const writtenQuery = useRef(searchParams.get('q') ?? '');
   // Incremented per new search so a late "load more" for an old query is dropped
   const searchGeneration = useRef(0);
   // Parameters of the search currently shown, reused by "load more"
@@ -135,7 +144,10 @@ function DashboardContent() {
     // Read the live URL, not the render's searchParams: a debounced call must not undo a later change
     const params = new URLSearchParams(window.location.search);
     const set = (key: string, value: string | undefined) => (value ? params.set(key, value) : params.delete(key));
-    if ('query' in changes) set('q', changes.query);
+    if ('query' in changes) {
+      writtenQuery.current = changes.query ?? '';
+      set('q', changes.query);
+    }
     if ('range' in changes) set('range', changes.range && changes.range !== 'any' ? changes.range : undefined);
     if (changes.folderPath) set('folder', changes.folderPath[changes.folderPath.length - 1]);
 
@@ -152,13 +164,23 @@ function DashboardContent() {
     updateUrlParams({ folderPath: [] });
   }, [loading, error, notebooksQuery.data, folderParam, currentFolderPath, updateUrlParams]);
 
-  // Execute search (extracted for reuse)
-  const executeSearch = useCallback(async (query: string, range?: SearchRange) => {
+  // Drop whatever a search has in flight or on screen: late responses are ignored from here on
+  const cancelSearch = useCallback(() => {
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    searchGeneration.current += 1;
+    lastSearchKey.current = null;
+    setSearchLoading(false);
+    setSearchLoadingMore(false);
+    setSearchFailed(false);
+    setSearchResults(null);
+  }, []);
+
+  // Run a search for the given URL state. Only the latest request may write state.
+  const executeSearch = useCallback(async (query: string, range: SearchRange, folderUuid: string | undefined) => {
     const generation = ++searchGeneration.current;
     setSearchLoading(true);
     setSearchFailed(false);
     setSearchLoadingMore(false);
-    setIsSearchMode(true);
 
     try {
       const token = await getToken();
@@ -166,19 +188,7 @@ function DashboardContent() {
       // Throwing ends in the failed state; returning here would leave "Searching…" up for good
       if (!token) throw new Error('No auth token available');
 
-      // Get current folder UUID for scoped search
-      const currentFolderUuid = currentFolderPath.length > 0
-        ? currentFolderPath[currentFolderPath.length - 1]
-        : undefined;
-
-      // Use provided range or current dateRange state
-      const effectiveRange = range ?? dateRange;
-
-      const searchParamsForQuery = {
-        query,
-        parentUuid: currentFolderUuid,
-        dateFrom: rangeStart(effectiveRange),
-      };
+      const searchParamsForQuery = { query, parentUuid: folderUuid, dateFrom: rangeStart(range) };
       const results = await searchNotebooks(token, query, {
         limit: SEARCH_PAGE_SIZE,
         parentUuid: searchParamsForQuery.parentUuid,
@@ -190,12 +200,13 @@ function DashboardContent() {
       trackEvent({ name: 'search_performed', data: { query_length: query.length, results: results.total_results } });
     } catch (err) {
       console.error('Search error:', err);
+      if (generation !== searchGeneration.current) return;
       setSearchResults(null);
-      if (generation === searchGeneration.current) setSearchFailed(true);
+      setSearchFailed(true);
     } finally {
-      setSearchLoading(false);
+      if (generation === searchGeneration.current) setSearchLoading(false);
     }
-  }, [getToken, currentFolderPath, dateRange]);
+  }, [getToken]);
 
   // Fetch the next page of search results (same query, folder and date filter)
   const loadMoreSearchResults = useCallback(async () => {
@@ -229,34 +240,26 @@ function DashboardContent() {
     }
   }, [getToken, searchResults, searchLoadingMore]);
 
-  const handleSearch = async (query: string) => {
-    // Clear previous timer
+  const handleSearch = (query: string) => {
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
     // Short queries: client-side filter only
     if (query.length < 2) {
-      setIsSearchMode(false);
-      setSearchResults(null);
       updateUrlParams({ query: '', range: 'any' });
       return;
     }
 
-    // Debounce API call by 300ms
-    debounceTimer.current = setTimeout(async () => {
-      updateUrlParams({ query, range: dateRange });
-      await executeSearch(query);
-    }, 300);
+    // Debounce: the URL change starts the search
+    debounceTimer.current = setTimeout(() => updateUrlParams({ query }), 300);
   };
 
   const clearSearch = () => {
+    cancelSearch();
     setSearchQuery('');
-    setDateRange('any');
-    setIsSearchMode(false);
-    setSearchResults(null);
     updateUrlParams({ query: '', range: 'any' });
   };
 
-  // Drops the folder filter; the folder-change effect below then runs the same query again
+  // Drops the folder filter; the URL change then runs the same query again, once
   const searchAllNotebooks = () => setCurrentFolderPath([]);
 
   const setView = (next: LibraryView) => {
@@ -266,14 +269,8 @@ function DashboardContent() {
     router.replace(`/dashboard?${params}`, { scroll: false });
   };
 
-  // Handle date range filter change
-  const handleDateRangeChange = (range: SearchRange) => {
-    setDateRange(range);
-    if (searchQuery.length >= 2) {
-      updateUrlParams({ query: searchQuery, range });
-      executeSearch(searchQuery, range);
-    }
-  };
+  // A date tab only changes the URL; the effect below searches
+  const handleDateRangeChange = (range: SearchRange) => updateUrlParams({ range });
 
   // The search field lives in the sidebar. Emptying it clears the search like the old clear button did.
   const onSidebarSearch = (query: string) => {
@@ -285,41 +282,28 @@ function DashboardContent() {
     handleSearch(query);
   };
 
-  // Restore search state from URL params (for back button navigation)
+  // Back / forward and deep links: show the query from a URL this page did not write
   useEffect(() => {
-    const urlQuery = searchParams.get('q') || '';
-    const urlRange = parseRange(searchParams.get('range'));
+    if (urlQuery === writtenQuery.current) return;
+    writtenQuery.current = urlQuery;
+    setSearchQuery(urlQuery);
+  }, [urlQuery]);
 
-    // Only restore if URL has search params and we haven't initialized yet
-    // or if URL params changed (back/forward navigation)
-    if (urlQuery && urlQuery.length >= 2) {
-      // Check if we need to restore (different from current state)
-      const needsRestore = urlQuery !== searchQuery || urlRange !== dateRange || !initializedFromUrl.current;
-
-      if (needsRestore) {
-        setSearchQuery(urlQuery);
-        setDateRange(urlRange);
-        executeSearch(urlQuery, urlRange);
-        initializedFromUrl.current = true;
-      }
-    } else if (!urlQuery && isSearchMode) {
-      // URL cleared but we're in search mode - clear search
-      setSearchQuery('');
-      setDateRange('any');
-      setIsSearchMode(false);
-      setSearchResults(null);
+  // The one place a search starts: when q, range or the resolved folder of the URL changes
+  const searchFolderUuid = currentFolderPath[currentFolderPath.length - 1];
+  // A ?folder= that the tree has not resolved yet (or that will be dropped) waits, so no unscoped request goes out
+  const folderPending = folderParam !== null && !searchFolderUuid && !error;
+  useEffect(() => {
+    if (urlQuery.length < 2) {
+      if (lastSearchKey.current !== null) cancelSearch();
+      return;
     }
-  }, [searchParams, executeSearch]);
-
-  // A search is scoped to the selected folder: search again when the folder changes
-  // (including when the tree arrives and resolves ?folder=)
-  const currentFolderUuid = currentFolderPath[currentFolderPath.length - 1] ?? null;
-  const previousFolderUuid = useRef(currentFolderUuid);
-  useEffect(() => {
-    if (previousFolderUuid.current === currentFolderUuid) return;
-    previousFolderUuid.current = currentFolderUuid;
-    if (isSearchMode && searchQuery.length >= 2) executeSearch(searchQuery);
-  }, [currentFolderUuid, isSearchMode, searchQuery, executeSearch]);
+    if (folderPending) return;
+    const key = JSON.stringify([urlQuery, dateRange, searchFolderUuid ?? null]);
+    if (key === lastSearchKey.current) return;
+    lastSearchKey.current = key;
+    void executeSearch(urlQuery, dateRange, searchFolderUuid);
+  }, [urlQuery, dateRange, searchFolderUuid, folderPending, executeSearch, cancelSearch]);
 
   // Derived tree data is memoised: the tree walk only reruns when the tree or
   // folder changes, and the filter/grouping only when the query changes, not
@@ -346,9 +330,8 @@ function DashboardContent() {
     [tree, currentFolderPath],
   );
 
-  // Name of the folder being filtered (last one in the path)
-  // A search is active from the first render of a ?q= deep link, before the restore effect runs
-  const searchActive = isSearchMode || (searchParams.get('q') ?? '').length >= 2;
+  // A search is active from the first render of a ?q= deep link
+  const searchActive = urlQuery.length >= 2;
   const content = homeContent({
     isSearchMode: searchActive,
     hasResults: searchResults !== null,
@@ -386,7 +369,7 @@ function DashboardContent() {
         <div className="flex-1 flex items-center justify-center px-4">
           <div className="text-center max-w-md">
             <div className="text-destructive-text text-5xl mb-4">✗</div>
-            <h2 className="text-2xl font-semibold mb-2">Error</h2>
+            <h1 className="text-2xl font-semibold mb-2">Error</h1>
             <p className="text-muted-foreground mb-6">{error}</p>
             <Button variant="primary" onClick={() => reloadNotebooks()}>
               Try Again
@@ -443,17 +426,18 @@ function DashboardContent() {
               onLoadMore={loadMoreSearchResults}
             />
           ) : content === 'searching' ? (
-            <p role="status" className="text-base text-muted-foreground sm:text-lg">Searching…</p>
+            <h1 className={searchLeadClass}>Searching…</h1>
           ) : content === 'search-error' ? (
-            <p role="alert" className="text-base text-status-wait sm:text-lg">
-              The search didn’t work.{' '}
-              <button type="button" onClick={clearSearch} className="underline underline-offset-4">
+            <div role="alert">
+              <h1 className={searchLeadClass}>The search didn’t work.</h1>
+              <button type="button" onClick={clearSearch} className="text-base text-foreground underline underline-offset-4 sm:text-lg">
                 Clear the search
               </button>
-            </p>
+            </div>
           ) : content === 'wizard' && onboardingLoading ? (
             // Wait for onboarding progress so the wizard starts at the right step
             <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4" aria-busy="true">
+              <h1 className="sr-only">Set up rMirror</h1>
               <Skeleton className="w-[280px] h-8" />
               <Skeleton className="w-[360px] h-[200px]" />
             </div>
@@ -554,6 +538,7 @@ function DashboardContent() {
 function LibrarySkeleton() {
   return (
     <main className="flex-1 overflow-y-auto px-6 py-8 lg:px-8" aria-busy="true">
+      <h1 className="sr-only">Loading notebooks</h1>
       <Skeleton className="mb-6 h-[30px] w-[260px]" />
       <Skeleton className="mb-3 h-4 w-[120px]" />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-3">

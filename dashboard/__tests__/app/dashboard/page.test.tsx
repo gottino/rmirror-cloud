@@ -1,15 +1,28 @@
+import { useReducer, useEffect } from 'react';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const h = vi.hoisted(() => ({
-  getToken: vi.fn(),
-  replace: vi.fn(),
-  params: new URLSearchParams(),
-  searchNotebooks: vi.fn(),
-}));
+const h = vi.hoisted(() => {
+  const state = {
+    getToken: vi.fn(),
+    params: new URLSearchParams(),
+    searchNotebooks: vi.fn(),
+    listeners: new Set<() => void>(),
+    // A stable router, like Next's; replace applies the URL and re-renders the page
+    router: { push: vi.fn(), refresh: vi.fn(), back: vi.fn(), forward: vi.fn(), prefetch: vi.fn(), replace: vi.fn() },
+    navigate: (url: string) => {
+      const qs = url.split('?')[1] ?? '';
+      state.params = new URLSearchParams(qs);
+      window.history.replaceState({}, '', url);
+      state.listeners.forEach((l) => l());
+    },
+  };
+  state.router.replace.mockImplementation((url: string) => state.navigate(url));
+  return state;
+});
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: h.replace, refresh: vi.fn(), back: vi.fn(), forward: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => h.router,
   usePathname: () => '/dashboard',
   useSearchParams: () => h.params,
 }));
@@ -44,14 +57,24 @@ vi.mock('@/lib/api', async (importOriginal) => {
       notion_connected_at: null, onboarding_dismissed: false, has_notebooks: true, has_ocr: false, has_notion: false,
     }),
     getLegalStatus: vi.fn().mockResolvedValue({ tos_accepted: true, privacy_accepted: true }),
-    getRecentPages: vi.fn().mockResolvedValue({ pages: [], first_sync: null }),
+    getRecentPages: vi.fn().mockResolvedValue({ items: [], next_cursor: null, today_count: 0, first_sync: null }),
   };
 });
 
 vi.mock('@/components/UserMenu', () => ({ default: () => <button type="button">Account</button> }));
-vi.mock('@/components/stream/StreamView', () => ({ StreamView: () => <p>stream</p> }));
 
 import Home from '../../../app/dashboard/page';
+import { getNotebooksTree, getOnboardingProgress } from '@/lib/api';
+
+// Re-renders the page whenever the mocked router applies a URL
+function Harness() {
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    h.listeners.add(bump);
+    return () => { h.listeners.delete(bump); };
+  }, []);
+  return <Home />;
+}
 
 const response = (over: Record<string, unknown> = {}) => ({
   query: 'oak',
@@ -67,45 +90,63 @@ const response = (over: Record<string, unknown> = {}) => ({
   }],
   ...over,
 });
+const empty = () => response({ results: [], total_results: 0 });
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
 
 const setParams = (qs: string) => {
   h.params = new URLSearchParams(qs);
   // updateUrlParams reads the live URL
   window.history.replaceState({}, '', qs ? `/dashboard?${qs}` : '/dashboard');
 };
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+const h1s = () => screen.queryAllByRole('heading', { level: 1 });
 
 describe('home page search', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    h.router.replace.mockImplementation((url: string) => h.navigate(url));
     h.getToken.mockResolvedValue('tok');
     h.searchNotebooks.mockResolvedValue(response());
     setParams('');
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
+  afterEach(() => { vi.useRealTimers(); });
 
-  it('shows the search view for a ?q= deep link on first render, with one h1 and no onboarding', async () => {
+  it('shows the search view for a ?q= deep link from the first render, once, without the checklist', async () => {
     setParams('q=oak&range=month');
-    render(<Home />);
+    render(<Harness />);
     // First render: a search is already active, so no library and no checklist flash
-    expect(screen.queryByText('stream')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Next Steps' })).toBeNull();
     expect(await screen.findByRole('heading', { level: 1, name: /1 page mentions/ })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.queryByText(/Get started|Set up/i, { selector: 'h3' })).toBeNull();
+    await waitFor(() => expect(getOnboardingProgress).toHaveBeenCalled());
+    await settle();
+    expect(screen.queryByRole('heading', { name: 'Next Steps' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Last month', selected: true })).toBeInTheDocument();
     expect(h.searchNotebooks).toHaveBeenCalledTimes(1);
     expect(h.searchNotebooks.mock.calls[0][1]).toBe('oak');
     expect(h.searchNotebooks.mock.calls[0][2].dateFrom).toBeTruthy();
   });
 
+  it('shows the checklist outside a search', async () => {
+    render(<Harness />);
+    expect(await screen.findByRole('heading', { name: 'Next Steps' })).toBeInTheDocument();
+  });
+
   it('renders matches without title or written_on as "Page N" with no date', async () => {
     setParams('q=oak');
-    render(<Home />);
+    render(<Harness />);
     expect(await screen.findByText('Page 4')).toBeInTheDocument();
   });
 
   it('ends in the failed state, not "Searching…", when a search runs without a token', async () => {
-    render(<Home />);
-    await screen.findByText('stream');
+    render(<Harness />);
+    await screen.findByRole('heading', { name: 'Next Steps' });
     h.getToken.mockResolvedValue(null);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'oak' } });
     expect(await screen.findByRole('alert', {}, { timeout: 2000 })).toHaveTextContent('The search didn’t work.');
@@ -113,38 +154,201 @@ describe('home page search', () => {
     expect(h.searchNotebooks).not.toHaveBeenCalled();
   });
 
-  it('shows "Searching…" while the request runs', async () => {
+  it('shows "Searching…" as the page heading while the request runs', async () => {
     h.searchNotebooks.mockReturnValue(new Promise(() => {}));
     setParams('q=oak');
-    render(<Home />);
-    expect(await screen.findByText('Searching…')).toBeInTheDocument();
-  });
-
-  it('"Search all notebooks" drops the folder from the URL and searches again without it', async () => {
-    setParams('q=oak&folder=folder-1');
-    h.searchNotebooks.mockResolvedValue(response({ results: [], total_results: 0 }));
-    const { rerender } = render(<Home />);
-    const button = await screen.findByRole('button', { name: 'Search all notebooks' });
-    // The tree resolves ?folder= after the first search, which then runs again scoped to the folder
-    await waitFor(() => expect(h.searchNotebooks.mock.calls.at(-1)![2].parentUuid).toBe('folder-1'));
-    const callsBefore = h.searchNotebooks.mock.calls.length;
-    h.searchNotebooks.mockResolvedValueOnce(response());
-    await act(async () => { fireEvent.click(button); });
-    const url = h.replace.mock.calls.at(-1)![0] as string;
-    expect(url).toContain('q=oak');
-    expect(url).not.toContain('folder=');
-    // The router applied the URL: the folder is gone, so the same query runs again unscoped
-    h.params = new URLSearchParams(url.split('?')[1]);
-    await act(async () => { rerender(<Home />); });
-    await waitFor(() => expect(h.searchNotebooks).toHaveBeenCalledTimes(callsBefore + 1));
-    expect(h.searchNotebooks.mock.calls.at(-1)![1]).toBe('oak');
-    expect(h.searchNotebooks.mock.calls.at(-1)![2].parentUuid).toBeUndefined();
+    render(<Harness />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Searching…' })).toBeInTheDocument();
   });
 
   it('shows the library, not the search view, for a one-character query', async () => {
     setParams('q=o');
-    render(<Home />);
-    await waitFor(() => expect(screen.getByText('stream')).toBeInTheDocument());
+    render(<Harness />);
+    expect(await screen.findByRole('heading', { name: 'Next Steps' })).toBeInTheDocument();
     expect(h.searchNotebooks).not.toHaveBeenCalled();
+  });
+
+  describe('one search per user action', () => {
+    it('runs a date tab change once and keeps the tab', async () => {
+      setParams('q=oak');
+      render(<Harness />);
+      await screen.findByRole('tab', { name: 'Any time', selected: true });
+      await settle();
+      expect(h.searchNotebooks).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Last week' }));
+      await settle();
+      expect(h.searchNotebooks).toHaveBeenCalledTimes(2);
+      expect(h.searchNotebooks.mock.calls[1][2].dateFrom).toBeTruthy();
+      expect(screen.getByRole('tab', { name: 'Last week', selected: true })).toBeInTheDocument();
+      expect(window.location.search).toContain('range=week');
+    });
+
+    it('runs a deep link with ?q= and ?folder= once, scoped, with no unscoped request first', async () => {
+      setParams('q=oak&folder=folder-1');
+      render(<Harness />);
+      await screen.findByRole('tab', { name: 'Any time' });
+      await settle();
+      expect(h.searchNotebooks).toHaveBeenCalledTimes(1);
+      expect(h.searchNotebooks.mock.calls[0][2].parentUuid).toBe('folder-1');
+    });
+
+    it('searches an unknown ?folder= unscoped once, after it is dropped', async () => {
+      setParams('q=oak&folder=gone');
+      render(<Harness />);
+      await screen.findByRole('tab', { name: 'Any time' });
+      await settle();
+      expect(h.searchNotebooks).toHaveBeenCalledTimes(1);
+      expect(h.searchNotebooks.mock.calls[0][2].parentUuid).toBeUndefined();
+    });
+
+    it('"Search all notebooks" drops the folder from the URL and searches again once, unscoped', async () => {
+      setParams('q=oak&folder=folder-1');
+      h.searchNotebooks.mockResolvedValue(empty());
+      render(<Harness />);
+      const button = await screen.findByRole('button', { name: 'Search all notebooks' });
+      await settle();
+      expect(h.searchNotebooks).toHaveBeenCalledTimes(1);
+
+      h.searchNotebooks.mockResolvedValue(response());
+      await act(async () => { fireEvent.click(button); });
+      await settle();
+      expect(h.searchNotebooks).toHaveBeenCalledTimes(2);
+      expect(h.searchNotebooks.mock.calls[1][1]).toBe('oak');
+      expect(h.searchNotebooks.mock.calls[1][2].parentUuid).toBeUndefined();
+      expect(window.location.search).toContain('q=oak');
+      expect(window.location.search).not.toContain('folder=');
+    });
+
+    it('runs a typed query once after the debounce', async () => {
+      render(<Harness />);
+      await screen.findByRole('heading', { level: 1 });
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'oak' } });
+      await screen.findByRole('tab', { name: 'Any time' }, { timeout: 2000 });
+      await settle();
+      expect(h.searchNotebooks).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('oak');
+    });
+  });
+
+  it('ignores a failure of an older request after a newer one succeeded', async () => {
+    const older = deferred<ReturnType<typeof response>>();
+    h.searchNotebooks.mockReturnValueOnce(older.promise).mockResolvedValue(response());
+    setParams('q=oak');
+    render(<Harness />);
+    await waitFor(() => expect(h.searchNotebooks).toHaveBeenCalledTimes(1));
+    act(() => h.navigate('/dashboard?q=oak&range=week'));
+    await screen.findByRole('tab', { name: 'Last week', selected: true });
+    expect(screen.getByRole('status')).toHaveTextContent('');
+
+    await act(async () => { older.reject(new Error('late failure')); });
+    await settle();
+    expect(screen.getByRole('tab', { name: 'Last week', selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Page 4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
+
+  it('typing and emptying the field within the debounce time starts no search', async () => {
+    render(<Harness />);
+    await screen.findByRole('heading', { name: 'Next Steps' });
+    vi.useFakeTimers();
+    const input = screen.getByRole('searchbox', { name: 'Search' });
+    fireEvent.change(input, { target: { value: 'oak' } });
+    fireEvent.change(input, { target: { value: '' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(h.searchNotebooks).not.toHaveBeenCalled();
+    expect(window.location.search).not.toContain('q=oak');
+  });
+
+  it('emptying the field ignores a response that is still on its way', async () => {
+    const pending = deferred<ReturnType<typeof response>>();
+    h.searchNotebooks.mockReturnValue(pending.promise);
+    setParams('q=oak');
+    render(<Harness />);
+    await screen.findByRole('heading', { level: 1, name: 'Searching…' });
+    expect(screen.getByRole('status')).toHaveTextContent('Searching');
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: '' } });
+    await act(async () => { pending.resolve(response()); });
+    await settle();
+    expect(screen.queryByText('Page 4')).toBeNull();
+    expect(window.location.search).not.toContain('q=');
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(await screen.findByRole('heading', { name: 'Next Steps' })).toBeInTheDocument();
+  });
+
+  it('has one live region whose text follows the busy state', async () => {
+    const pending = deferred<ReturnType<typeof response>>();
+    h.searchNotebooks.mockReturnValue(pending.promise);
+    setParams('q=oak');
+    render(<Harness />);
+    await screen.findByRole('heading', { level: 1, name: 'Searching…' });
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Searching');
+
+    await act(async () => { pending.resolve(response()); });
+    await screen.findByText('Page 4');
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
+
+  describe('exactly one h1 in every state', () => {
+    it('loading', async () => {
+      vi.mocked(getNotebooksTree).mockReturnValueOnce(new Promise(() => {}));
+      render(<Harness />);
+      expect(h1s()).toHaveLength(1);
+    });
+
+    it('error', async () => {
+      vi.mocked(getNotebooksTree).mockRejectedValueOnce(new Error('boom'));
+      render(<Harness />);
+      await screen.findByRole('heading', { level: 1, name: 'Error' });
+      expect(h1s()).toHaveLength(1);
+    });
+
+    it('stream', async () => {
+      render(<Harness />);
+      await screen.findByRole('heading', { name: 'Next Steps' });
+      await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading pages' })).toBeNull());
+      expect(h1s()).toHaveLength(1);
+    });
+
+    it.each(['cards', 'list'])('%s', async (view) => {
+      setParams(`view=${view}`);
+      render(<Harness />);
+      await screen.findByRole('heading', { level: 1, name: /notebooks/ });
+      expect(h1s()).toHaveLength(1);
+    });
+
+    it('wizard', async () => {
+      vi.mocked(getNotebooksTree).mockResolvedValueOnce({ tree: [], total: 0 });
+      render(<Harness />);
+      await screen.findByRole('heading', { level: 1, name: /Install rMirror for Mac|Mac connected|Sync your first notebooks/ });
+      expect(h1s()).toHaveLength(1);
+    });
+
+    it('searching', async () => {
+      h.searchNotebooks.mockReturnValue(new Promise(() => {}));
+      setParams('q=oak');
+      render(<Harness />);
+      await screen.findByRole('heading', { level: 1, name: 'Searching…' });
+      expect(h1s()).toHaveLength(1);
+    });
+
+    it('search-error', async () => {
+      h.searchNotebooks.mockRejectedValue(new Error('boom'));
+      setParams('q=oak');
+      render(<Harness />);
+      await screen.findByRole('heading', { level: 1, name: 'The search didn’t work.' });
+      expect(h1s()).toHaveLength(1);
+    });
+
+    it('search', async () => {
+      setParams('q=oak');
+      render(<Harness />);
+      await screen.findByRole('heading', { level: 1, name: /mention/ });
+      expect(h1s()).toHaveLength(1);
+    });
   });
 });

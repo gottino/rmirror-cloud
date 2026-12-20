@@ -92,15 +92,14 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
             className="w-full rounded-control border border-input bg-background py-[9px] pl-3 pr-9 text-body-sm [&::-webkit-search-cancel-button]:appearance-none text-foreground placeholder:text-muted-foreground"
           />
           {search.busy && (
-            <>
-              <Loader2
-                data-testid="search-spinner"
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground motion-safe:animate-spin"
-              />
-              <span role="status" className="sr-only">Searching</span>
-            </>
+            <Loader2
+              data-testid="search-spinner"
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground motion-safe:animate-spin"
+            />
           )}
+          {/* Always rendered: a live region must exist before its text changes to be announced */}
+          <span role="status" className="sr-only">{search.busy ? 'Searching' : ''}</span>
         </div>
       )}
 

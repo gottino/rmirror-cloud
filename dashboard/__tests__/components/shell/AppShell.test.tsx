@@ -185,9 +185,20 @@ describe('AppShell', () => {
     expect(spinner.getAttribute('class')).toContain('text-foreground');
   });
 
-  it('has no status element when idle', () => {
+  it('keeps its live region while idle, empty, so the next announcement is read', () => {
     renderShell();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('changes the live region text with the busy state', () => {
+    const { rerender } = render(
+      <AppShell search={{ value: 'oak', onChange: vi.fn(), busy: true }}><p /></AppShell>
+    );
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Searching');
+    rerender(<AppShell search={{ value: 'oak', onChange: vi.fn(), busy: false }}><p /></AppShell>);
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status).toBeEmptyDOMElement();
   });
 
   it('shows no spinner when no search is in flight', () => {
