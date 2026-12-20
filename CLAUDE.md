@@ -170,6 +170,8 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 
 **Database-Driven Deduplication**: `sync_records` table is source of truth. Uses `page_uuid` (reMarkable's unique ID) for deduplication, not content hashes. Clean Notion titles without hashes.
 
+**The Stream**: `GET /pages/recent` (`app/services/recent_pages.py`) feeds the dashboard home: the user's pages across notebooks, newest arrival first (`ocr_completed_at`, else `updated_at`), keyset cursor (`cursor`, `limit` max 50), optional `folder` scope (shared with search via `folder_notebook_filter`), `today_start` for `today_count`, and the first-sync summary. A fixed number of statements per request.
+
 **Quota System**: Separate `subscriptions` and `quota_usage` tables (`app/services/quota_service.py`). Free tier: 30 pages/month, beta users on the free tier: 200, pro: 500, enterprise: unlimited. Enforced at backend before OCR. Graceful degradation: accepts uploads when exhausted, skips OCR, pages set to `PENDING_QUOTA` status (capped at 100 pending pages per user, then uploads get HTTP 429).
 
 **Metadata vs Content Sync**: Two sync types - `NOTEBOOK` (full content with OCR) and `NOTEBOOK_METADATA` (lightweight, updates only Notion properties). Content syncs go through `sync_queue` (`item_type` `page_text` or `todo`). Metadata sync is not a queue item: `POST /processing/metadata/update` builds a `NOTEBOOK_METADATA` item and syncs it inline through `UnifiedSyncManager`, skipped when quota is exhausted. Metadata syncs 50-100x faster (~100ms vs ~5s).

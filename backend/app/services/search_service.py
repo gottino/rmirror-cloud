@@ -16,6 +16,7 @@ from app.schemas.search import (
     SearchResult,
     SearchSnippet,
 )
+from app.services.recent_pages import folder_notebook_filter
 
 # Ranking weights: content matches are more valuable than name matches
 NAME_WEIGHT = 0.6
@@ -349,36 +350,7 @@ class SQLiteSearchBackend(SearchBackend):
         if notebook_id is not None:
             base_filters.append(Notebook.id == notebook_id)
         if parent_uuid is not None:
-            # For SQLite, we need to find the parent folder's full_path first
-            parent_folder = (
-                db.query(Notebook)
-                .filter(
-                    Notebook.notebook_uuid == parent_uuid,
-                    Notebook.user_id == user_id,
-                )
-                .first()
-            )
-            if parent_folder and parent_folder.full_path:
-                # Match folder itself, direct children, or descendants
-                from sqlalchemy import or_
-
-                base_filters.append(
-                    or_(
-                        Notebook.notebook_uuid == parent_uuid,
-                        Notebook.parent_uuid == parent_uuid,
-                        Notebook.full_path.like(f"{parent_folder.full_path}/%"),
-                    )
-                )
-            else:
-                # Parent not found or no path, filter to just the uuid match
-                from sqlalchemy import or_
-
-                base_filters.append(
-                    or_(
-                        Notebook.notebook_uuid == parent_uuid,
-                        Notebook.parent_uuid == parent_uuid,
-                    )
-                )
+            base_filters.append(folder_notebook_filter(db, user_id, parent_uuid))
         if date_from is not None:
             base_filters.append(Notebook.updated_at >= date_from)
         if date_to is not None:

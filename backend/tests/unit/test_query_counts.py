@@ -195,6 +195,20 @@ def test_tree_latest_title_and_destinations(client_user, db):
     assert nodes[folder.notebook_uuid]["destinations"] == []
 
 
+def test_tree_latest_title_tie_breaks_on_page_number(client_user, db):
+    client, user = client_user
+    nb = _add_notebook(db, user, "Tied", ["completed"] * 2, ["a", "b"])
+    same_time = datetime(2026, 12, 1, 9, 0)
+    for np_ in db.query(NotebookPage).filter_by(notebook_id=nb.id):
+        page = db.get(Page, np_.page_id)
+        page.title = f"Page {np_.page_number}"
+        page.ocr_completed_at = same_time
+    db.commit()
+
+    nodes = _nodes_by_uuid(client.get(f"{API}/notebooks/tree").json()["tree"])
+    assert nodes[nb.notebook_uuid]["latest_title"] == "Page 2"
+
+
 def test_tree_destinations_do_not_leak_across_users(client_user, db):
     client, user = client_user
     other = User(email="tree-other@example.com", clerk_user_id="clerk_tree_other")
@@ -387,3 +401,56 @@ def test_metadata_sync_repeated_entries_in_one_request(client_user, db):
     # the same number, which notebook_pages does not allow).
     assert order == {p2: 1}
 
+
+
+# ---------------------------------------------------------------------------
+# GET /pages/recent
+# ---------------------------------------------------------------------------
+
+
+def _seed_recent(db, user, folder, notebooks, pages_each, offset=0):
+    base = datetime(2026, 12, 1)
+    made = []
+    for n in range(notebooks):
+        nb = _add_notebook(db, user, f"R{offset}-{n}", [], parent_uuid=folder.notebook_uuid)
+        for number in range(1, pages_each + 1):
+            page = Page(
+                notebook_id=nb.id,
+                page_uuid=str(uuid.uuid4()),
+                ocr_status="completed",
+                ocr_text="t",
+                ocr_completed_at=base + timedelta(minutes=offset + n * 10 + number),
+            )
+            db.add(page)
+            db.flush()
+            db.add(NotebookPage(notebook_id=nb.id, page_id=page.id, page_number=number))
+            made.append((nb, page))
+    db.flush()
+    return made
+
+
+def test_recent_pages_query_count_is_constant(client_user, db, db_engine):
+    client, user = client_user
+    folder = _add_notebook(db, user, "Folder", [], document_type="folder")
+    folder.full_path = "Folder"
+    _seed_recent(db, user, folder, notebooks=1, pages_each=5)
+    db.commit()
+    url = f"{API}/pages/recent?folder={folder.notebook_uuid}&today_start=2026-12-01T00:00:00Z"
+
+    with count_statements(db_engine) as few:
+        assert len(client.get(url).json()["items"]) == 5
+
+    made = _seed_recent(db, user, folder, notebooks=20, pages_each=3, offset=1000)
+    seen = set()
+    for nb, page in made:
+        _sync_record(db, user, "notion", "page_text", nb, page)
+        if nb.id not in seen and len(seen) % 2 == 0:
+            _sync_record(db, user, "obsidian", "notebook", nb)
+        seen.add(nb.id)
+    db.commit()
+
+    with count_statements(db_engine) as many:
+        assert len(client.get(url).json()["items"]) == 30
+
+    assert len(many) == len(few), (len(few), len(many))
+    assert len(many) <= 6

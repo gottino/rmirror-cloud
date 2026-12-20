@@ -1,0 +1,36 @@
+"""Schemas for the Stream: pages across notebooks, newest arrival first."""
+
+from datetime import UTC, date, datetime
+
+from pydantic import BaseModel, field_serializer
+
+
+class RecentPage(BaseModel):
+    id: int
+    page_number: int
+    notebook_id: int
+    notebook_uuid: str
+    notebook_name: str
+    full_path: str | None
+    ocr_status: str
+    ocr_text: str | None
+    title: str | None
+    written_on: date | None
+    sent_to: list[str]
+    arrived_at: datetime  # UTC; the database stores naive UTC
+
+    @field_serializer("arrived_at")
+    def _serialize_arrived_at(self, value: datetime) -> str:
+        aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return aware.strftime("%Y-%m-%dT%H:%M:%S.%f").rstrip("0").rstrip(".") + "Z"
+
+
+class FirstSync(BaseModel):
+    """Filled in by the first-sync summary (Task 2)."""
+
+
+class RecentPagesResponse(BaseModel):
+    items: list[RecentPage]
+    next_cursor: str | None
+    today_count: int | None
+    first_sync: FirstSync | None = None

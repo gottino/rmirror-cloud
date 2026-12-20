@@ -251,7 +251,10 @@ async def get_notebooks_tree(
             func.row_number()
             .over(
                 partition_by=(NotebookPage.notebook_id, has_title),
-                order_by=func.coalesce(Page.ocr_completed_at, Page.updated_at).desc(),
+                order_by=(
+                    func.coalesce(Page.ocr_completed_at, Page.updated_at).desc(),
+                    NotebookPage.page_number.desc(),
+                ),
             )
             .label("rn_title"),
         )

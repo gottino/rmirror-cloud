@@ -149,3 +149,28 @@ def test_empty_page_list_runs_no_query(db, db_engine, user):
     with count_statements(db_engine) as s:
         assert page_destinations(db, user_id, []) == {}
     assert s == []
+
+
+def test_notebook_destinations_select_distinct_rows(db, db_engine, user, notebook):
+    _record(db, user, "notion", "page_text", notebook_uuid=notebook.notebook_uuid)
+    _record(db, user, "notion", "page_text", notebook_uuid=notebook.notebook_uuid)
+    db.commit()
+    user_id, nb_uuid = user.id, notebook.notebook_uuid  # read first: lazy refreshes would count
+    with count_statements(db_engine) as s:
+        assert notebook_destinations(db, user_id) == {nb_uuid: ["Notion"]}
+    assert len(s) == 1
+    assert "DISTINCT" in s[0].upper()
+
+
+def test_duplicate_page_uuid_in_another_notebook_shows_no_destination(db, user, notebook):
+    other_nb = _notebook(db, user)
+    shared_uuid = str(uuid.uuid4())
+    a = Page(notebook_id=notebook.id, page_uuid=shared_uuid, ocr_status="completed")
+    b = Page(notebook_id=other_nb.id, page_uuid=shared_uuid, ocr_status="completed")
+    db.add_all([a, b])
+    db.flush()
+    _record(db, user, "notion", "page_text", page_uuid=shared_uuid, notebook_uuid=notebook.notebook_uuid)
+    db.commit()
+
+    result = page_destinations(db, user.id, [_ref(a, notebook), _ref(b, other_nb)])
+    assert result == {a.id: ["Notion"]}

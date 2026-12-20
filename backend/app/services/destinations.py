@@ -53,7 +53,7 @@ def notebook_destinations(
     """notebook_uuid -> display names. One query."""
     if notebook_uuids is not None and not notebook_uuids:
         return {}
-    stmt = select(SyncRecord.target_name, SyncRecord.notebook_uuid).where(
+    stmt = select(SyncRecord.target_name, SyncRecord.notebook_uuid).distinct().where(
         SyncRecord.user_id == user_id,
         SyncRecord.status == "success",
         SyncRecord.notebook_uuid.isnot(None),
@@ -87,7 +87,15 @@ def page_destinations(db: Session, user_id: int, pages: Sequence[PageRef]) -> di
         )
     ]
     if page_uuids:
-        conditions.append(and_(SyncRecord.item_type == PAGE_TEXT, SyncRecord.page_uuid.in_(page_uuids)))
+        # Pages of other notebooks can share a page_uuid (pages.page_uuid is not unique),
+        # so a page_text record only counts for the notebook it was written for.
+        conditions.append(
+            and_(
+                SyncRecord.item_type == PAGE_TEXT,
+                SyncRecord.page_uuid.in_(page_uuids),
+                SyncRecord.notebook_uuid.in_(notebook_uuids),
+            )
+        )
     rows = db.execute(
         select(
             SyncRecord.target_name,
@@ -98,11 +106,11 @@ def page_destinations(db: Session, user_id: int, pages: Sequence[PageRef]) -> di
         ).where(SyncRecord.user_id == user_id, SyncRecord.status == "success", or_(*conditions))
     ).all()
 
-    by_page_uuid: dict[str, set[str]] = {}
+    by_page: dict[tuple[str, str], set[str]] = {}
     obsidian_synced: dict[str, datetime | None] = {}
     for target_name, item_type, page_uuid, notebook_uuid, synced_at in rows:
-        if item_type == PAGE_TEXT and page_uuid and _is_page_target(target_name):
-            by_page_uuid.setdefault(page_uuid, set()).add(target_name)
+        if item_type == PAGE_TEXT and page_uuid and notebook_uuid and _is_page_target(target_name):
+            by_page.setdefault((notebook_uuid, page_uuid), set()).add(target_name)
         elif item_type == "notebook" and target_name == OBSIDIAN and notebook_uuid:
             previous = obsidian_synced.get(notebook_uuid)
             if synced_at and (previous is None or synced_at > previous):
@@ -112,7 +120,7 @@ def page_destinations(db: Session, user_id: int, pages: Sequence[PageRef]) -> di
 
     result: dict[int, list[str]] = {}
     for page in pages:
-        targets = set(by_page_uuid.get(page.page_uuid, ())) if page.page_uuid else set()
+        targets = set(by_page.get((page.notebook_uuid, page.page_uuid), ())) if page.page_uuid else set()
         synced_at = obsidian_synced.get(page.notebook_uuid)
         if synced_at and page.ocr_completed_at and synced_at >= page.ocr_completed_at:
             targets.add(OBSIDIAN)

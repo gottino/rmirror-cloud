@@ -1,0 +1,149 @@
+"""The Stream: the user's pages across notebooks, newest arrival first.
+
+A page "arrives" when it was transcribed (``ocr_completed_at``); until then
+(pending, failed, waiting for quota) it arrives by ``updated_at``. Paging is
+keyset based on (arrived, page id), so ties never repeat or skip a page. Every
+query is scoped to the user's own notebooks and a fixed number of statements
+runs however many pages or notebooks there are.
+"""
+
+import base64
+import binascii
+from datetime import datetime
+
+from sqlalchemy import ColumnElement, and_, false, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.models.notebook import Notebook
+from app.models.notebook_page import NotebookPage
+from app.models.page import Page
+from app.schemas.recent_pages import RecentPage, RecentPagesResponse
+from app.services.destinations import PageRef, page_destinations
+
+DEFAULT_LIMIT = 30
+MAX_LIMIT = 50
+
+
+class InvalidCursor(ValueError):  # noqa: N818 - named by the API contract
+    pass
+
+
+def encode_cursor(arrived_at: datetime, page_id: int) -> str:
+    raw = f"{arrived_at.isoformat()}|{page_id}".encode()
+    return base64.urlsafe_b64encode(raw).decode()
+
+
+def decode_cursor(cursor: str) -> tuple[datetime, int]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor.encode()).decode()
+        stamp, page_id = raw.split("|")
+        return datetime.fromisoformat(stamp), int(page_id)
+    except (ValueError, UnicodeError, binascii.Error) as exc:
+        raise InvalidCursor("Invalid cursor") from exc
+
+
+def folder_notebook_filter(db: Session, user_id: int, folder_uuid: str) -> ColumnElement[bool]:
+    """Notebooks in a folder: the folder itself, its children and all its descendants.
+
+    One lookup of the folder row for this user. A folder this user does not
+    have matches nothing.
+    """
+    folder = (
+        db.query(Notebook)
+        .filter(Notebook.notebook_uuid == folder_uuid, Notebook.user_id == user_id)
+        .first()
+    )
+    if folder is None:
+        return false()
+    conditions = [Notebook.notebook_uuid == folder_uuid, Notebook.parent_uuid == folder_uuid]
+    if folder.full_path:
+        conditions.append(Notebook.full_path.like(f"{folder.full_path}/%"))
+    return or_(*conditions)
+
+
+def recent_pages(
+    db: Session,
+    user_id: int,
+    *,
+    cursor: str | None,
+    limit: int,
+    folder: str | None,
+    today_start: datetime | None,
+) -> RecentPagesResponse:
+    """today_start is naive UTC."""
+    arrived = func.coalesce(Page.ocr_completed_at, Page.updated_at)
+    scope = [
+        Notebook.user_id == user_id,
+        Notebook.deleted == False,  # noqa: E712
+        Page.removed_at.is_(None),
+    ]
+    if folder:
+        scope.append(folder_notebook_filter(db, user_id, folder))
+
+    stmt = (
+        select(
+            Page.id,
+            NotebookPage.page_number,
+            Notebook.id,
+            Notebook.notebook_uuid,
+            Notebook.visible_name,
+            Notebook.full_path,
+            Page.ocr_status,
+            Page.ocr_text,
+            Page.title,
+            Page.written_on,
+            Page.page_uuid,
+            Page.ocr_completed_at,
+            arrived.label("arrived"),
+        )
+        .select_from(Page)
+        .join(NotebookPage, NotebookPage.page_id == Page.id)
+        .join(Notebook, Notebook.id == NotebookPage.notebook_id)
+        .where(*scope)
+    )
+    if cursor is not None:
+        cursor_arrived, cursor_id = decode_cursor(cursor)
+        stmt = stmt.where(
+            or_(arrived < cursor_arrived, and_(arrived == cursor_arrived, Page.id < cursor_id))
+        )
+    rows = db.execute(stmt.order_by(arrived.desc(), Page.id.desc()).limit(limit + 1)).all()
+
+    window = rows[:limit]
+    next_cursor = None
+    if len(rows) > limit:
+        next_cursor = encode_cursor(window[-1].arrived, window[-1].id)
+
+    sent_to = page_destinations(
+        db,
+        user_id,
+        [PageRef(r[0], r.page_uuid, r.notebook_uuid, r.ocr_completed_at) for r in window],
+    )
+    items = [
+        RecentPage(
+            id=r[0],
+            page_number=r.page_number,
+            notebook_id=r[2],
+            notebook_uuid=r.notebook_uuid,
+            notebook_name=r.visible_name,
+            full_path=r.full_path,
+            ocr_status=r.ocr_status,
+            ocr_text=r.ocr_text,
+            title=r.title,
+            written_on=r.written_on,
+            sent_to=sent_to.get(r[0], []),
+            arrived_at=r.arrived,
+        )
+        for r in window
+    ]
+
+    today_count = None
+    if today_start is not None:
+        today_count = db.execute(
+            select(func.count())
+            .select_from(Page)
+            .join(NotebookPage, NotebookPage.page_id == Page.id)
+            .join(Notebook, Notebook.id == NotebookPage.notebook_id)
+            .where(*scope, arrived >= today_start)
+        ).scalar_one()
+
+    return RecentPagesResponse(items=items, next_cursor=next_cursor, today_count=today_count)
