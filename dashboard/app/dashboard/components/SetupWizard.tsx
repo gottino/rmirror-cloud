@@ -538,7 +538,7 @@ export default function SetupWizard({ getToken, onComplete, onboardingProgress }
                 Go to all notebooks
               </button>
               <a
-                href="/integrations/notion/setup"
+                href="/integrations"
                 className="flex items-center gap-1 text-sm hover:opacity-80 text-primary"
               >
                 Connect Notion <ExternalLink className="w-3 h-3" />

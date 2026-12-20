@@ -287,7 +287,7 @@ export function getDefaultOnboardingSteps({
       completedMessage: 'Notion connected',
       action: {
         label: 'Set up \u2192',
-        href: '/integrations/notion/setup',
+        href: '/integrations',
       },
     },
   ];
