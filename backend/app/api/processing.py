@@ -31,6 +31,7 @@ from app.models.page import OcrStatus, Page
 from app.models.user import User
 from app.services import quota_service
 from app.services.page_events import on_ocr_completed, update_obsidian_content_hash
+from app.services.page_title import apply_page_title
 from app.services.sync_queue import queue_notebook_metadata_sync
 from app.storage import StorageService
 from app.utils.files import (
@@ -406,6 +407,10 @@ async def process_rm_file(
             # First failed attempt for this content (sets PENDING_RETRY + message)
             record_ocr_failure(page)
 
+        # Title and written date follow the transcript (also for new pages,
+        # which get_or_create_page inserts without ORM events).
+        apply_page_title(page)
+
         db.commit()
         db.refresh(page)
 
@@ -530,6 +535,7 @@ async def _store_unreadable_page(
         for name, value in failed.items():
             setattr(page, name, value)
         page.ocr_attempts = 0
+    apply_page_title(page)
     db.commit()
     db.refresh(page)
     update_obsidian_content_hash(db, notebook)

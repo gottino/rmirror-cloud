@@ -18,6 +18,7 @@ from app.models.sync_record import IntegrationConfig
 from app.processors.todo_extractor import extract_todos_after_ocr
 from app.services.fingerprinting import fingerprint_page
 from app.services.obsidian_service import compute_notebook_content_hash
+from app.services.page_title import apply_page_title
 from app.services.sync_queue import queue_sync
 
 logger = logging.getLogger(__name__)
@@ -144,6 +145,10 @@ def on_ocr_completed(db: Session, page: Page, notebook: Notebook) -> None:
     and queued for the user's todo targets (Todoist, Notion todos), if any.
     That step makes no external calls and never raises.
     """
+    # Safety net: the title follows the transcript whoever wrote it.
+    if apply_page_title(page):
+        db.commit()
+
     update_obsidian_content_hash(db, notebook)
 
     if page.removed_at is not None:
