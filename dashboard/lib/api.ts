@@ -66,6 +66,12 @@ export interface Page {
   ocr_status: OcrStatus;
   ocr_text: string | null;
   ocr_error: string | null;
+  /** Title taken from the transcript, or null. */
+  title: string | null;
+  /** Date written on the page, YYYY-MM-DD, or null. */
+  written_on: string | null;
+  /** Names of the apps this page was sent to. */
+  sent_to: string[];
   pdf_s3_key: string | null;
   created_at: string;
   updated_at: string;
@@ -82,6 +88,8 @@ export interface NotebookWithPages extends Notebook {
   pages: Page[];
   /** Counts over all pages; present even when pages were not requested. */
   page_counts?: NotebookPageCounts | null;
+  /** Names of the apps any page of this notebook was sent to. */
+  destinations?: string[];
 }
 
 export interface NotebookPagesResponse {
@@ -112,6 +120,10 @@ export interface NotebookTreeNode {
   is_folder: boolean;
   preview: string | null;
   sync_progress: SyncProgress | null;
+  /** Title of the notebook's newest titled page; null for folders and untitled notebooks. */
+  latest_title: string | null;
+  /** Names of the apps this notebook was sent to; empty for folders. */
+  destinations: string[];
   children: NotebookTreeNode[];
 }
 
@@ -152,6 +164,70 @@ export async function getNotebookPages(
   return apiFetch<NotebookPagesResponse>(`/notebooks/${id}/pages`, {
     token,
     query: { offset: options.offset, limit: options.limit, order: options.order ?? 'asc' },
+  });
+}
+
+export interface RecentPage {
+  id: number;
+  page_number: number;
+  notebook_id: number;
+  notebook_uuid: string;
+  notebook_name: string;
+  full_path: string | null;
+  ocr_status: OcrStatus;
+  ocr_text: string | null;
+  title: string | null;
+  /** Written date as YYYY-MM-DD; never pass it to new Date(). */
+  written_on: string | null;
+  sent_to: string[];
+  /** The page has an original PDF to show. */
+  has_pdf: boolean;
+  /** UTC instant with a Z suffix. */
+  arrived_at: string;
+}
+
+export interface FirstSyncNotebook {
+  notebook_id: number;
+  notebook_uuid: string;
+  name: string;
+  pages: number;
+  transcribed: number;
+  waiting: number;
+  sent_to: string[];
+  arrived_at: string;
+}
+
+export interface FirstSync {
+  started_at: string;
+  ended_at: string;
+  pages: number;
+  notebooks: FirstSyncNotebook[];
+}
+
+export interface RecentPagesResponse {
+  items: RecentPage[];
+  next_cursor: string | null;
+  today_count: number | null;
+  first_sync: FirstSync | null;
+}
+
+/**
+ * Fetch pages across notebooks, newest arrival first (the Stream)
+ */
+export async function getRecentPages(
+  token: string,
+  options: { cursor?: string | null; limit?: number; folder?: string | null; todayStart?: Date },
+  signal?: AbortSignal
+): Promise<RecentPagesResponse> {
+  return apiFetch<RecentPagesResponse>('/pages/recent', {
+    token,
+    signal,
+    query: {
+      cursor: options.cursor,
+      limit: options.limit,
+      folder: options.folder,
+      today_start: options.todayStart?.toISOString(),
+    },
   });
 }
 
@@ -484,6 +560,8 @@ export interface MatchedPage {
   page_number: number;
   snippet: SearchSnippet;
   score: number;
+  title: string | null;
+  written_on: string | null; // YYYY-MM-DD
 }
 
 export interface SearchResult {
@@ -858,8 +936,8 @@ export interface AccountDataSummary {
   subscription: string;
 }
 
-export async function getAccountDataSummary(token: string): Promise<AccountDataSummary> {
-  return apiFetch<AccountDataSummary>('/account/data-summary', { token });
+export async function getAccountDataSummary(token: string, signal?: AbortSignal): Promise<AccountDataSummary> {
+  return apiFetch<AccountDataSummary>('/account/data-summary', { token, signal });
 }
 
 /** Download a ZIP of all the user's data */
@@ -881,5 +959,78 @@ export async function deleteAccount(token: string, confirmation: string): Promis
     body: { confirmation },
     responseType: 'void',
     fallbackMessage: 'Deletion failed',
+  });
+}
+
+// ==================== Todos ====================
+
+export type TodoStatus = 'open' | 'done' | 'all';
+
+export interface PageTodo {
+  id: number;
+  text: string;
+  completed: boolean;
+}
+
+export interface TodoPageGroup {
+  notebook_id: number;
+  notebook_uuid: string;
+  notebook_name: string;
+  full_path: string | null;
+  page_id: number;
+  page_number: number | null;
+  title: string | null;
+  written_on: string | null;
+  last_todo_at: string;
+  todos: PageTodo[];
+  sent_to: string[];
+}
+
+export interface TodoCounts {
+  open: number;
+  done: number;
+  pages: number;
+}
+
+export interface TodosByPageResponse {
+  groups: TodoPageGroup[];
+  counts: TodoCounts;
+  next_cursor: string | null;
+}
+
+/**
+ * Fetch the user's todos grouped by the page they were written on, newest page first
+ */
+export async function getTodosByPage(
+  token: string,
+  options: { status: TodoStatus; folder?: string | null; limit?: number; cursor?: string | null },
+  signal?: AbortSignal
+): Promise<TodosByPageResponse> {
+  return apiFetch<TodosByPageResponse>('/todos/by-page', {
+    token,
+    signal,
+    query: {
+      status: options.status,
+      folder: options.folder,
+      limit: options.limit,
+      cursor: options.cursor,
+    },
+  });
+}
+
+/**
+ * Tick or untick a todo
+ */
+export async function updateTodo(
+  token: string,
+  id: number,
+  patch: { completed: boolean },
+  signal?: AbortSignal
+): Promise<{ id: number; completed: boolean }> {
+  return apiFetch<{ id: number; completed: boolean }>(`/todos/${id}`, {
+    token,
+    method: 'PATCH',
+    body: patch,
+    signal,
   });
 }

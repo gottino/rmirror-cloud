@@ -1,10 +1,11 @@
 """Page management endpoints."""
 
 import logging
+from datetime import UTC, datetime
 from io import BytesIO
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -13,6 +14,8 @@ from app.database import get_db
 from app.dependencies import get_storage_service
 from app.models.page import Page
 from app.models.user import User
+from app.schemas.recent_pages import RecentPagesResponse
+from app.services import recent_pages as recent_pages_service
 from app.storage import StorageService
 
 router = APIRouter()
@@ -80,6 +83,29 @@ async def page_pdf_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error retrieving PDF",
         ) from None
+
+
+@router.get("/recent", response_model=RecentPagesResponse)
+def get_recent_pages(
+    current_user: Annotated[User, Depends(get_clerk_session_user)],
+    db: Annotated[Session, Depends(get_db)],
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=recent_pages_service.MAX_LIMIT)] = recent_pages_service.DEFAULT_LIMIT,
+    folder: str | None = None,
+    today_start: datetime | None = None,
+):
+    """The user's pages across notebooks, newest arrival first (the Stream).
+
+    A ``today_start`` without a timezone is read as UTC.
+    """
+    if today_start is not None and today_start.tzinfo is not None:
+        today_start = today_start.astimezone(UTC).replace(tzinfo=None)
+    try:
+        return recent_pages_service.recent_pages(
+            db, current_user.id, cursor=cursor, limit=limit, folder=folder, today_start=today_start
+        )
+    except recent_pages_service.InvalidCursor:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cursor") from None
 
 
 @router.get("/{page_id}/pdf")

@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   getQuotaStatus,
+  getRecentPages,
+  getTodosByPage,
+  updateTodo,
   QuotaExceededError,
   type QuotaStatus,
 } from '../../lib/api';
@@ -162,6 +165,70 @@ describe('API Client', () => {
 
       expect(error).toBeInstanceOf(Error);
       expect(error).toBeInstanceOf(QuotaExceededError);
+    });
+  });
+
+  describe('getRecentPages', () => {
+    it('sends cursor, limit, folder and today_start', async () => {
+      const body = { items: [], next_cursor: null, today_count: 0, first_sync: null };
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(body) });
+      const todayStart = new Date(2026, 10, 16, 0, 0);
+
+      const result = await getRecentPages('tok', { cursor: 'c1', limit: 30, folder: 'f1', todayStart });
+
+      expect(result).toEqual(body);
+      const url = String(mockFetch.mock.calls[0][0]);
+      expect(url).toContain('/pages/recent?');
+      const params = new URL(url).searchParams;
+      expect(params.get('cursor')).toBe('c1');
+      expect(params.get('limit')).toBe('30');
+      expect(params.get('folder')).toBe('f1');
+      expect(params.get('today_start')).toBe(todayStart.toISOString());
+    });
+
+    it('omits parameters that are not given', async () => {
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
+      await getRecentPages('tok', {});
+      expect(String(mockFetch.mock.calls[0][0])).not.toContain('cursor=');
+      expect(String(mockFetch.mock.calls[0][0])).not.toContain('today_start=');
+    });
+  });
+  describe('todos', () => {
+    it('getTodosByPage sends status, folder, limit and cursor', async () => {
+      const body = { groups: [], counts: { open: 0, done: 0, pages: 0 }, next_cursor: null };
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(body) });
+      const result = await getTodosByPage('tok', { status: 'open', folder: 'f1', limit: 30, cursor: 'c1' });
+      expect(result).toEqual(body);
+      const url = String(mockFetch.mock.calls[0][0]);
+      expect(url).toContain('/todos/by-page?');
+      const params = new URL(url).searchParams;
+      expect(params.get('status')).toBe('open');
+      expect(params.get('folder')).toBe('f1');
+      expect(params.get('limit')).toBe('30');
+      expect(params.get('cursor')).toBe('c1');
+    });
+
+    it('getTodosByPage omits parameters that are not given', async () => {
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
+      await getTodosByPage('tok', { status: 'done', folder: null });
+      const url = String(mockFetch.mock.calls[0][0]);
+      expect(url).toContain('status=done');
+      expect(url).not.toContain('folder=');
+      expect(url).not.toContain('cursor=');
+    });
+
+    it('updateTodo PATCHes completed', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ id: 5, completed: true }),
+      });
+      const result = await updateTodo('tok', 5, { completed: true });
+      expect(result).toEqual({ id: 5, completed: true });
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(String(url)).toContain('/todos/5');
+      expect(init.method).toBe('PATCH');
+      expect(init.body).toBe('{"completed":true}');
     });
   });
 });

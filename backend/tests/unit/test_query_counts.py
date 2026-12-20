@@ -6,6 +6,7 @@ Statements are counted with SQLAlchemy's ``before_cursor_execute`` event.
 
 import uuid
 from contextlib import contextmanager
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +16,8 @@ from app.auth.clerk import get_clerk_active_user
 from app.models.notebook import Notebook
 from app.models.notebook_page import NotebookPage
 from app.models.page import Page
+from app.models.sync_record import SyncRecord
+from app.models.todo import Todo
 from app.models.user import User
 from tests.test_config import test_app  # noqa: F401,F811 - fixture
 
@@ -149,20 +152,96 @@ def test_tree_previews_and_progress(client_user, db):
     assert node("pdf")["preview"] is None and node("pdf")["sync_progress"] is None
 
 
+def _sync_record(db, user, target, item_type, notebook, page=None):
+    db.add(SyncRecord(
+        user_id=user.id, target_name=target, item_type=item_type, status="success",
+        content_hash="h", external_id="x", notebook_uuid=notebook.notebook_uuid,
+        page_uuid=page.page_uuid if page else notebook.notebook_uuid, synced_at=datetime.utcnow(),
+    ))
+
+
+def _seed_destinations(db, user, nbs):
+    for nb in nbs.values():
+        _sync_record(db, user, "obsidian", "notebook", nb)
+    first = db.query(Page).filter(Page.notebook_id == nbs["latest_text"].id).first()
+    _sync_record(db, user, "notion", "page_text", nbs["latest_text"], first)
+    db.commit()
+
+
+def test_tree_latest_title_and_destinations(client_user, db):
+    client, user = client_user
+    folder = _add_notebook(db, user, "Folder", [], document_type="folder")
+    titled = _add_notebook(
+        db, user, "Titled", ["completed"] * 3, ["a", "b", "c"], parent_uuid=folder.notebook_uuid
+    )
+    untitled = _add_notebook(db, user, "Untitled", ["completed"], ["x"])
+    pages = {
+        np_.page_number: db.get(Page, np_.page_id)
+        for np_ in db.query(NotebookPage).filter_by(notebook_id=titled.id)
+    }
+    base = datetime(2026, 12, 1)
+    for number, title in ((1, "Old"), (2, None), (3, "New")):
+        pages[number].title = title
+        pages[number].ocr_completed_at = base + timedelta(days=number)
+    _sync_record(db, user, "obsidian", "notebook", titled)
+    db.commit()
+
+    body = client.get(f"{API}/notebooks/tree").json()
+    nodes = _nodes_by_uuid(body["tree"])
+    assert nodes[titled.notebook_uuid]["latest_title"] == "New"
+    assert nodes[titled.notebook_uuid]["destinations"] == ["Obsidian"]
+    assert nodes[untitled.notebook_uuid]["latest_title"] is None
+    assert nodes[untitled.notebook_uuid]["destinations"] == []
+    assert nodes[folder.notebook_uuid]["latest_title"] is None
+    assert nodes[folder.notebook_uuid]["destinations"] == []
+
+
+def test_tree_latest_title_tie_breaks_on_page_number(client_user, db):
+    client, user = client_user
+    nb = _add_notebook(db, user, "Tied", ["completed"] * 2, ["a", "b"])
+    same_time = datetime(2026, 12, 1, 9, 0)
+    for np_ in db.query(NotebookPage).filter_by(notebook_id=nb.id):
+        page = db.get(Page, np_.page_id)
+        page.title = f"Page {np_.page_number}"
+        page.ocr_completed_at = same_time
+    db.commit()
+
+    nodes = _nodes_by_uuid(client.get(f"{API}/notebooks/tree").json()["tree"])
+    assert nodes[nb.notebook_uuid]["latest_title"] == "Page 2"
+
+
+def test_tree_destinations_do_not_leak_across_users(client_user, db):
+    client, user = client_user
+    other = User(email="tree-other@example.com", clerk_user_id="clerk_tree_other")
+    db.add(other)
+    db.flush()
+    mine = _add_notebook(db, user, "Mine", ["completed"], ["x"])
+    theirs = _add_notebook(db, other, "Theirs", ["completed"], ["y"])
+    _sync_record(db, other, "obsidian", "notebook", theirs)
+    _sync_record(db, other, "obsidian", "notebook", mine)
+    db.commit()
+
+    nodes = _nodes_by_uuid(client.get(f"{API}/notebooks/tree").json()["tree"])
+    assert theirs.notebook_uuid not in nodes
+    assert nodes[mine.notebook_uuid]["destinations"] == []
+
+
 def test_tree_query_count_is_constant(client_user, db, db_engine):
     client, user = client_user
-    _seed_tree(db, user, extra_notebooks=2)
+    _, nbs = _seed_tree(db, user, extra_notebooks=2)
+    _seed_destinations(db, user, nbs)
     with count_statements(db_engine) as few:
         assert client.get(f"{API}/notebooks/tree").status_code == 200
 
-    _seed_tree(db, user, extra_notebooks=40)
+    _, nbs_many = _seed_tree(db, user, extra_notebooks=40)
+    _seed_destinations(db, user, nbs_many)
     with count_statements(db_engine) as many:
         resp = client.get(f"{API}/notebooks/tree")
     assert resp.status_code == 200
     assert resp.json()["total"] == 7 + 2 + 7 + 40
 
     assert len(many) == len(few), many
-    assert len(many) <= 5
+    assert len(many) <= 6
 
 
 # ---------------------------------------------------------------------------
@@ -322,3 +401,244 @@ def test_metadata_sync_repeated_entries_in_one_request(client_user, db):
     # The last entry defines the order (merging both lists could give two pages
     # the same number, which notebook_pages does not allow).
     assert order == {p2: 1}
+
+
+
+# ---------------------------------------------------------------------------
+# GET /pages/recent
+# ---------------------------------------------------------------------------
+
+
+def _seed_recent(db, user, folder, notebooks, pages_each, offset=0, step=timedelta(minutes=1)):
+    """Pages arrive `step` apart, so the default piles them up and a day of them is a first sync."""
+    base = datetime(2026, 12, 1)
+    made = []
+    for n in range(notebooks):
+        nb = _add_notebook(db, user, f"R{offset}-{n}", [], parent_uuid=folder.notebook_uuid)
+        for number in range(1, pages_each + 1):
+            page = Page(
+                notebook_id=nb.id,
+                page_uuid=str(uuid.uuid4()),
+                ocr_status="completed",
+                ocr_text="t",
+                ocr_completed_at=base + step * (offset + n * 10 + number),
+            )
+            db.add(page)
+            db.flush()
+            db.add(NotebookPage(notebook_id=nb.id, page_id=page.id, page_number=number))
+            made.append((nb, page))
+    db.flush()
+    return made
+
+
+DAILY = timedelta(days=1)
+
+
+def test_recent_pages_query_count_is_constant(client_user, db, db_engine):
+    client, user = client_user
+    folder = _add_notebook(db, user, "Folder", [], document_type="folder")
+    folder.full_path = "Folder"
+    _seed_recent(db, user, folder, notebooks=1, pages_each=5, step=DAILY)
+    db.commit()
+    url = f"{API}/pages/recent?folder={folder.notebook_uuid}&today_start=2026-12-01T00:00:00Z"
+
+    with count_statements(db_engine) as few:
+        assert len(client.get(url).json()["items"]) == 5
+
+    made = _seed_recent(db, user, folder, notebooks=20, pages_each=3, offset=1000, step=DAILY)
+    seen = set()
+    for nb, page in made:
+        _sync_record(db, user, "notion", "page_text", nb, page)
+        if nb.id not in seen and len(seen) % 2 == 0:
+            _sync_record(db, user, "obsidian", "notebook", nb)
+        seen.add(nb.id)
+    db.commit()
+
+    with count_statements(db_engine) as many:
+        assert len(client.get(url).json()["items"]) == 30
+
+    assert len(many) == len(few), (len(few), len(many))
+    assert len(many) <= 7  # auth user, folder, minimum, window count, items, destinations, today count
+
+
+def _seed_first_sync(db, user, folder, notebooks, pages_each):
+    """A burst of pages on 2026-11-01, an hour apart at most: the account's first sync."""
+    made = []
+    for n in range(notebooks):
+        nb = _add_notebook(db, user, f"F{n}", [], parent_uuid=folder.notebook_uuid)
+        for number in range(1, pages_each + 1):
+            status = "completed" if number % 4 else "pending_quota"
+            page = Page(
+                notebook_id=nb.id,
+                page_uuid=str(uuid.uuid4()),
+                ocr_status=status,
+                ocr_text="t" if status == "completed" else None,
+                ocr_completed_at=datetime(2026, 11, 1, 8, 0) + timedelta(minutes=n * 7 + number),
+            )
+            db.add(page)
+            db.flush()
+            db.add(NotebookPage(notebook_id=nb.id, page_id=page.id, page_number=number))
+            made.append((nb, page))
+    db.flush()
+    return made
+
+
+def test_first_sync_query_count_is_constant(client_user, db, db_engine):
+    client, user = client_user
+    folder = _add_notebook(db, user, "Folder", [], document_type="folder")
+    folder.full_path = "Folder"
+    _seed_first_sync(db, user, folder, notebooks=1, pages_each=31)
+    _seed_recent(db, user, folder, notebooks=1, pages_each=5, step=DAILY)
+    db.commit()
+    url = f"{API}/pages/recent?folder={folder.notebook_uuid}&today_start=2026-12-01T00:00:00Z&limit=50"
+
+    with count_statements(db_engine) as few:
+        body = client.get(url).json()
+    assert len(body["items"]) == 5
+    assert body["first_sync"]["pages"] == 31
+    assert len(body["first_sync"]["notebooks"]) == 1
+
+    burst = _seed_first_sync(db, user, folder, notebooks=15, pages_each=4)
+    made = _seed_recent(db, user, folder, notebooks=9, pages_each=4, offset=1000, step=DAILY)
+    seen = set()
+    for nb, page in burst + made:
+        _sync_record(db, user, "notion", "page_text", nb, page)
+        if nb.id not in seen and len(seen) % 2 == 0:
+            _sync_record(db, user, "obsidian", "notebook", nb)
+        seen.add(nb.id)
+    db.commit()
+
+    with count_statements(db_engine) as many:
+        body = client.get(url).json()
+    assert len(body["items"]) == 41
+    assert body["first_sync"]["pages"] == 31 + 15 * 4
+    assert len(body["first_sync"]["notebooks"]) == 16
+    assert any(n["sent_to"] for n in body["first_sync"]["notebooks"])
+
+    assert len(many) == len(few), (len(few), len(many))
+    # auth user, folder, minimum, window count, items, destinations, today count, summary, summary destinations
+    assert len(many) <= 9
+
+
+# ---------------------------------------------------------------------------
+# GET /search
+# ---------------------------------------------------------------------------
+
+
+def _seed_search(db, user, notebooks, pages_each, offset=0):
+    for n in range(notebooks):
+        nb = _add_notebook(db, user, f"Oak {offset + n}", [])
+        for number in range(1, pages_each + 1):
+            page = Page(
+                notebook_id=nb.id,
+                page_uuid=str(uuid.uuid4()),
+                ocr_status="completed",
+                ocr_text="oak worktop samples",
+                title=f"Title {offset + n}-{number}",
+                written_on=date(2026, 11, 1) + timedelta(days=number),
+            )
+            db.add(page)
+            db.flush()
+            db.add(NotebookPage(notebook_id=nb.id, page_id=page.id, page_number=number))
+    db.flush()
+
+
+def test_search_query_count_is_constant(client_user, db, db_engine):
+    client, user = client_user
+    _seed_search(db, user, notebooks=2, pages_each=1)
+    db.commit()
+    url = f"{API}/search?q=oak&limit=50"
+
+    with count_statements(db_engine) as few:
+        resp = client.get(url)
+    assert resp.status_code == 200, resp.text
+    assert len(resp.json()["results"]) == 2
+
+    _seed_search(db, user, notebooks=25, pages_each=6, offset=100)
+    db.commit()
+    with count_statements(db_engine) as many:
+        resp = client.get(url)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert len(body["results"]) == 27
+    page = body["results"][0]["matched_pages"][0]
+    assert page["title"] and page["written_on"]
+
+    assert len(many) == len(few), (len(few), len(many))
+
+
+# ---------------------------------------------------------------------------
+# GET /todos/by-page
+# ---------------------------------------------------------------------------
+
+
+def _seed_todo_pages(db, user, folder, notebooks, pages_each, todos_each, offset=0, with_records=False):
+    made = 0
+    for n in range(notebooks):
+        nb = _add_notebook(db, user, f"T{offset}-{n}", [], parent_uuid=folder.notebook_uuid)
+        for number in range(1, pages_each + 1):
+            page = Page(
+                notebook_id=nb.id,
+                page_uuid=str(uuid.uuid4()),
+                ocr_status="completed",
+                ocr_text="t",
+                written_on=date(2026, 1, 1) + timedelta(days=offset + n * 10 + number),
+            )
+            db.add(page)
+            db.flush()
+            db.add(NotebookPage(notebook_id=nb.id, page_id=page.id, page_number=number))
+            for k in range(todos_each):
+                todo = Todo(
+                    user_id=user.id,
+                    notebook_id=nb.id,
+                    page_id=page.id,
+                    page_number=number,
+                    title=f"todo {made}",
+                    text=f"todo {made}",
+                    completed=k % 2 == 0,
+                    fuzzy_signature=f"sig-{offset}-{made}",
+                )
+                db.add(todo)
+                db.flush()
+                made += 1
+                if with_records:
+                    for target in ("todoist", "notion-todos"):
+                        db.add(SyncRecord(
+                            user_id=user.id, target_name=target, item_type="todo", item_id=str(todo.id),
+                            status="success", content_hash="h", external_id="x", synced_at=datetime.utcnow(),
+                        ))
+    db.flush()
+
+
+def test_todos_by_page_query_count_is_constant(client_user, db, db_engine):
+    client, user = client_user
+    folder = _add_notebook(db, user, "Folder", [], document_type="folder")
+    folder.full_path = "Folder"
+    _seed_todo_pages(db, user, folder, notebooks=2, pages_each=1, todos_each=1)
+    db.commit()
+    url = f"{API}/todos/by-page?folder={folder.notebook_uuid}&status=all&limit=50"
+
+    with count_statements(db_engine) as few:
+        body = client.get(url).json()
+    assert len(body["groups"]) == 2
+
+    _seed_todo_pages(db, user, folder, notebooks=15, pages_each=4, todos_each=4, offset=1000, with_records=True)
+    db.commit()
+    with count_statements(db_engine) as many:
+        body = client.get(url).json()
+    assert len(body["groups"]) == 50
+    assert body["next_cursor"] is not None
+    assert body["groups"][0]["sent_to"] == ["Notion", "Todoist"]
+
+    assert len(many) == len(few), (len(few), len(many))
+    # The refresh of the expired test user, then folder, grouped select, todos, sync records.
+    assert [stmt.split()[0:2] for stmt in many][0] == ["SELECT", "users.id"]
+    assert len(many) == 5
+
+    # The user is loaded now: the folder path is folder lookup, grouped select, todos, sync records;
+    # without a folder the lookup is gone.
+    with count_statements(db_engine) as scoped:
+        client.get(url)
+    with count_statements(db_engine) as unscoped:
+        assert client.get(f"{API}/todos/by-page?status=all&limit=50").status_code == 200
+    assert (len(scoped), len(unscoped)) == (4, 3)

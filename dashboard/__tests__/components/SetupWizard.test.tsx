@@ -35,6 +35,8 @@ function notebook(synced: number, total: number, overrides: Partial<NotebookTree
     is_folder: false,
     preview: null,
     sync_progress: { total_pages: total, synced_pages: synced, not_synced_pages: total - synced, pending_quota_pages: pendingQuota },
+    latest_title: null,
+    destinations: [],
     children: [],
     ...overrides,
   };
@@ -198,7 +200,8 @@ describe('SetupWizard', () => {
     await advance(5000);
 
     expect(screen.getByText(/You're All Set/i)).toBeInTheDocument();
-    expect(screen.getByText(/3 of its pages will be turned into text when your monthly page allowance resets/i)).toBeInTheDocument();
+    expect(screen.getByText(/3 of its pages will be transcribed when your allowance resets/i)).toBeInTheDocument();
+    expect(screen.queryByText(/turned into text/i)).toBeNull();
     expect(screen.queryByText(/takes a minute or two/i)).not.toBeInTheDocument();
   });
 

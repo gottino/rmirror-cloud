@@ -1,153 +1,115 @@
 'use client';
 
-import { useAuth } from '@clerk/nextjs';
-import { isDevAuthMode } from '@/lib/useApiToken';
-import UserMenu from '@/components/UserMenu';
 import { useEffect } from 'react';
-import { CheckCircle, Menu } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { useQuota } from '@/lib/quota-context';
 import { QuotaDisplay } from '@/components/QuotaDisplay';
-import { ProTierInfoCard } from '@/components/ProTierInfoCard';
-import Sidebar from '@/components/Sidebar';
+import { AppShell } from '@/components/shell/AppShell';
 import { trackEvent } from '@/lib/analytics';
-import { useState } from 'react';
-import { Badge, Card, PageHeader } from '@/components/ui';
+import { formatQuotaDate, knownPlanLabel, quotaFigures, quotaState } from '@/lib/plan';
+import { getAccountDataSummary, type AccountDataSummary } from '@/lib/api';
+import { useApiQuery } from '@/lib/useApiQuery';
+import { useApiToken } from '@/lib/useApiToken';
+import { ProTierInfoCard } from '@/components/ProTierInfoCard';
+import { Badge, Card, LoadError, PageHeader } from '@/components/ui';
 
 export default function BillingPage() {
-  const { isSignedIn } = useAuth();
   const { quota, loading } = useQuota();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const isDevelopmentMode = isDevAuthMode();
+  const getToken = useApiToken();
+  // The tier comes from the account summary, so a Pro or Enterprise account never reads "Free plan"
+  const summary = useApiQuery<AccountDataSummary>('account-data-summary', async (signal) => {
+    const token = await getToken();
+    if (!token) throw new Error('Failed to get authentication token');
+    return getAccountDataSummary(token, signal);
+  });
+  const tier = summary.loading ? undefined : summary.data?.subscription ?? null;
+  const plan = knownPlanLabel(tier, quota, loading);
 
   useEffect(() => {
     trackEvent({ name: 'billing_page_viewed' });
   }, []);
 
-  const formatResetDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-  };
+  const figures = quota ? quotaFigures(quota) : null;
+  const state = quota ? quotaState(quota) : 'unknown';
+  // A figure is shown only when the backend sent one: never a guessed number.
+  const pagesLine =
+    state === 'unlimited'
+      ? 'Unlimited pages transcribed'
+      : figures?.limit != null
+        ? `${figures.limit} pages transcribed a month`
+        : null;
+  const resetDate = formatQuotaDate(quota?.reset_at);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <main className="flex-1 overflow-auto">
-        {/* Header */}
+    <AppShell>
         <PageHeader
-          title="Billing & Subscription"
-          subtitle="Manage your quota and subscription tier"
-          leading={
-            <button
-              aria-label="Open menu"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 hover:bg-muted rounded-lg"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          }
-          action={
-            isDevelopmentMode ? (
-              <div className="text-caption text-muted-foreground p-2 bg-muted rounded-control border border-border">
-                DEV MODE
-              </div>
-            ) : (
-              isSignedIn && <UserMenu />
-            )
-          }
+          title="Billing"
+          subtitle="Your plan and your monthly quota"
         />
 
-        {/* Content */}
-        <div className="p-6 bg-muted">
+        <div>
           {loading ? (
-            <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto border-terracotta"></div>
+            <div className="py-12 text-center">
+              <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-primary"></div>
               <p className="mt-4 text-muted-foreground">Loading billing information...</p>
             </div>
           ) : (
-            <div className="space-y-6 max-w-5xl mx-auto">
-            {/* Current tier */}
-            <Card>
-              <div className="flex items-start justify-between mb-4">
-                <div>
-                  <h2 className="text-2xl font-semibold text-foreground mb-1">
-                    {quota?.is_beta ? 'Beta Tier' : 'Free Tier'}
-                  </h2>
-                  <p className="text-body-sm text-muted-foreground">
-                    Your current subscription
-                  </p>
-                </div>
-                <Badge tone="success" solid>
-                  Active
-                </Badge>
-              </div>
-
-              {/* Features */}
-              <div className="space-y-2 mb-6">
-                {[
-                  quota?.is_beta ? '200 pages/month OCR transcription' : '30 pages/month OCR transcription',
-                  'Unlimited notebook syncing',
-                  'PDF viewing in dashboard',
-                  'Basic integrations (up to quota)'
-                ].map((feature, index) => (
-                  <div key={index} className="flex items-start gap-3">
-                    <CheckCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-success" />
-                    <span className="text-body-sm text-foreground">{feature}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Quota display */}
-              {quota && (
-                <div className="border-t pt-4 border-border">
-                  <QuotaDisplay variant="full" />
-                </div>
-              )}
-            </Card>
-
-            {/* Pro tier preview */}
-            <ProTierInfoCard variant="billing" showPriceDetail />
-
-            {/* Beta note */}
-            {quota?.is_beta && (
-              <div className="p-6 rounded-lg bg-muted border border-border">
-                <div className="flex items-start gap-3">
-                  <CheckCircle className="w-5 h-5 flex-shrink-0 mt-0.5 text-success" />
+            <div className="mx-auto max-w-5xl space-y-6">
+              <Card>
+                <div className="mb-4 flex items-start justify-between">
                   <div>
-                    <h3 className="text-base font-semibold text-foreground mb-2">
-                      Beta Program
-                    </h3>
-                    <p className="text-body-sm text-muted-foreground">
-                      You&apos;re part of our beta program — enjoy 200 pages/month as a thank you for being an early adopter!
-                    </p>
+                    {plan && (
+                      <h2 className="mb-1 font-display text-2xl font-bold text-foreground">{plan} plan</h2>
+                    )}
+                    {summary.error ? (
+                      <LoadError message="Couldn’t load your plan." onRetry={() => void summary.reload()} />
+                    ) : (
+                      <p className="text-body-sm text-muted-foreground">Your current plan</p>
+                    )}
                   </div>
+                  {plan && <Badge tone="success">Active</Badge>}
                 </div>
-              </div>
-            )}
 
-            {/* Quota reset info */}
-            {quota && (
-              <div className="p-4 rounded-lg text-center bg-card border border-border">
-                <p className="text-body-sm text-muted-foreground">
-                  Your quota will reset on{' '}
-                  <strong className="text-foreground">
-                    {formatResetDate(quota.reset_at)}
-                  </strong>
+                <div className="mb-6 space-y-2">
+                  {[
+                    ...(pagesLine ? [pagesLine] : []),
+                    'Unlimited notebook syncing',
+                    'PDF viewing in dashboard',
+                    'Basic integrations (up to quota)',
+                  ].map((feature) => (
+                    <div key={feature} className="flex items-start gap-3">
+                      <CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground" />
+                      <span className="text-body-sm text-foreground">{feature}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {quota && (
+                  <div className="border-t border-border pt-4">
+                    <QuotaDisplay />
+                  </div>
+                )}
+              </Card>
+
+              <ProTierInfoCard variant="billing" showPriceDetail />
+
+              {quota?.is_beta && (
+                <Card>
+                  <h2 className="mb-2 font-display text-xl font-bold text-foreground">Beta program</h2>
+                  <p className="text-body-sm text-muted-foreground">
+                    You&apos;re part of the beta.{figures?.limit != null && <> Your plan includes {figures.limit} pages a month.</>} Thank you for being an early user.
+                  </p>
+                </Card>
+              )}
+
+              {resetDate && (
+                <p className="text-center text-body-sm text-muted-foreground">
+                  Your quota resets on <strong className="text-foreground">{resetDate}</strong>.
                 </p>
-              </div>
-            )}
+              )}
             </div>
           )}
         </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }

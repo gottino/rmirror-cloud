@@ -28,6 +28,7 @@ from app.models.page import OcrStatus, Page
 from app.models.quota_usage import QuotaType, QuotaUsage
 from app.services import quota_service
 from app.services.page_events import on_ocr_completed
+from app.services.page_title import apply_page_title
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ def record_ocr_failure(page: Page) -> bool:
     """
     page.ocr_attempts = (page.ocr_attempts or 0) + 1
     page.ocr_text = None
+    apply_page_title(page)
     page.ocr_completed_at = None
     if page.ocr_attempts >= MAX_OCR_ATTEMPTS:
         page.ocr_status = OcrStatus.FAILED
@@ -216,6 +218,7 @@ async def process_pending_pages_for_user(
             quota_service.release_quota(db, user_id)
 
         page.ocr_text = ocr_text
+        apply_page_title(page)
         page.ocr_status = OcrStatus.COMPLETED
         page.ocr_completed_at = datetime.utcnow()
         page.ocr_error = None

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 
 const auth = vi.hoisted(() => ({
+  isLoaded: true,
   isSignedIn: true as boolean | undefined,
   getToken: async () => 'token',
 }));
@@ -40,6 +41,7 @@ describe('QuotaProvider', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mockGetQuota.mockClear();
+    auth.isLoaded = true;
     auth.isSignedIn = true;
     setHidden(false);
   });
@@ -58,6 +60,36 @@ describe('QuotaProvider', () => {
       vi.advanceTimersByTime(QUOTA_POLL_INTERVAL_MS);
     });
     expect(mockGetQuota).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports loading until its first answer, also while Clerk is still loading', async () => {
+    auth.isLoaded = false;
+    auth.isSignedIn = undefined;
+    let answer: (q: unknown) => void = () => {};
+    mockGetQuota.mockImplementationOnce(() => new Promise((r) => { answer = r as (q: unknown) => void; }));
+    const { getByTestId, rerender } = render(<QuotaProvider><Probe /></QuotaProvider>);
+    await flush();
+    expect(getByTestId('loading').textContent).toBe('true');
+    expect(mockGetQuota).not.toHaveBeenCalled();
+
+    auth.isLoaded = true;
+    auth.isSignedIn = true;
+    rerender(<QuotaProvider><Probe /></QuotaProvider>);
+    await flush();
+    expect(mockGetQuota).toHaveBeenCalledTimes(1);
+    expect(getByTestId('loading').textContent).toBe('true');
+
+    await act(async () => { answer({ used: 1, limit: 30 }); });
+    expect(getByTestId('loading').textContent).toBe('false');
+  });
+
+  it('stops loading after a failed first answer', async () => {
+    mockGetQuota.mockRejectedValueOnce(new Error('down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { getByTestId } = render(<QuotaProvider><Probe /></QuotaProvider>);
+    await flush();
+    await flush();
+    expect(getByTestId('loading').textContent).toBe('false');
   });
 
   it('does not fetch or poll without a signed-in user', async () => {

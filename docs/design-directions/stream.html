@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rMirror direction: Stream</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Stream: the app is a relay. What you wrote arrives here as text, in order, and each page
+   says where it went next. Time is the structure; notebooks are a filter. */
+:root{--bg:#fbfaf6;--ink:#1f1d19;--soft:#77715f;--line:#e3dfd2;--went:#2f6a4f;--went-bg:#e9f1ea;--wait:#a8442f;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;--text:"Source Sans 3",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--text);-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}a{color:inherit}
+.top{display:flex;align-items:center;gap:28px;padding:18px 40px}
+.brand{font:700 21px/1 var(--display);letter-spacing:-.02em}
+.top nav{display:flex;gap:22px;color:var(--soft)}
+.top nav a{text-decoration:none}.top nav a[aria-current]{color:var(--ink);font-weight:600}
+.find{margin-left:auto;width:280px;padding:9px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--soft);font:inherit;font-size:15px}
+
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:64px;max-width:1160px;margin:0 auto;padding:40px 40px 120px}
+.lead h1{margin:0 0 8px;font:700 54px/1 var(--display);letter-spacing:-.035em}
+.lead p{margin:0 0 26px;font-size:19px;color:var(--soft)}
+.filter{display:flex;flex-wrap:wrap;gap:4px 20px;margin-bottom:8px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--soft);font-size:15px}
+.filter a{text-decoration:none}.filter a[aria-current]{color:var(--ink);font-weight:600}
+
+.day{margin:44px 0 6px;font:500 15px/1 var(--display);color:var(--soft)}
+.entry{display:grid;grid-template-columns:64px minmax(0,1fr);padding:22px 0 26px;border-bottom:1px solid var(--line)}
+.entry time{padding-top:5px;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
+.entry .nb{margin:0;font-size:14px;color:var(--soft)}
+.entry h2{margin:0 0 10px;font:700 25px/1.15 var(--display);letter-spacing:-.02em}
+.entry .t{max-width:60ch;font-size:17.5px;line-height:1.6}
+.entry .t p{margin:0 0 12px}.entry .t ul{margin:0 0 12px;padding-left:20px}
+.todo{list-style:none;padding:0!important}
+.todo li{display:flex;gap:10px;align-items:baseline}
+.todo li::before{content:"";flex:none;width:14px;height:14px;border:1.5px solid var(--ink);border-radius:50%;transform:translateY(2px)}
+.todo li.done{color:var(--soft);text-decoration:line-through}.todo li.done::before{background:var(--ink)}
+/* Where it went: the line every entry ends on */
+.went{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:16px;font-size:15px}
+.went .ok{padding:3px 10px;border-radius:6px;background:var(--went-bg);color:var(--went);font-weight:600}
+.went .no{color:var(--soft)}
+.went .busy{color:var(--wait);font-weight:600}
+.went button{margin-left:auto;padding:0;border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.entry.busy h2,.entry.busy .t{color:var(--soft)}
+
+/* Three views of the same notes */
+.wrap:not([data-tab="stream"]){grid-template-columns:minmax(0,1fr)}
+.wrap:not([data-tab="stream"]) .side{display:none}
+.tabs{display:flex;gap:26px;margin-bottom:34px;border-bottom:1px solid var(--line)}
+.tabs button{padding:0 0 10px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:none;color:var(--soft);font:500 16px/1 var(--display)}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.no{color:var(--soft)}
+.ok{padding:3px 10px;border-radius:6px;background:var(--went-bg);color:var(--went);font-weight:600}
+.state{margin:10px 0 0;font-size:15px;color:var(--soft)}.state.busy{color:var(--wait);font-weight:600}
+
+.nbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.nb-card{display:flex;flex-direction:column;min-height:270px;padding:22px 24px 20px;border:1px solid var(--line);border-radius:12px;background:#fff;text-decoration:none}
+.nb-card:hover,.row:hover{border-color:var(--ink)}
+.nb-card h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 14px;font:700 25px/1.15 var(--display);letter-spacing:-.02em}
+.nb-card h2 small{font:400 14px var(--text);letter-spacing:0;color:var(--soft)}
+.nb-card p{margin:0}
+.nb-card .latest{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.nb-card .latest span{font-weight:400;font-size:14px}
+.nb-card .ex{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5}
+.nb-card .went{margin-top:auto;padding-top:18px;font-size:14px;gap:6px}
+.nb-card .when{margin-left:auto}
+
+.rows{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:140px minmax(0,1fr) 170px 54px 72px;column-gap:22px;align-items:baseline;padding:16px 4px;border-bottom:1px solid var(--line);border-top:1px solid transparent;text-decoration:none;font-size:15px}
+.row:hover{border-top-color:var(--ink)}
+.row h2{margin:0;font:700 19px/1.2 var(--display);letter-spacing:-.015em}
+.row .ex{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
+.row .ex b{margin-right:10px;color:var(--ink);font-weight:600}
+.row .went{margin:0;font-size:14px;gap:6px;flex-wrap:nowrap}
+.row .num{text-align:right}
+.row .to{color:var(--went);font-weight:600;font-size:14px}.row .to.no{color:var(--soft);font-weight:400}
+.row .state{grid-column:2/-1;margin-top:4px}
+
+.side{position:sticky;top:24px;align-self:start;padding-top:8px}
+.side h2{margin:0 0 12px;font:700 19px/1.2 var(--display);letter-spacing:-.01em}
+.dest{list-style:none;margin:0 0 34px;padding:0;border-top:1px solid var(--line)}
+.dest li{padding:12px 0;border-bottom:1px solid var(--line)}
+.dest b{display:flex;justify-content:space-between;font-weight:600}
+.dest b span{font-weight:400;color:var(--went)}
+.dest p{margin:2px 0 0;font-size:14.5px;color:var(--soft)}
+.meter{margin:0;font-size:15px}
+.meter i{display:block;height:6px;margin:8px 0;border-radius:3px;background:var(--line)}
+.meter i::after{content:"";display:block;width:60%;height:100%;border-radius:3px;background:var(--ink)}
+.meter span{color:var(--soft);font-size:14.5px}
+.switch{position:fixed;z-index:9;right:16px;bottom:16px;display:flex;gap:2px;padding:3px;border-radius:999px;background:#000;box-shadow:0 0 0 1px #444}
+.switch a{padding:8px 14px;border-radius:999px;color:#bbb;font:600 12px/1 system-ui,sans-serif;text-decoration:none}
+.switch a[aria-current]{background:#fff;color:#000}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">rMirror</div>
+  <nav><a href="#" aria-current="page">Notes</a><a href="#">Todos</a><a href="#">Connections</a></nav>
+  <input class="find" value="Search your notes" aria-label="Search" readonly>
+</header>
+
+<div class="wrap">
+  <main>
+    <div class="tabs" role="tablist" aria-label="View">
+      <button role="tab" data-tab="stream">Stream</button><button role="tab" data-tab="cards">Cards</button><button role="tab" data-tab="list">List</button>
+    </div>
+    <section data-panel="stream">
+    <div class="lead">
+      <h1>3 pages arrived today.</h1>
+      <p>2 are transcribed and sent on. 1 is being transcribed now.</p>
+    </div>
+    <nav class="filter" aria-label="Notebook"><a href="#" aria-current="page">All notebooks</a><a href="#">Kitchen</a><a href="#">Reading 2026</a><a href="#">Journal</a><a href="#">Garden</a><a href="#">Ideas</a><a href="#">Recipes</a></nav>
+
+    <h3 class="day">Today, 16 November</h3>
+    <article class="entry busy">
+      <time>18:42</time>
+      <div>
+        <p class="nb">Kitchen, page 14</p>
+        <h2>New page</h2>
+        <div class="went"><span class="busy">Being transcribed</span><span class="no">Then on to Notion and Obsidian</span></div>
+      </div>
+    </article>
+    <article class="entry">
+      <time>18:42</time>
+      <div>
+        <p class="nb">Kitchen, page 13</p>
+        <h2>Worktop samples</h2>
+        <div class="t">
+          <p>Three oak samples on the windowsill since Sunday. The lightest one yellows in the afternoon sun; the middle one stays warm without going orange. Oiled, not lacquered: it can be sanded and redone when it gets tired.</p>
+          <ul><li>Middle sample, 40 mm, full stave.</li><li>Upstand in the same oak, 60 mm.</li></ul>
+        </div>
+        <div class="went"><span class="no">Sent to</span><span class="ok">Notion</span><span class="ok">Obsidian</span><button>Copy as Markdown</button></div>
+      </div>
+    </article>
+    <article class="entry">
+      <time>09:10</time>
+      <div>
+        <p class="nb">Journal, page 120</p>
+        <h2>Sunday</h2>
+        <div class="t"><p>Slept badly, walked anyway. The fog sat in the valley until eleven and then went all at once. Called home. Wrote two pages of the talk and deleted one.</p></div>
+        <div class="went"><span class="no">Stays here. Journal is not sent to any app.</span><button>Copy as Markdown</button></div>
+      </div>
+    </article>
+
+    <h3 class="day">Friday, 14 November</h3>
+    <article class="entry">
+      <time>18:42</time>
+      <div>
+        <p class="nb">Kitchen, page 12</p>
+        <h2>Call with Marta</h2>
+        <div class="t">
+          <ul><li>Worktop: oak or steel? Oak, oiled.</li><li>Sink moves to the window wall.</li><li>Three quotes by Friday.</li></ul>
+          <ul class="todo"><li>Measure alcove (again!)</li><li>Lead time for tiles?</li><li class="done">Send Marta the floor plan</li></ul>
+          <p>Budget: 18k max.</p>
+        </div>
+        <div class="went"><span class="no">Sent to</span><span class="ok">Notion</span><span class="ok">Obsidian</span><span class="ok">Todoist, 2 todos</span><button>Copy as Markdown</button></div>
+      </div>
+    </article>
+    </section>
+
+    <section data-panel="cards" hidden>
+      <div class="lead"><h1>6 notebooks.</h1><p>313 pages, 307 transcribed. 6 wait for December’s allowance.</p></div>
+      <div class="nbs"></div>
+    </section>
+
+    <section data-panel="list" hidden>
+      <div class="lead"><h1>6 notebooks.</h1><p>313 pages, 307 transcribed. 6 wait for December’s allowance.</p></div>
+      <div class="rows"></div>
+    </section>
+  </main>
+
+  <aside class="side">
+    <h2>Where your pages go</h2>
+    <ul class="dest">
+      <li><b>Notion <span>Up to date</span></b><p>187 pages, last one today at 18:43</p></li>
+      <li><b>Obsidian <span>Up to date</span></b><p>240 pages, last one today at 18:43</p></li>
+      <li><b>Todoist <span>Up to date</span></b><p>12 open todos from 5 notebooks</p></li>
+    </ul>
+    <h2>This month</h2>
+    <p class="meter">18 of 30 pages transcribed<i></i><span>6 pages in Ideas wait for December’s allowance.</span></p>
+  </aside>
+</div>
+<script>
+const notebooks = [
+  ['Kitchen', 31, 'Worktop samples', 'Three oak samples on the windowsill since Sunday. The lightest one yellows in the afternoon sun; the middle one stays warm without going orange.', 'Today', ['Notion', 'Obsidian', 'Todoist'], 'Transcribing 1 new page'],
+  ['Journal', 120, 'Sunday', 'Slept badly, walked anyway. The fog sat in the valley until eleven and then went all at once. Called home. Wrote two pages of the talk and deleted one.', 'Today', [], ''],
+  ['Ideas', 52, 'Talk outline', 'Start with the notebook nobody rereads. Three reasons notes die: not findable, not portable, not trusted. Then the demo.', '15 Nov', ['Obsidian', 'Todoist'], '6 pages wait for December’s allowance'],
+  ['Reading 2026', 84, 'The Overstory, part 2', 'Trees as slow characters. Each chapter starts with a person and ends with a tree outliving them. Note the chestnut blight passage for the essay.', '12 Nov', ['Obsidian'], ''],
+  ['Garden', 17, 'Beds for spring', 'Bed 1: broad beans, then squash. Bed 2: garlic is in, leave until June. Order seed potatoes before January, Charlotte and Pink Fir.', '3 Nov', ['Notion'], ''],
+  ['Recipes', 9, 'Focaccia, third try', '80% hydration, 2% salt, 0.3% yeast. Fold four times in the first two hours, then fridge overnight. Dimple with wet fingers, more oil than seems right.', '28 Oct', ['Notion'], ''],
+];
+const went = (d) => d.length ? '<span class="no">Sent to</span>' + d.map((x) => `<span class="ok">${x}</span>`).join('') : '<span class="no">Stays here</span>';
+const state = (t) => t ? `<p class="state${t.startsWith('Transcribing') ? ' busy' : ''}">${t}</p>` : '';
+document.querySelector('.nbs').innerHTML = notebooks.map(([n, p, t, x, w, d, st]) =>
+  `<a class="nb-card" href="#"><h2>${n}<small>${p} pages</small></h2><p class="latest">${t}<span class="no">${w}</span></p><p class="ex">${x}</p>${state(st)}<div class="went">${went(d)}</div></a>`).join('');
+document.querySelector('.rows').innerHTML = notebooks.map(([n, p, t, x, w, d, st]) =>
+  `<a class="row" href="#"><h2>${n}</h2><p class="ex"><b>${t}</b>${x}</p><span class="to${d.length ? '' : ' no'}">${d.length ? d.join(', ') : 'Stays here'}</span><span class="no">${w}</span><span class="no num">${p} pages</span>${state(st)}</a>`).join('');
+const show = (tab) => {
+  document.querySelectorAll('[data-panel]').forEach((el) => { el.hidden = el.dataset.panel !== tab; });
+  document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  document.querySelector('.wrap').dataset.tab = tab;
+  history.replaceState(null, '', '#' + tab);
+};
+document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+show(['cards', 'list'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stream');
+</script>
+<nav class="switch" aria-label="Direction"><a href="merged.html">Merged</a><a href="index.html">Document</a><a href="scan.html">Index</a><a href="stream.html" aria-current="page">Stream</a></nav>
+</body>
+</html>

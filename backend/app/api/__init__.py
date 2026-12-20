@@ -23,6 +23,8 @@ from app.api import (
     waitlist,
 )
 from app.api.webhooks import clerk as clerk_webhook
+from app.api.webhooks import notion as notion_webhook
+from app.api.webhooks import todoist as todoist_webhook
 
 api_router = APIRouter()
 
@@ -46,3 +48,5 @@ api_router.include_router(waitlist.router, tags=["waitlist"])
 api_router.include_router(admin.router, tags=["admin"])
 api_router.include_router(account.router, prefix="/account", tags=["account"])
 api_router.include_router(clerk_webhook.router, prefix="/webhooks/clerk", tags=["webhooks"])
+api_router.include_router(todoist_webhook.router, prefix="/webhooks/todoist", tags=["webhooks"])
+api_router.include_router(notion_webhook.router, prefix="/webhooks/notion", tags=["webhooks"])

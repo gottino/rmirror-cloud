@@ -284,3 +284,73 @@ def test_get_notebook_without_pages_other_user_is_404(
 
     resp = client.get(f"/notebooks/{nb.id}", params={"include_pages": "false"})
     assert resp.status_code == 404
+
+
+# --- title, written_on, destinations ---------------------------------------
+
+
+def _titled_notebook(db: Session, user: User) -> Notebook:
+    from app.models.sync_record import SyncRecord
+
+    nb = _create_notebook(db, user, 2, uuid="nb-titled")
+    first = db.query(Page).filter(Page.page_uuid == "nb-titled-page-1").one()
+    first.title = "Worktop samples"
+    first.written_on = __import__("datetime").date(2026, 11, 16)
+    db.add(
+        SyncRecord(
+            user_id=user.id, target_name="notion", item_type="page_text", status="success",
+            content_hash="h", external_id="x", page_uuid=first.page_uuid, notebook_uuid=nb.notebook_uuid,
+        )
+    )
+    db.commit()
+    return nb
+
+
+def test_pages_carry_title_written_on_and_sent_to(db: Session, owner: User):
+    nb = _titled_notebook(db, owner)
+    client = _make_client(db, owner)
+
+    items = client.get(f"/notebooks/{nb.id}/pages").json()["items"]
+
+    assert items[0]["title"] == "Worktop samples"
+    assert items[0]["written_on"] == "2026-11-16"
+    assert items[0]["sent_to"] == ["Notion"]
+    assert items[1]["title"] is None
+    assert items[1]["written_on"] is None
+    assert items[1]["sent_to"] == []
+
+
+def test_notebook_pages_also_carry_the_new_fields(db: Session, owner: User):
+    nb = _titled_notebook(db, owner)
+    client = _make_client(db, owner)
+
+    body = client.get(f"/notebooks/{nb.id}").json()
+
+    assert body["pages"][0]["title"] == "Worktop samples"
+    assert body["pages"][0]["sent_to"] == ["Notion"]
+    assert body["pages"][1]["sent_to"] == []
+
+
+def test_notebook_carries_destinations(db: Session, owner: User):
+    nb = _titled_notebook(db, owner)
+    client = _make_client(db, owner)
+
+    assert client.get(f"/notebooks/{nb.id}").json()["destinations"] == ["Notion"]
+    assert client.get(f"/notebooks/{nb.id}", params={"include_pages": "false"}).json()["destinations"] == ["Notion"]
+
+
+def test_another_users_sync_records_do_not_show_on_my_pages(db: Session, owner: User, other_user: User):
+    from app.models.sync_record import SyncRecord
+
+    nb = _titled_notebook(db, owner)
+    db.add(
+        SyncRecord(
+            user_id=other_user.id, target_name="notion", item_type="page_text", status="success",
+            content_hash="h", external_id="y", page_uuid="nb-titled-page-2", notebook_uuid=nb.notebook_uuid,
+        )
+    )
+    db.commit()
+    client = _make_client(db, owner)
+
+    items = client.get(f"/notebooks/{nb.id}/pages").json()["items"]
+    assert items[1]["sent_to"] == []

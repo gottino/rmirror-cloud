@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+// Fixed zone so date logic is tested the same on every machine (users are in Europe/Zurich).
+process.env.TZ = 'Europe/Zurich';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({

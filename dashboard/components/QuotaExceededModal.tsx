@@ -1,9 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { X } from 'lucide-react';
 import type { QuotaStatus } from '@/lib/api';
+import { formatQuotaDate, quotaFigures, quotaState } from '@/lib/plan';
 import { ProTierInfoCard } from '@/components/ProTierInfoCard';
-import { CardInset, Modal } from '@/components/ui';
+import { buttonClasses, CardInset, Modal } from '@/components/ui';
 
 interface QuotaExceededModalProps {
   isOpen: boolean;
@@ -14,10 +16,9 @@ interface QuotaExceededModalProps {
 export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModalProps) {
   if (!isOpen || !quota) return null;
 
-  const formatResetDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-  };
+  const figures = quotaFigures(quota);
+  const state = quotaState(quota);
+  const resetDate = formatQuotaDate(quota.reset_at);
 
   return (
     <Modal
@@ -25,65 +26,56 @@ export function QuotaExceededModal({ isOpen, onClose, quota }: QuotaExceededModa
       onClose={onClose}
       size="lg"
       className="relative"
-      title={
-        <>
-          <span
-            aria-hidden="true"
-            className="w-12 h-12 rounded-full flex items-center justify-center mb-4 bg-terracotta-light text-2xl"
-          >
-            📊
-          </span>
-          Free Tier Limit Reached
-        </>
+      title={state === 'used-up' ? 'This month’s pages are used up' : 'Pages and transcription'}
+      actions={
+        <Link href="/billing" className={buttonClasses('secondary')} onClick={onClose}>
+          See plans
+        </Link>
       }
     >
       {/* Close button */}
       <button
         aria-label="Close"
         onClick={onClose}
-        className="absolute top-4 right-4 p-2 rounded-lg hover:bg-black/5 transition-colors z-10 text-muted-foreground"
+        className="absolute top-4 right-4 p-2 rounded-lg hover:bg-muted transition-colors z-10 text-muted-foreground"
       >
         <X className="w-5 h-5" />
       </button>
 
-      <p className="text-base text-muted-foreground mb-6">
-        You&apos;ve used all {quota.limit} free pages this month
-      </p>
+      {state !== 'used-up' ? (
+        <p className="text-base text-muted-foreground m-0">That couldn’t be done on your current plan.</p>
+      ) : (
+        <>
+          {figures.limit !== null && (
+            <p className="text-base text-muted-foreground mb-6">
+              {figures.used} of {figures.limit} pages transcribed this month.
+            </p>
+          )}
 
-      {/* Current status */}
-      <CardInset className="mb-6">
-        <p className="text-body-sm text-foreground mb-2">
-          <strong>What happens now:</strong>
-        </p>
-        <ul className="text-body-sm text-muted-foreground m-0 pl-5">
-          <li>✓ Your notebooks will continue syncing to the cloud</li>
-          <li>✓ PDFs remain available for viewing in the dashboard</li>
-          <li>✗ OCR transcription is paused</li>
-          <li>✗ Integrations (Notion, Readwise) are paused</li>
-        </ul>
-        <p className="text-body-sm text-muted-foreground mt-3 mb-0">
-          Your quota will reset on <strong>{formatResetDate(quota.reset_at)}</strong>
-        </p>
-      </CardInset>
+          <CardInset className="mb-6">
+            <ul className="text-body-sm text-muted-foreground m-0 pl-5 list-disc space-y-1">
+              <li>Your notebooks keep syncing.</li>
+              <li>Original pages stay available.</li>
+              <li>{resetDate ? `Transcription waits until ${resetDate}.` : 'Transcription waits until the month resets.'}</li>
+              <li>Sending to Notion, Obsidian and Todoist waits too.</li>
+            </ul>
+          </CardInset>
 
-      {/* Pro tier preview */}
-      <ProTierInfoCard />
+          <ProTierInfoCard />
 
-      {/* Beta tester note */}
-      <CardInset className="mt-6">
-        <p className="text-body-sm text-foreground mb-1">
-          <strong>Beta tester who needs more pages?</strong>
-        </p>
-        <p className="text-body-sm text-muted-foreground m-0">
-          <a
-            href="mailto:support@rmirror.io"
-            className="text-primary underline"
-          >
-            Contact us
-          </a>
-          {' '}for early access to increased quota.
-        </p>
-      </CardInset>
+          <CardInset className="mt-6">
+            <p className="text-body-sm text-foreground mb-1">
+              <strong>Beta tester who needs more pages?</strong>
+            </p>
+            <p className="text-body-sm text-muted-foreground m-0">
+              <a href="mailto:support@rmirror.io" className="text-foreground underline">
+                Contact us
+              </a>{' '}
+              for early access to more pages.
+            </p>
+          </CardInset>
+        </>
+      )}
     </Modal>
   );
 }

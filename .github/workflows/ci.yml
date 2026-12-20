@@ -105,6 +105,18 @@ jobs:
           cd backend
           TEST_POSTGRES_URL="$DATABASE_URL" poetry run pytest tests/unit/test_concurrent_upserts_postgres.py tests/unit/test_metadata_sync_postgres.py tests/unit/test_notebook_metadata_record_postgres.py -v
 
+      # The Stream, todos-by-page, two-way todo sync and query-count tests use
+      # the shared `db` fixture; TEST_DB_URL points it at PostgreSQL (a separate,
+      # throwaway database: the fixture creates and drops all tables per test).
+      - name: Todo, Stream and webhook tests on PostgreSQL
+        run: |
+          cd backend
+          PGPASSWORD=rmirror psql -h localhost -U rmirror -d postgres -c "CREATE DATABASE rmirror_modules"
+          TEST_DB_URL="postgresql://rmirror:rmirror@localhost:5432/rmirror_modules" poetry run pytest -v --tb=short \
+            tests/unit/test_recent_pages_api.py tests/unit/test_todos_by_page.py tests/unit/test_todo_reconcile.py \
+            tests/unit/test_todo_inbound.py tests/unit/test_notion_webhook.py tests/unit/test_todoist_webhook.py \
+            tests/unit/test_query_counts.py
+
   dashboard-checks:
     runs-on: ubuntu-latest
     steps:

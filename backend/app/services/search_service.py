@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -16,6 +16,7 @@ from app.schemas.search import (
     SearchResult,
     SearchSnippet,
 )
+from app.services.recent_pages import folder_notebook_filter
 
 # Ranking weights: content matches are more valuable than name matches
 NAME_WEIGHT = 0.6
@@ -28,6 +29,13 @@ def compute_ranking_score(name_score: float, content_score: float) -> float:
     base = max(name_score * NAME_WEIGHT, content_score * CONTENT_WEIGHT)
     bonus = BOTH_MATCH_BONUS if name_score > 0 and content_score > 0 else 0
     return min(base + bonus, 1.0)
+
+
+def _as_date(value: date | str | None) -> date | None:
+    """Raw SQL rows can hand back a date as an ISO string on some drivers."""
+    if isinstance(value, str):
+        return date.fromisoformat(value)
+    return value
 
 
 @dataclass
@@ -46,6 +54,8 @@ class RawSearchMatch:
     ocr_text: str | None
     name_score: float
     content_score: float
+    title: str | None = None
+    written_on: date | None = None
 
 
 class SearchBackend(ABC):
@@ -234,6 +244,7 @@ class PostgreSQLSearchBackend(SearchBackend):
         # Phase 2: Page matches for the paginated notebooks only
         phase2_sql = text("""
             SELECT np.notebook_id, p.id as page_id, p.page_uuid, np.page_number, p.ocr_text,
+                   p.title, p.written_on,
                    strict_word_similarity(:query, p.ocr_text) as content_score
             FROM pages p
             JOIN notebook_pages np ON np.page_id = p.id
@@ -291,6 +302,8 @@ class PostgreSQLSearchBackend(SearchBackend):
                         ocr_text=page_row.ocr_text,
                         name_score=0.0,
                         content_score=float(page_row.content_score) if page_row.content_score else 0.0,
+                        title=page_row.title,
+                        written_on=_as_date(page_row.written_on),
                     )
                 )
             # If notebook matched only via content (no name match, no page rows fetched
@@ -349,36 +362,7 @@ class SQLiteSearchBackend(SearchBackend):
         if notebook_id is not None:
             base_filters.append(Notebook.id == notebook_id)
         if parent_uuid is not None:
-            # For SQLite, we need to find the parent folder's full_path first
-            parent_folder = (
-                db.query(Notebook)
-                .filter(
-                    Notebook.notebook_uuid == parent_uuid,
-                    Notebook.user_id == user_id,
-                )
-                .first()
-            )
-            if parent_folder and parent_folder.full_path:
-                # Match folder itself, direct children, or descendants
-                from sqlalchemy import or_
-
-                base_filters.append(
-                    or_(
-                        Notebook.notebook_uuid == parent_uuid,
-                        Notebook.parent_uuid == parent_uuid,
-                        Notebook.full_path.like(f"{parent_folder.full_path}/%"),
-                    )
-                )
-            else:
-                # Parent not found or no path, filter to just the uuid match
-                from sqlalchemy import or_
-
-                base_filters.append(
-                    or_(
-                        Notebook.notebook_uuid == parent_uuid,
-                        Notebook.parent_uuid == parent_uuid,
-                    )
-                )
+            base_filters.append(folder_notebook_filter(db, user_id, parent_uuid))
         if date_from is not None:
             base_filters.append(Notebook.updated_at >= date_from)
         if date_to is not None:
@@ -444,6 +428,8 @@ class SQLiteSearchBackend(SearchBackend):
                     ocr_text=page.ocr_text,
                     name_score=0.0,
                     content_score=1.0,  # Binary match for SQLite
+                    title=page.title,
+                    written_on=page.written_on,
                 )
             )
 
@@ -611,6 +597,8 @@ def aggregate_results(
                 page_number=p.page_number,
                 snippet=create_snippet(p.ocr_text or "", query),
                 score=p.content_score,
+                title=p.title,
+                written_on=p.written_on,
             )
             for p in top_pages
         ]

@@ -33,7 +33,8 @@ dashboard/
 │   ├── sign-in/             # Clerk sign-in page
 │   └── sign-up/             # Clerk sign-up page
 ├── components/              # Reusable React components
-│   └── Sidebar.tsx          # Main navigation sidebar (dashboard page has its own)
+│   ├── shell/AppShell.tsx   # Signed-in frame: sidebar (folder filter) + phone drawer
+│   └── shell/SidebarNav.tsx # Sidebar content: search, folders, Connections, usage, account
 ├── lib/                     # API client (apiClient.ts, api.ts), hooks, utilities
 ├── public/                  # Static assets
 ├── deploy/                  # package-standalone.sh, install-release.sh (used by the deploy workflows)
@@ -211,6 +212,20 @@ export function MyComponent() {
    - Project uses **Tailwind only** - no CSS modules
    - Global styles in `app/globals.css`
 
+6. **Shell and main**:
+   - Every signed-in page renders inside `AppShell` (`components/shell/AppShell.tsx`), which owns the one scrolling, padded `<main>`
+   - Pages add no `<main>` and no page padding
+
+7. **Screen titles and load errors**:
+   - `ScreenTitle` (`components/ui/ScreenTitle.tsx`) is the one h1 per screen; a test fails on a hand-styled h1
+   - `LoadError` (`components/ui/LoadError.tsx`) is the one load error: a plain line with "Try again", never the raw error
+
+8. **Dates**:
+   - Day and month dates are formatted only through `lib/dates.ts` (day before month)
+   - Backend timestamps go through `parseServerDate` (`lib/serverDate.ts`) first: the backend sends naive UTC
+
+9. **Plan and quota wording**: comes from `lib/plan.ts` (`quotaState`, `planLabel`)
+
 ## Integration with Backend
 
 The dashboard is tightly coupled with the backend API. When working on features that involve backend changes:
@@ -257,8 +272,8 @@ The dashboard is tightly coupled with the backend API. When working on features 
   - Fixed NaN percentage display bug when quota is 0/30
   - Fixed "All Notebooks" sidebar link to navigate to /dashboard instead of landing page
   - Tested end-to-end with real reMarkable device: verified quota enforcement working correctly
-  - All components use Moleskine-inspired design (terracotta, warm charcoal, sage green)
-  - Files: components/QuotaDisplay.tsx, components/QuotaWarning.tsx, components/QuotaExceededModal.tsx, app/billing/page.tsx, lib/api.ts, components/Sidebar.tsx
+  - All components use the ink-on-paper design tokens (see the root CLAUDE.md "Design System")
+  - Files: components/QuotaDisplay.tsx, components/QuotaWarning.tsx, components/QuotaExceededModal.tsx, app/billing/page.tsx, lib/api.ts, components/shell/SidebarNav.tsx
 - **2026-01-03**: Implemented animated landing page with scroll-triggered hero animation
   - Added two-column hero layout with screenshot on desktop
   - Screenshot smoothly scales and centers when user scrolls down

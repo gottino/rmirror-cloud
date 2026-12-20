@@ -71,6 +71,7 @@ _settings = get_settings()
 DEFAULT_LIMIT = _settings.rate_limit_default
 UNAUTHENTICATED_LIMIT = _settings.rate_limit_unauthenticated
 WEBHOOK_LIMIT = _settings.rate_limit_webhook
+INTEGRATION_WEBHOOK_LIMIT = _settings.rate_limit_integration_webhook
 OBSIDIAN_SYNC_LIMIT = _settings.rate_limit_obsidian_sync
 UPLOAD_LIMIT = _settings.rate_limit_upload
 

@@ -1,24 +1,30 @@
 'use client';
 
 import { useAuth, useUser } from '@clerk/nextjs';
-import UserMenu from '@/components/UserMenu';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Settings, Download, Trash2, AlertTriangle, Menu, Loader2 } from 'lucide-react';
-import Sidebar from '@/components/Sidebar';
+import { Download, Trash2, Loader2 } from 'lucide-react';
+import { AppShell } from '@/components/shell/AppShell';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { trackEvent } from '@/lib/analytics';
-import { Badge, Button, Card, Input, Modal, PageHeader } from '@/components/ui';
+import { useQuota } from '@/lib/quota-context';
+import { knownPlanLabel } from '@/lib/plan';
+import { parseServerDate } from '@/lib/serverDate';
+import { formatDay } from '@/lib/dates';
+import { Button, Card, Input, LoadError, Modal, PageHeader } from '@/components/ui';
 import { getAccountDataSummary, exportAccountData, deleteAccount, type AccountDataSummary } from '@/lib/api';
 
 export default function SettingsPage() {
-  const { isSignedIn, signOut } = useAuth();
+  const { isLoaded, isSignedIn, signOut } = useAuth();
   const getToken = useApiToken();
   const { user: clerkUser } = useUser();
   const router = useRouter();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { quota, loading: quotaLoading } = useQuota();
   const [dataSummary, setDataSummary] = useState<AccountDataSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [summaryFailed, setSummaryFailed] = useState(false);
+  // Incremented by "Try again" after the account summary failed to load
+  const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
@@ -27,7 +33,8 @@ export default function SettingsPage() {
   const [deleteError, setDeleteError] = useState('');
 
   const isDevelopmentMode = isDevAuthMode();
-  const effectiveIsSignedIn = isDevelopmentMode || isSignedIn;
+  const authReady = isDevelopmentMode || isLoaded;
+  const effectiveIsSignedIn = isDevelopmentMode || (isLoaded && isSignedIn === true);
 
   const getAuthToken = async (): Promise<string> => {
     const token = await getToken();
@@ -36,6 +43,9 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
+    // Until Clerk has loaded, stay on the loading state
+    if (!authReady) return;
+    const controller = new AbortController();
     const fetchSummary = async () => {
       if (!effectiveIsSignedIn) {
         setLoading(false);
@@ -43,16 +53,21 @@ export default function SettingsPage() {
       }
 
       try {
+        setSummaryFailed(false);
         const token = await getAuthToken();
-        setDataSummary(await getAccountDataSummary(token));
+        const summary = await getAccountDataSummary(token, controller.signal);
+        if (!controller.signal.aborted) setDataSummary(summary);
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.error('Error fetching data summary:', err);
+        setSummaryFailed(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
     fetchSummary();
-  }, [effectiveIsSignedIn]);
+    return () => controller.abort();
+  }, [authReady, effectiveIsSignedIn, attempt]);
 
   const handleExport = async () => {
     setExporting(true);
@@ -97,12 +112,8 @@ export default function SettingsPage() {
   };
 
   const formatDate = (dateStr: string | null) => {
-    if (!dateStr) return 'Unknown';
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-    });
+    const date = parseServerDate(dateStr);
+    return date ? formatDay(date, new Date(), { long: true, year: 'always' }) : 'Unknown';
   };
 
   const canDelete = deleteConfirmation === 'delete my account' && deleteUnderstood;
@@ -115,98 +126,66 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <main className="flex-1 overflow-auto">
-        {/* Header */}
+    <AppShell>
         <PageHeader
           title="Settings"
           subtitle="Manage your account and data"
-          leading={
-            <button
-              aria-label="Open menu"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 hover:bg-muted rounded-lg"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          }
-          action={
-            isDevelopmentMode ? (
-              <div className="text-caption text-muted-foreground p-2 bg-muted rounded-control border border-border">
-                DEV MODE
-              </div>
-            ) : (
-              isSignedIn && <UserMenu />
-            )
-          }
         />
 
-        {/* Content */}
-        <div className="p-6 bg-muted">
+        <div>
           {loading ? (
-            <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto border-terracotta" />
+            <div className="py-12 text-center">
+              <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
               <p className="mt-4 text-muted-foreground">Loading settings...</p>
             </div>
           ) : (
-            <div className="space-y-6 max-w-3xl mx-auto">
-              {/* Account Information */}
+            <div className="mx-auto max-w-3xl space-y-6">
               <Card>
-                <div className="flex items-center gap-3 mb-4">
-                  <Settings className="w-5 h-5 text-foreground" />
-                  <h2 className="text-xl font-semibold text-foreground">
-                    Account Information
-                  </h2>
-                </div>
+                <h2 className="mb-4 font-display text-xl font-bold text-foreground">Account</h2>
 
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center py-2 border-b border-border">
-                    <span className="text-body-sm text-muted-foreground">Email</span>
-                    <span className="text-body-sm text-foreground font-medium">
+                <dl className="m-0">
+                  <div className="flex items-center justify-between border-b border-border py-2">
+                    <dt className="text-body-sm text-muted-foreground">Email</dt>
+                    <dd className="m-0 text-body-sm font-medium text-foreground">
                       {clerkUser?.primaryEmailAddress?.emailAddress || 'N/A'}
-                    </span>
+                    </dd>
                   </div>
-                  <div className="flex justify-between items-center py-2 border-b border-border">
-                    <span className="text-body-sm text-muted-foreground">Name</span>
-                    <span className="text-body-sm text-foreground font-medium">
+                  <div className="flex items-center justify-between border-b border-border py-2">
+                    <dt className="text-body-sm text-muted-foreground">Name</dt>
+                    <dd className="m-0 text-body-sm font-medium text-foreground">
                       {clerkUser?.fullName || 'N/A'}
-                    </span>
+                    </dd>
                   </div>
-                  <div className="flex justify-between items-center py-2 border-b border-border">
-                    <span className="text-body-sm text-muted-foreground">Member since</span>
-                    <span className="text-body-sm text-foreground font-medium">
+                  <div className="flex items-center justify-between border-b border-border py-2">
+                    <dt className="text-body-sm text-muted-foreground">Member since</dt>
+                    <dd className="m-0 text-body-sm font-medium text-foreground">
                       {formatDate(dataSummary?.member_since ?? null)}
-                    </span>
+                    </dd>
                   </div>
-                  <div className="flex justify-between items-center py-2">
-                    <span className="text-body-sm text-muted-foreground">Subscription</span>
-                    <Badge tone="success" solid>
-                      {dataSummary?.subscription || 'free'}
-                    </Badge>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-body-sm text-muted-foreground">Plan</dt>
+                    <dd className="m-0 text-body-sm font-medium text-foreground">
+                      {summaryFailed ? (
+                        <LoadError
+                          message="Couldn’t load your plan."
+                          onRetry={() => {
+                            setLoading(true);
+                            setAttempt((n) => n + 1);
+                          }}
+                        />
+                      ) : (
+                        knownPlanLabel(loading ? undefined : dataSummary?.subscription ?? null, quota, quotaLoading)
+                      )}
+                    </dd>
                   </div>
-                </div>
+                </dl>
               </Card>
 
-              {/* Data Export */}
               <Card>
-                <div className="flex items-center gap-3 mb-4">
-                  <Download className="w-5 h-5 text-foreground" />
-                  <h2 className="text-xl font-semibold text-foreground">
-                    Data Export
-                  </h2>
-                </div>
+                <h2 className="mb-4 font-display text-xl font-bold text-foreground">Export your data</h2>
 
-                <p className="mb-4 text-body-sm text-muted-foreground leading-[1.6]">
-                  Download a ZIP file containing all your notebooks as PDFs and OCR text files,
+                <p className="mb-4 text-body-sm leading-[1.6] text-muted-foreground">
+                  Download a ZIP file containing all your notebooks as PDFs and transcripts as text files,
                   plus account metadata. Your folder structure is preserved.
                 </p>
 
@@ -216,31 +195,25 @@ export default function SettingsPage() {
                   </p>
                 )}
 
-                <Button variant="primary" onClick={handleExport} disabled={exporting}>
+                <Button variant="secondary" onClick={handleExport} disabled={exporting}>
                   {exporting ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="animate-spin" />
                       Generating export...
                     </>
                   ) : (
                     <>
-                      <Download className="w-4 h-4" />
-                      Download My Data
+                      <Download />
+                      Download my data
                     </>
                   )}
                 </Button>
               </Card>
 
-              {/* Danger Zone */}
-              <div className="p-6 rounded-lg bg-destructive-bg border-2 border-destructive-border-solid">
-                <div className="flex items-center gap-3 mb-4">
-                  <AlertTriangle className="w-5 h-5 text-destructive-text" />
-                  <h2 className="text-xl font-semibold text-destructive-text">
-                    Danger Zone
-                  </h2>
-                </div>
+              <Card>
+                <h2 className="mb-4 font-display text-xl font-bold text-foreground">Delete account</h2>
 
-                <p className="mb-2 text-body-sm text-foreground leading-[1.6]">
+                <p className="mb-2 text-body-sm leading-[1.6] text-foreground">
                   Permanently delete your account and all associated data. This action is
                   <strong> immediate and irreversible</strong>.
                 </p>
@@ -256,30 +229,19 @@ export default function SettingsPage() {
                 )}
 
                 <Button variant="danger" onClick={() => setShowDeleteModal(true)}>
-                  <Trash2 className="w-4 h-4" />
-                  Delete Account
+                  <Trash2 />
+                  Delete account
                 </Button>
-              </div>
+              </Card>
             </div>
           )}
         </div>
-      </main>
 
       {/* Delete Confirmation Modal */}
       <Modal
         open={showDeleteModal}
         onClose={closeDeleteModal}
-        title={
-          <span className="flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="w-10 h-10 rounded-full flex flex-shrink-0 items-center justify-center bg-destructive-bg"
-            >
-              <AlertTriangle className="w-5 h-5 text-destructive-text" />
-            </span>
-            Delete your account?
-          </span>
-        }
+        title="Delete your account?"
         actions={
           <>
             <Button variant="ghost" onClick={closeDeleteModal}>
@@ -288,21 +250,21 @@ export default function SettingsPage() {
             <Button variant="danger" onClick={handleDelete} disabled={!canDelete || deleting}>
               {deleting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="animate-spin" />
                   Deleting...
                 </>
               ) : (
-                'Delete My Account Forever'
+                'Delete my account forever'
               )}
             </Button>
           </>
         }
       >
         {/* Download reminder */}
-        <div className="p-3 rounded-lg mb-4 mt-2 flex items-start gap-3 bg-warning-light border border-warning-border">
-          <Download className="w-4 h-4 mt-0.5 flex-shrink-0 text-warning-accent" />
+        <div className="mb-4 mt-2 flex items-start gap-3 rounded-control border border-border bg-muted p-3">
+          <Download className="mt-0.5 h-4 w-4 flex-shrink-0 text-muted-foreground" />
           <div>
-            <p className="text-body-sm text-warning-text font-medium m-0">
+            <p className="m-0 text-body-sm font-medium text-foreground">
               Download your data first
             </p>
             <button
@@ -310,7 +272,7 @@ export default function SettingsPage() {
                 setShowDeleteModal(false);
                 handleExport();
               }}
-              className="text-caption text-warning-accent underline bg-transparent border-0 cursor-pointer p-0"
+              className="cursor-pointer border-0 bg-transparent p-0 text-caption text-foreground underline"
             >
               Export my data before deleting
             </button>
@@ -346,11 +308,11 @@ export default function SettingsPage() {
         </label>
 
         {deleteError && (
-          <div className="mt-4 p-3 rounded-lg bg-destructive-bg border border-destructive-border-solid">
-            <p className="text-body-sm text-destructive-text m-0">{deleteError}</p>
+          <div className="mt-4 rounded-control border border-border bg-muted p-3">
+            <p className="m-0 text-body-sm text-status-wait">{deleteError}</p>
           </div>
         )}
       </Modal>
-    </div>
+    </AppShell>
   );
 }

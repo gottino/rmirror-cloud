@@ -383,10 +383,49 @@ class SyncWorker:
         self.running = False
         self._task: Optional[asyncio.Task] = None
         self._last_drip_check: Optional[float] = None
+        # Hourly todo-status reconcile; the first run is an hour after start-up
+        # (not at start-up, so a deploy does not hit Todoist / Notion at once).
+        self._last_todo_reconcile: float = time.time()
+        self._reconcile_task: Optional[asyncio.Task] = None
+        # The loop the worker runs on, set in start(): wake() may be called from threads
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
         # Round-robin cursor (last user id handled) for retroactive OCR
         self._pending_quota_cursor = 0
         self._last_queue_prune: Optional[float] = None
         self._last_page_purge: Optional[float] = None
+        # Set by wake() to end the poll wait early; cleared once the wait ends
+        self._wake = asyncio.Event()
+
+    def wake(self) -> None:
+        """Ask the worker to poll now instead of waiting out the interval.
+
+        Never blocks and is safe from any thread (the webhooks call it from
+        ``asyncio.to_thread``): from another thread the event is set through
+        the worker's loop. Does nothing when the worker has no running loop.
+        Repeated calls before the worker loops again count as one.
+        """
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        try:
+            on_worker_loop = asyncio.get_running_loop() is loop
+        except RuntimeError:  # called from a thread without a running loop
+            on_worker_loop = False
+        if on_worker_loop:
+            self._wake.set()
+            return
+        try:
+            loop.call_soon_threadsafe(self._wake.set)
+        except RuntimeError:  # the loop closed in the meantime
+            pass
+
+    async def _wait_for_next_poll(self) -> None:
+        """Sleep until the poll interval passes or wake() is called."""
+        try:
+            await asyncio.wait_for(self._wake.wait(), timeout=self.poll_interval)
+        except asyncio.TimeoutError:
+            pass  # the normal case: nobody woke us
+        self._wake.clear()
 
     async def start(self):
         """Start the background worker."""
@@ -395,6 +434,7 @@ class SyncWorker:
             return
 
         self.running = True
+        self._loop = asyncio.get_running_loop()
         self._task = asyncio.create_task(self._run())
         logger.info(f"🔄 Sync worker started (poll interval: {self.poll_interval}s)")
 
@@ -404,6 +444,14 @@ class SyncWorker:
             return
 
         self.running = False
+        self._loop = None
+        if self._reconcile_task is not None:
+            self._reconcile_task.cancel()
+            try:
+                await self._reconcile_task
+            except asyncio.CancelledError:
+                pass
+            self._reconcile_task = None
         if self._task:
             self._task.cancel()
             try:
@@ -443,8 +491,11 @@ class SyncWorker:
                     except Exception as e:
                         logger.error(f"Error processing drip emails: {e}")
 
+                # Catch todo status changes whose webhook was missed (about hourly)
+                await self._reconcile_todo_states()
+
                 # Wait before next poll
-                await asyncio.sleep(self.poll_interval)
+                await self._wait_for_next_poll()
 
             except asyncio.CancelledError:
                 logger.info("Sync worker cancelled")
@@ -452,7 +503,7 @@ class SyncWorker:
             except Exception as e:
                 logger.error(f"Error in sync worker loop: {e}", exc_info=True)
                 # Continue running even if there's an error
-                await asyncio.sleep(self.poll_interval)
+                await self._wait_for_next_poll()
 
     async def _process_pending_items(self, limit: int = 10):
         """
@@ -660,6 +711,47 @@ class SyncWorker:
         except Exception as e:
             db.rollback()
             logger.error(f"Error pruning sync queue: {e}", exc_info=True)
+        finally:
+            db.close()
+
+    async def _reconcile_todo_states(self):
+        """Start the hourly todo-status reconcile as its own task; never waits for it.
+
+        It can take minutes with many users, and the poll loop must keep
+        pushing queued items meanwhile. At most one run exists per worker; the
+        timestamp is set when a run starts, so a failing run is not retried
+        before the next hour.
+        """
+        from app.services.todo_reconcile import TODO_RECONCILE_INTERVAL_SECONDS
+
+        if self._reconcile_task is not None and not self._reconcile_task.done():
+            return
+        if (time.time() - self._last_todo_reconcile) < TODO_RECONCILE_INTERVAL_SECONDS:
+            return
+        self._last_todo_reconcile = time.time()
+        self._reconcile_task = asyncio.create_task(self._run_todo_reconcile())
+
+    async def _run_todo_reconcile(self):
+        """Body of the reconcile task: with several uvicorn processes only one runs it at a time
+        (a PostgreSQL advisory lock taken and released here; SQLite needs none)."""
+        from app.jobs.process_pending_pages import advisory_claim
+        from app.services.todo_reconcile import (
+            TODO_RECONCILE_LOCK_CLASS,
+            reconcile_all_todo_targets,
+        )
+
+        db: Session = SessionLocal()
+        try:
+            with advisory_claim(db, TODO_RECONCILE_LOCK_CLASS, 0) as claimed:
+                if not claimed:
+                    return
+                changed = await reconcile_all_todo_targets(SessionLocal)
+                if changed:
+                    logger.info("Todo reconcile applied %d remote state change(s)", changed)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.error(f"Error reconciling todo states: {type(e).__name__}")
         finally:
             db.close()
 
@@ -1528,3 +1620,13 @@ async def stop_sync_worker():
 
     await _worker.stop()
     _worker = None
+
+
+def wake_sync_worker() -> None:
+    """Wake this process's sync worker; does nothing when none is running.
+
+    Other uvicorn processes have their own workers and are not reached, which is
+    enough: any worker can claim a queued row (FOR UPDATE SKIP LOCKED).
+    """
+    if _worker is not None:
+        _worker.wake()

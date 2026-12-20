@@ -151,3 +151,60 @@ def test_template_takes_colours_from_the_design_tokens(template):
     """No colour literals in a template: use ``${t_<token>}`` (see ``_render``)."""
     source = (TEMPLATE_DIR / template).read_text(encoding="utf-8")
     assert re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", source) == []
+
+
+REMOVED = ["t_terracotta", "t_amber", "t_sage", "t_soft_cream", "t_warm_"]
+
+
+@pytest.mark.parametrize("template", sorted(p.name for p in TEMPLATE_DIR.glob("*.html")))
+def test_template_uses_no_brand_tokens(template):
+    text = (TEMPLATE_DIR / template).read_text(encoding="utf-8")
+    assert not [name for name in REMOVED if name in text]
+    assert "box-shadow: 0 4px 12px" not in text
+
+
+def test_warning_alert_uses_the_wait_colour(sent):
+    tokens = json.loads((TEMPLATE_DIR / "tokens.json").read_text(encoding="utf-8"))["tokens"]
+    assert EmailService().send_admin_alert("Disk", "msg", severity="warning") is True
+    assert tokens["status-wait"] in sent[0]["html"]
+
+
+# Sentences that may name "OCR" (a processing activity in a legal text). None of
+# the emails carries one: the legal pages live in the dashboard, so the list is empty.
+OCR_ALLOWED_SENTENCES: list[str] = []
+
+
+def _without_allowed(text: str) -> str:
+    for sentence in OCR_ALLOWED_SENTENCES:
+        text = text.replace(sentence, "")
+    return text
+
+
+@pytest.mark.parametrize("template", sorted(p.name for p in TEMPLATE_DIR.glob("*.html")))
+def test_template_says_transcription_not_ocr_and_has_no_shouting_labels(template):
+    text = (TEMPLATE_DIR / template).read_text(encoding="utf-8")
+    assert not re.search(r"\bOCR", _without_allowed(text)), "say transcription, not OCR"
+    assert "text-transform" not in text
+    assert "letter-spacing" not in text
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_subject_says_transcription_not_ocr(case, sent):
+    method, kwargs = CASES[case]
+    getattr(EmailService(), method)(**kwargs)
+    assert not re.search(r"\bOCR", _without_allowed(sent[0]["subject"]))
+
+
+def test_first_sync_processing_callout_is_neutral_not_the_sent_green():
+    text = (TEMPLATE_DIR / "first_sync_celebration.html").read_text(encoding="utf-8")
+    assert "t_status_sent" not in text
+
+
+@pytest.mark.parametrize("template", sorted(p.name for p in TEMPLATE_DIR.glob("*.html")))
+def test_template_makes_no_launch_date_claim(template):
+    text = (TEMPLATE_DIR / template).read_text(encoding="utf-8")
+    assert "launching" not in text.lower()
+    assert not re.search(
+        r"(January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d\d",
+        text,
+    )

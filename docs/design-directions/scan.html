@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rMirror direction: Index</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Index: every page you have written is one row. You scan, find, and take the text.
+   Dense, flat, no cards; the selected row is the only loud thing on screen. */
+:root{--paper:#f8f6f0;--panel:#fffefb;--ink:#17160f;--soft:#6c6859;--line:#d6d1c2;--faint:#ebe7da;--wait:#a8442f;
+  --sans:"IBM Plex Sans",system-ui,sans-serif;--cond:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font:400 13.5px/1.45 var(--sans);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer}a{color:inherit}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh;min-height:640px}
+
+.bar{display:grid;grid-template-columns:168px minmax(0,1fr) auto;align-items:center;gap:20px;padding:12px 20px;border-bottom:1.5px solid var(--ink)}
+.brand{font:600 18px/1 var(--cond);letter-spacing:.01em}
+.find{width:100%;max-width:560px;padding:9px 12px;border:1.5px solid var(--ink);border-radius:3px;background:var(--panel);color:var(--soft);font:inherit;font-size:14.5px}
+.quota{font-size:12.5px;color:var(--soft)}.quota b{color:var(--ink);font-weight:600}
+
+.cols{display:grid;grid-template-columns:168px minmax(0,1.35fr) minmax(320px,1fr);min-height:0}
+.cols>*{overflow:auto}
+
+/* Notebooks as a jump list */
+.jump{padding:16px 8px 16px 20px;border-right:1px solid var(--line)}
+.jump h2,.th{margin:0;font:600 12.5px/1 var(--cond);color:var(--soft)}
+.jump ul{list-style:none;margin:10px 0 22px;padding:0}
+.jump li{display:flex;justify-content:space-between;padding:4px 8px;margin-left:-8px;border-radius:3px}
+.jump li a{text-decoration:none}
+.jump li span{color:var(--soft)}
+.jump li[aria-current]{background:var(--faint);font-weight:600}
+
+/* The index itself */
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+col.n{width:58px}col.d{width:66px}col.t{width:64px}
+thead th{position:sticky;top:0;z-index:1;padding:17px 8px 9px;border-bottom:1px solid var(--ink);background:var(--paper);text-align:left;font:600 12.5px/1 var(--cond);color:var(--soft)}
+th.c,td.c{text-align:center}
+tbody th{padding:18px 8px 7px 16px;border-bottom:1px solid var(--ink);text-align:left;font:600 17px/1.1 var(--cond)}
+tbody th small{margin-left:10px;font:400 12.5px var(--sans);color:var(--soft)}
+td{padding:7px 8px;border-bottom:1px solid var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+td:first-child,thead th:first-child{padding-left:16px}
+td.n,td.d{color:var(--soft)}
+td b{font-weight:600;margin-right:8px}td i{font-style:normal;color:var(--soft)}
+td.c{color:var(--soft)}td.c.y{color:var(--ink);font-weight:600}
+td.w{color:var(--wait)}
+tr[aria-selected] td{background:var(--ink);color:var(--paper);border-bottom-color:var(--ink)}
+tr[aria-selected] td i,tr[aria-selected] td.n,tr[aria-selected] td.d,tr[aria-selected] td.c{color:#c9c4b3}
+tr[aria-selected] td.c.y{color:var(--paper)}
+tbody tr:not([aria-selected]):hover td{background:var(--faint)}
+
+/* The transcript of the selected row */
+.text{padding:22px 28px 60px;border-left:1.5px solid var(--ink);background:var(--panel)}
+.text .where{margin:0 0 6px;color:var(--soft)}
+.text h1{margin:0 0 14px;font:600 27px/1.1 var(--cond)}
+.acts{display:flex;gap:8px;margin-bottom:22px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.btn{padding:7px 12px;border:1.5px solid var(--ink);border-radius:3px;background:var(--ink);color:var(--paper);font-weight:500}
+.btn.alt{background:none;color:var(--ink)}
+.body{font-size:16px;line-height:1.6}
+.body ul{margin:0 0 16px;padding-left:20px}.body p{margin:0 0 16px}
+.todo{list-style:none;padding:0!important}
+.todo li{display:flex;gap:10px;align-items:baseline}
+.todo li::before{content:"";flex:none;width:12px;height:12px;border:1.5px solid var(--ink);transform:translateY(1px)}
+.todo li.done{color:var(--soft);text-decoration:line-through}.todo li.done::before{background:var(--ink)}
+.sent{margin:26px 0 0;border-top:1px solid var(--ink)}
+.sent div{display:grid;grid-template-columns:84px 1fr auto;gap:10px;padding:7px 0;border-bottom:1px solid var(--faint);font-size:13px}
+.sent dt{font-weight:600}.sent dd{margin:0;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.switch{position:fixed;z-index:9;right:16px;bottom:16px;display:flex;gap:2px;padding:3px;border-radius:999px;background:#000;box-shadow:0 0 0 1px #444}
+.switch a{padding:8px 14px;border-radius:999px;color:#bbb;font:600 12px/1 system-ui,sans-serif;text-decoration:none}
+.switch a[aria-current]{background:#fff;color:#000}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand">rMirror</div>
+    <input class="find" value="Find a word in 313 pages" aria-label="Search" readonly>
+    <div class="quota"><b>18 of 30</b> pages transcribed this month</div>
+  </header>
+  <div class="cols">
+    <nav class="jump">
+      <h2>Notebooks</h2>
+      <ul>
+        <li><a href="#">All pages</a><span>313</span></li>
+        <li aria-current="page"><a href="#">Kitchen</a><span>31</span></li>
+        <li><a href="#">Reading 2026</a><span>84</span></li>
+        <li><a href="#">Journal</a><span>120</span></li>
+        <li><a href="#">Garden</a><span>17</span></li>
+        <li><a href="#">Ideas</a><span>52</span></li>
+        <li><a href="#">Recipes</a><span>9</span></li>
+      </ul>
+      <h2>Lists</h2>
+      <ul>
+        <li><a href="#">Todos</a><span>12</span></li>
+        <li><a href="#">Waiting</a><span>6</span></li>
+        <li><a href="#">Not sent</a><span>120</span></li>
+      </ul>
+    </nav>
+
+    <main>
+      <table>
+        <colgroup><col class="n"><col><col class="d"><col class="t"><col class="t"><col class="t"></colgroup>
+        <thead><tr><th>Page</th><th>Transcript</th><th>Written</th><th class="c">Notion</th><th class="c">Obsidian</th><th class="c">Todoist</th></tr></thead>
+        <tbody>
+          <tr><th colspan="6">Kitchen<small>31 pages, all transcribed</small></th></tr>
+          <tr><td class="n">14</td><td><b>Quotes compared</b><i>Three quotes in. Hofer is cheapest but eight weeks out.</i></td><td class="d">19 Nov</td><td class="c y">Sent</td><td class="c y">Sent</td><td class="c">None</td></tr>
+          <tr><td class="n">13</td><td><b>Worktop samples</b><i>Three oak samples on the windowsill since Sunday.</i></td><td class="d">16 Nov</td><td class="c y">Sent</td><td class="c y">Sent</td><td class="c">None</td></tr>
+          <tr aria-selected="true"><td class="n">12</td><td><b>Call with Marta</b><i>Worktop: oak or steel? Oak, oiled. Sink moves to the window wall.</i></td><td class="d">14 Nov</td><td class="c y">Sent</td><td class="c y">Sent</td><td class="c y">2 todos</td></tr>
+          <tr><td class="n">11</td><td><b>Tile shop visit</b><i>Zellige in sage or the plain white 10×10. Samples arrive Tuesday.</i></td><td class="d">9 Nov</td><td class="c y">Sent</td><td class="c y">Sent</td><td class="c y">1 todo</td></tr>
+          <tr><td class="n">10</td><td><b>Electrician</b><i>Two more sockets by the hob, under-cabinet lights on their own switch.</i></td><td class="d">2 Nov</td><td class="c y">Sent</td><td class="c y">Sent</td><td class="c">None</td></tr>
+          <tr><td class="n">9</td><td><b>First measurements</b><i>Wall A 3.42 m, wall B 2.80 m, alcove 61 cm at the top and 59 below.</i></td><td class="d">28 Oct</td><td class="c y">Sent</td><td class="c y">Sent</td><td class="c">None</td></tr>
+          <tr><td class="n">8</td><td><b>What we want</b><i>More light. A place to sit. No handles. Somewhere for the big pans.</i></td><td class="d">21 Oct</td><td class="c y">Sent</td><td class="c y">Sent</td><td class="c">None</td></tr>
+          <tr><th colspan="6">Ideas<small>52 pages, 6 waiting for December’s allowance</small></th></tr>
+          <tr><td class="n">52</td><td class="w">Waiting to be transcribed</td><td class="d">15 Nov</td><td class="c">Off</td><td class="c">Waiting</td><td class="c">Waiting</td></tr>
+          <tr><td class="n">51</td><td class="w">Waiting to be transcribed</td><td class="d">15 Nov</td><td class="c">Off</td><td class="c">Waiting</td><td class="c">Waiting</td></tr>
+          <tr><td class="n">46</td><td><b>Talk outline</b><i>Start with the notebook nobody rereads. Three reasons notes die.</i></td><td class="d">9 Nov</td><td class="c">Off</td><td class="c y">Sent</td><td class="c y">3 todos</td></tr>
+          <tr><td class="n">45</td><td><b>Names for the thing</b><i>Ledger, Margin, Carbon copy. None of them yet.</i></td><td class="d">6 Nov</td><td class="c">Off</td><td class="c y">Sent</td><td class="c">None</td></tr>
+          <tr><th colspan="6">Journal<small>120 pages, all transcribed, not sent anywhere</small></th></tr>
+          <tr><td class="n">120</td><td><b>Sunday</b><i>Slept badly, walked anyway. The fog sat in the valley until eleven.</i></td><td class="d">15 Nov</td><td class="c">Off</td><td class="c">Off</td><td class="c">Off</td></tr>
+          <tr><td class="n">119</td><td><b>Thursday</b><i>Long day. The good kind of tired. Dinner with A., talked about the move.</i></td><td class="d">12 Nov</td><td class="c">Off</td><td class="c">Off</td><td class="c">Off</td></tr>
+        </tbody>
+      </table>
+    </main>
+
+    <aside class="text">
+      <p class="where">Kitchen, page 12 of 31, written 14 Nov</p>
+      <h1>Call with Marta</h1>
+      <div class="acts"><button class="btn">Copy as Markdown</button><button class="btn alt">Original page</button></div>
+      <div class="body">
+        <ul><li>Worktop: oak or steel? Oak, oiled.</li><li>Sink moves to the window wall.</li><li>Three quotes by Friday.</li></ul>
+        <ul class="todo"><li>Measure alcove (again!)</li><li>Lead time for tiles?</li><li class="done">Send Marta the floor plan</li></ul>
+        <p>Budget: 18k max.</p>
+      </div>
+      <dl class="sent">
+        <div><dt>Notion</dt><dd>In “Kitchen”, 14 Nov 18:43</dd><a href="#">Open</a></div>
+        <div><dt>Obsidian</dt><dd>Kitchen/Call with Marta.md</dd><a href="#">Open</a></div>
+        <div><dt>Todoist</dt><dd>2 todos sent, 1 done</dd><a href="#">Open</a></div>
+      </dl>
+    </aside>
+  </div>
+</div>
+<nav class="switch" aria-label="Direction"><a href="merged.html">Merged</a><a href="index.html">Document</a><a href="scan.html" aria-current="page">Index</a><a href="stream.html">Stream</a></nav>
+</body>
+</html>

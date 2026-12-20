@@ -52,6 +52,7 @@ class NotebookWithPages(Notebook):
 
     pages: list[Page] = []
     page_counts: NotebookPageCounts | None = None
+    destinations: list[str] = []
 
     class Config:
         from_attributes = True

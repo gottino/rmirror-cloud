@@ -11,6 +11,18 @@ export const metadata: Metadata = {
 
 type Token = { name: string; value: string; usage: string };
 
+// The palette by role: the token that plays each part, in the words the design uses.
+const ROLES: { role: string; token: string }[] = [
+  { role: 'Ink', token: 'foreground' },
+  { role: 'Soft', token: 'muted-foreground' },
+  { role: 'Paper', token: 'background' },
+  { role: 'Chrome', token: 'muted' },
+  { role: 'Raised', token: 'card' },
+  { role: 'Line', token: 'border' },
+  { role: 'Sent', token: 'status-sent' },
+  { role: 'Wait', token: 'status-wait' },
+];
+
 function Section({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-4">
@@ -23,7 +35,7 @@ function Section({ title, intro, children }: { title: string; intro?: string; ch
   );
 }
 
-function Swatch({ token }: { token: Token }) {
+function Swatch({ token, role }: { token: Token; role: string }) {
   return (
     <div className="flex gap-3">
       <div
@@ -31,7 +43,9 @@ function Swatch({ token }: { token: Token }) {
         style={{ background: `var(--${token.name})` }}
       />
       <div className="min-w-0">
-        <p className="text-body-sm font-semibold text-foreground">{token.name}</p>
+        <p className="text-body-sm font-semibold text-foreground">
+          {role} <span className="font-mono font-normal text-muted-foreground">{token.name}</span>
+        </p>
         <p className="font-mono text-caption text-muted-foreground">{token.value}</p>
         <p className="text-caption text-muted-foreground">{token.usage}</p>
       </div>
@@ -53,23 +67,29 @@ function Demo({ name, rule, children }: { name: string; rule: string; children: 
 
 export default function StyleguidePage() {
   const styles = tokens.type.groups.flatMap((group) => group.styles);
+  const headings = new Set((tokens.type.groups.find((group) => group.name === 'Headings')?.styles ?? []).map((s) => s.name));
+  const swatches = ROLES.flatMap(({ role, token }) => {
+    const found = (tokens.color.tokens as Token[]).find((t) => t.name === token);
+    return found ? [{ role, token: found }] : [];
+  });
 
   return (
     <div className="min-h-screen bg-background">
       <PageHeader
+        className="px-6 py-4"
         title="Styleguide"
         subtitle="Every token and shared component. Source: design/tokens.json and components/ui."
       />
       <main className="mx-auto max-w-5xl space-y-12 px-6 py-12">
-        <Section title="Colour" intro="Use the token, never the hex. Text colours name the grounds they are legible on.">
+        <Section title="Colour" intro="Ink on paper, with two status colours. Use the token, never the hex.">
           <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
-            {tokens.color.tokens.map((token) => (
-              <Swatch key={token.name} token={token} />
+            {swatches.map(({ role, token }) => (
+              <Swatch key={role} role={role} token={token} />
             ))}
           </div>
         </Section>
 
-        <Section title="Type" intro="One family, the system sans. These styles only; nothing below 12px.">
+        <Section title="Type" intro="Two faces: the display face (font-display) for headings, the sans for text. These styles only; nothing below 12px; sentence case, never upper case.">
           <Card className="space-y-5">
             {styles.map((style) => (
               <div key={style.name} className="grid gap-1 md:grid-cols-[10rem_1fr] md:items-baseline">
@@ -77,13 +97,12 @@ export default function StyleguidePage() {
                   text-{style.name} · {style.fontSize}
                 </p>
                 <p
-                  className={style.name === 'mono' ? 'font-mono' : undefined}
+                  className={style.name === 'mono' ? 'font-mono' : headings.has(style.name) ? 'font-display' : undefined}
                   style={{
                     fontSize: style.fontSize,
                     lineHeight: style.lineHeight,
                     fontWeight: style.fontWeight,
                     letterSpacing: 'letterSpacing' in style ? style.letterSpacing : undefined,
-                    textTransform: style.name === 'label' ? 'uppercase' : undefined,
                   }}
                 >
                   {style.sample}
@@ -100,14 +119,14 @@ export default function StyleguidePage() {
                 <p className="w-32 shrink-0 font-mono text-caption text-muted-foreground">
                   {token.name} · {token.value}
                 </p>
-                <div className="h-3 rounded-tile bg-terracotta" style={{ width: token.value }} />
+                <div className="h-3 rounded-tile bg-primary" style={{ width: token.value }} />
                 <p className="text-caption text-muted-foreground">{token.usage}</p>
               </div>
             ))}
           </Card>
         </Section>
 
-        <Section title="Radius and shadow" intro="rounded-tile, rounded-control, rounded-card; shadow-card, shadow-raised, shadow-modal.">
+        <Section title="Radius and shadow" intro="rounded-tile, rounded-control, rounded-card. Cards have no shadow; only what floats does: shadow-raised for menus, shadow-modal for dialogs.">
           <div className="grid gap-6 md:grid-cols-4">
             {tokens.radius.tokens.map((token) => (
               <div key={token.name} className="space-y-2">
@@ -119,7 +138,7 @@ export default function StyleguidePage() {
             ))}
           </div>
           <div className="grid gap-6 md:grid-cols-3">
-            {tokens.shadow.tokens.map((token) => (
+            {tokens.shadow.tokens.filter((token) => token.name !== 'shadow-sm').map((token) => (
               <div key={token.name} className="space-y-2">
                 <div className="h-16 rounded-card bg-card" style={{ boxShadow: `var(--${token.name})` }} />
                 <p className="font-mono text-caption text-muted-foreground">{token.name}</p>
@@ -146,18 +165,24 @@ export default function StyleguidePage() {
                   Disabled
                 </Button>
                 <Button size="sm">Small</Button>
+                <Button variant="primary" size="lg">
+                  Large
+                </Button>
               </div>
             </Demo>
 
-            <Demo name="Badge" rule="Always a word, never colour alone.">
+            <Demo name="Badge" rule="Always a word, never colour alone. Terracotta means a problem; warning is neutral.">
               <div className="flex flex-wrap items-center gap-3">
                 <Badge tone="success" dot>Completed</Badge>
-                <Badge tone="warning" dot>OCR pending</Badge>
+                <Badge tone="warning" dot>Transcribing</Badge>
                 <Badge tone="danger" dot>Failed</Badge>
                 <Badge tone="neutral" dot>Not synced</Badge>
                 <Badge tone="success" solid>Active</Badge>
                 <Badge tone="warning" solid>Coming soon</Badge>
                 <Badge tone="brand" solid>Beta</Badge>
+                <Badge tone="brand">Invited</Badge>
+                <Badge tone="neutral" solid>Free</Badge>
+                <Badge tone="danger" solid>Overdue</Badge>
               </div>
             </Demo>
 
@@ -165,10 +190,10 @@ export default function StyleguidePage() {
               <Card className="max-w-md">
                 <CardTitle>Data export</CardTitle>
                 <CardDescription>
-                  Download a ZIP file containing all your notebooks as PDFs and OCR text files.
+                  Download a ZIP file containing all your notebooks as PDFs and transcribed text files.
                 </CardDescription>
                 <CardInset className="mt-4">
-                  <p className="text-label uppercase text-muted-foreground">Monthly quota</p>
+                  <p className="text-label text-muted-foreground">Monthly quota</p>
                   <p className="text-body-sm">7 / 30 pages used</p>
                 </CardInset>
               </Card>
@@ -189,7 +214,7 @@ export default function StyleguidePage() {
             <Demo name="PageHeader" rule="Title, one line of description, at most one action. See the top of this page.">
               <div className="overflow-hidden rounded-card border border-border">
                 <PageHeader
-                  className="static"
+                  className="px-6 py-4"
                   title="Integrations"
                   subtitle="Connect your rMirror notebooks and todos to external services"
                   action={<Button>Sync now</Button>}

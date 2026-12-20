@@ -37,13 +37,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         className={cn(
           'rounded-control border bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground',
           'disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-text',
-          error ? 'border-destructive' : 'border-input',
+          error ? 'border-status-wait' : 'border-input',
           className,
         )}
         {...props}
       />
       {message && (
-        <p id={messageId} className={cn('text-caption', error ? 'text-destructive' : 'text-muted-foreground')}>
+        <p id={messageId} className={cn('text-caption', error ? 'text-status-wait' : 'text-muted-foreground')}>
           {message}
         </p>
       )}

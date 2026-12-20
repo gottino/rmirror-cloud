@@ -5,6 +5,7 @@ import { useAuth } from '@clerk/nextjs';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { getQuotaStatus, type QuotaStatus } from '@/lib/api';
 import { QUOTA_POLL_INTERVAL_MS } from '@/lib/constants';
+import { formatQuotaDate } from '@/lib/plan';
 
 interface QuotaContextValue {
   quota: QuotaStatus | null;
@@ -24,12 +25,18 @@ export function useQuota() {
   return useContext(QuotaContext);
 }
 
+/** The quota's next reset date for running text ("14 Jan"), or null while unknown. */
+export function useResetDate(now?: Date): string | null {
+  const { quota } = useQuota();
+  return formatQuotaDate(quota?.reset_at, { now });
+}
+
 interface QuotaProviderProps {
   children: ReactNode;
 }
 
 export function QuotaProvider({ children }: QuotaProviderProps) {
-  const { isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useAuth();
   const getToken = useApiToken();
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,7 +44,9 @@ export function QuotaProvider({ children }: QuotaProviderProps) {
   const intervalRef = useRef<ReturnType<typeof setInterval>>();
 
   const isDevelopmentMode = isDevAuthMode();
-  const effectiveIsSignedIn = isDevelopmentMode || isSignedIn;
+  // Until Clerk has loaded nobody is known to be signed in or out: keep loading
+  const authReady = isDevelopmentMode || isLoaded;
+  const effectiveIsSignedIn = isDevelopmentMode || (isLoaded && isSignedIn === true);
 
   const fetchQuota = useCallback(async () => {
     if (!effectiveIsSignedIn) {
@@ -66,7 +75,10 @@ export function QuotaProvider({ children }: QuotaProviderProps) {
 
   // Poll only while someone is signed in and the tab is visible. A hidden tab
   // stops polling and fetches once when it becomes visible again.
+  // `loading` stays true until the first answer (or error), so no one reads
+  // "no quota" as "the free plan" before the quota is known
   useEffect(() => {
+    if (!authReady) return;
     if (!effectiveIsSignedIn) {
       setLoading(false);
       return;
@@ -92,7 +104,7 @@ export function QuotaProvider({ children }: QuotaProviderProps) {
       document.removeEventListener('visibilitychange', handleVisibility);
       stop();
     };
-  }, [effectiveIsSignedIn, fetchQuota]);
+  }, [authReady, effectiveIsSignedIn, fetchQuota]);
 
   return (
     <QuotaContext.Provider value={{ quota, loading, error, refetch: fetchQuota }}>

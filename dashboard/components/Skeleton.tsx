@@ -7,5 +7,5 @@ interface SkeletonProps {
 }
 
 export function Skeleton({ className, style }: SkeletonProps) {
-  return <div className={cn('animate-pulse rounded-tile bg-border', className)} style={style} />;
+  return <div className={cn('animate-pulse rounded-tile bg-secondary', className)} style={style} />;
 }

@@ -398,3 +398,48 @@ async def test_delete_marks_removed_and_is_not_extracted_again(db, api):
     [still] = _todos(db)
     assert still.removed_reason == REMOVED_BY_USER and still.removed_at <= datetime.utcnow()
     assert len(fake.created) == 1 and fake.updated == []
+
+
+# ---------------------------------------------------------------------------
+# Paper completes a todo only when its box changes
+# ---------------------------------------------------------------------------
+
+
+def _only_todo(db: Session) -> Todo:
+    [todo] = _todos(db)
+    return todo
+
+
+def test_reopened_todo_stays_open_when_page_is_transcribed_again(db, api):
+    upload, _, _ = api
+    upload("- [x] Call Marta")
+    todo = _only_todo(db)
+    assert todo.completed is True and todo.paper_completed is True
+
+    todo.completed = False  # reopened in Todoist / Notion / the dashboard
+    db.commit()
+    upload("- [x] Call Marta")  # same box on paper, transcribed again
+
+    assert _only_todo(db).completed is False
+
+
+def test_tick_on_paper_completes_an_open_todo(db, api):
+    upload, _, _ = api
+    upload("- [ ] Call Marta")
+    assert _only_todo(db).paper_completed is False
+
+    upload("- [x] Call Marta")
+
+    todo = _only_todo(db)
+    assert todo.completed is True and todo.paper_completed is True
+
+
+def test_unticked_box_never_reopens(db, api):
+    upload, _, _ = api
+    upload("- [x] Call Marta")
+    assert _only_todo(db).completed is True
+
+    upload("- [ ] Call Marta")
+
+    todo = _only_todo(db)
+    assert todo.completed is True and todo.paper_completed is False

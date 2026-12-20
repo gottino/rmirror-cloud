@@ -1,0 +1,155 @@
+/* Two variations of one transcript-first layout. Everything that differs is a variable in the
+   two [data-theme] blocks below, which is how it would land in dashboard/design/tokens.json. */
+
+/* A · Paper: a light writing surface, one sans for everything, black as the action colour. */
+[data-theme="paper"]{
+  --chrome:#f2f0eb; --chrome-ink:#1d1c1a; --chrome-soft:#7a756d; --chrome-line:#e2ded6; --chrome-raised:#e7e4dd;
+  --desk:#fdfcf9; --sheet:#fdfcf9; --sheet-radius:0px; --sheet-shadow:none; --sheet-gap:0px;
+  --ink:#1d1c1a; --soft:#7a756d; --line:#e6e2da;
+  --btn:#1d1c1a; --btn-ink:#fdfcf9; --mark:#b54a44;
+  --row-hover:#f6f3ec; --card-radius:10px; --card-shadow:none; --card-shadow-hover:0 8px 20px rgba(29,28,26,.08);
+  --read:"Hanken Grotesk",system-ui,sans-serif; --read-size:18px; --read-lh:1.65;
+}
+/* B · Ink: black chrome around an ivory sheet, a reading serif for the transcript, ivory actions. */
+[data-theme="ink"]{
+  --chrome:#1c1b1a; --chrome-ink:#ece6d6; --chrome-soft:#99937f; --chrome-line:#302e2b; --chrome-raised:#2a2927;
+  --desk:#1c1b1a; --sheet:#f5f0e3; --sheet-radius:14px; --sheet-shadow:0 20px 40px rgba(0,0,0,.4); --sheet-gap:20px;
+  --ink:#24211e; --soft:#6f685c; --line:#e0d8c5;
+  --btn:#ece6d6; --btn-ink:#1c1b1a; --mark:#b54a44;
+  --row-hover:#ede7d7; --card-radius:12px; --card-shadow:0 10px 24px rgba(0,0,0,.35); --card-shadow-hover:0 16px 32px rgba(0,0,0,.5);
+  --read:"Newsreader",Georgia,serif; --read-size:19.5px; --read-lh:1.68;
+}
+
+*{box-sizing:border-box}html,body{margin:0}
+body{font:400 15px/1.5 "Hanken Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:var(--desk);color:var(--ink)}
+button{font:inherit;cursor:pointer}a{color:inherit}ul{margin:0;padding:0}
+h1,h2,h3{font-family:"Hanken Grotesk",system-ui,sans-serif}
+
+/* ---------- Notebook ---------- */
+.app{display:grid;grid-template-columns:236px minmax(0,1fr) 300px;min-height:100vh}
+.chrome{background:var(--chrome);color:var(--chrome-ink)}
+
+.nav{padding:26px 18px;display:flex;flex-direction:column;gap:22px;border-right:1px solid var(--chrome-line)}
+.brand{padding:0 10px;font-weight:700;font-size:19px;letter-spacing:-.015em}
+.find{width:100%;padding:9px 12px;border:1px solid var(--chrome-line);border-radius:8px;background:var(--chrome-raised);color:var(--chrome-soft);font:inherit;font-size:14px}
+.nav ul{list-style:none;margin-bottom:18px}
+.nav li{display:flex;justify-content:space-between;padding:7px 10px;border-radius:7px;color:var(--chrome-soft)}
+.nav li a{text-decoration:none}
+.nav li span{font-size:13px;font-variant-numeric:tabular-nums}
+.nav li[aria-current]{background:var(--chrome-raised);color:var(--chrome-ink);font-weight:600}
+.nav li[aria-current] span{color:var(--chrome-ink)}
+.quota{margin:auto 10px 0;font-size:13px;color:var(--chrome-soft)}
+.quota i{display:block;height:3px;margin-top:8px;border-radius:2px;background:var(--chrome-line)}
+.quota i::after{content:"";display:block;width:60%;height:100%;border-radius:2px;background:var(--chrome-ink)}
+
+/* The transcript is the page. */
+.doc{padding:var(--sheet-gap) 0 var(--sheet-gap) var(--sheet-gap)}
+.doc article{min-height:100%;padding:64px 56px 96px;background:var(--sheet);border-radius:var(--sheet-radius);box-shadow:var(--sheet-shadow)}
+.doc header,.page{max-width:640px;margin:0 auto}
+.doc h1{margin:0 0 18px;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:-.03em}
+.facts{display:flex;gap:36px;margin:0 0 44px;padding:12px 0;border-top:1.5px solid var(--ink);border-bottom:1px solid var(--line);font-size:13px}
+.facts dt{color:var(--soft)}.facts dd{margin:0;font-weight:600}
+.page{position:relative;padding:8px 0 40px;font-family:var(--read);font-size:var(--read-size);line-height:var(--read-lh)}
+.page + .page{padding-top:40px;border-top:1px solid var(--line)}
+.folio{position:absolute;right:100%;margin-right:26px;top:14px;font:600 13px/1 "Hanken Grotesk",sans-serif;color:var(--soft);font-variant-numeric:tabular-nums}
+.page + .page .folio{top:46px}
+.page h2{margin:0 0 12px;font-size:25px;line-height:1.2;font-weight:600;letter-spacing:-.015em}
+.page p{margin:0 0 16px}
+.page ul{margin:0 0 18px;padding-left:22px}
+.page li::marker{color:var(--soft)}
+.todo{list-style:none;padding-left:0!important}
+.todo li{display:flex;gap:12px;align-items:baseline}
+.todo li::before{content:"";flex:none;width:14px;height:14px;border:1.5px solid var(--ink);border-radius:4px;transform:translateY(2px)}
+.todo li.done{color:var(--soft);text-decoration:line-through}
+.todo li.done::before{background:var(--ink);border-color:var(--ink)}
+
+/* Where this page goes */
+.use{padding:68px 26px 26px;border-left:1px solid var(--chrome-line)}
+[data-theme="ink"] .use{border-left:0}
+.use h2{margin:0 0 16px;font-size:16px;font-weight:600}
+.use h2 small{display:block;font-size:13px;font-weight:400;color:var(--chrome-soft)}
+.btn{padding:11px 18px;border:0;border-radius:9px;background:var(--btn);color:var(--btn-ink);font-weight:600}
+.use .btn{width:100%}
+.dest{list-style:none;margin:22px 0 26px;border-top:1px solid var(--chrome-line)}
+.dest li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--chrome-line)}
+.dest b{display:block;font-weight:600}
+.dest span{display:block;font-size:13px;color:var(--chrome-soft);word-break:break-word}
+.dest a{font-size:13px;text-underline-offset:3px}
+.original{display:flex;align-items:center;gap:14px;width:100%;padding:10px;border:1px solid var(--chrome-line);border-radius:10px;background:transparent;color:inherit;text-align:left}
+.original b{display:block;font-weight:600}.original span span{display:block;font-size:13px;color:var(--chrome-soft)}
+.thumb{flex:none;display:flex;flex-direction:column;justify-content:center;gap:1px;width:54px;height:70px;padding:6px 5px;border-radius:4px;background:#fbfaf6;color:#33343c;font:400 5.5px/1.5 "Nanum Pen Script",cursive;overflow:hidden;white-space:nowrap}
+
+/* ---------- Notebooks grid: each card opens with what the notebook says ---------- */
+.grid-view{grid-template-columns:236px minmax(0,1fr)}
+.shelf{padding:64px 56px 80px;color:var(--chrome-ink)}
+.shelf h1{margin:0 0 18px;font-size:44px;line-height:1.05;font-weight:700;letter-spacing:-.03em}
+.shelf .facts{border-top-color:var(--chrome-ink);border-bottom-color:var(--chrome-line)}
+.shelf .facts dt{color:var(--chrome-soft)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}
+.card{display:flex;flex-direction:column;min-height:250px;padding:22px 24px 18px;border:1px solid var(--line);border-radius:var(--card-radius);background:var(--sheet);color:var(--ink);text-decoration:none;box-shadow:var(--card-shadow);transition:transform .15s,box-shadow .15s}
+.card:hover{transform:translateY(-2px);box-shadow:var(--card-shadow-hover)}
+.card h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 14px;padding-bottom:12px;border-bottom:1.5px solid var(--ink);font-size:21px;font-weight:600;letter-spacing:-.015em}
+.card h2 small{font-size:13px;font-weight:400;color:var(--soft);white-space:nowrap}
+.card p{margin:0}
+.card .latest{margin-bottom:4px;font-size:13px;font-weight:600}
+.card .excerpt{font-family:var(--read);font-size:calc(var(--read-size) - 2.5px);line-height:1.55;color:var(--ink);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.card .state{margin-top:12px;font-size:13px;font-weight:600;color:var(--mark)}
+.card .state.wait{color:var(--soft)}
+.card .foot{display:flex;justify-content:space-between;gap:12px;margin-top:auto;padding-top:16px;font-size:13px;color:var(--soft)}
+.card .text{display:contents}
+.title-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.title-row h1{margin:0}
+.views{display:flex;gap:2px;padding:3px;border:1px solid var(--chrome-line);border-radius:9px;background:var(--chrome-raised)}
+.views button{padding:6px 14px;border:0;border-radius:6px;background:none;color:var(--chrome-soft);font-size:13px;font-weight:600}
+.views button[aria-pressed="true"]{background:var(--chrome-ink);color:var(--chrome)}
+
+/* List view: the same notebooks, one line each, in one sheet */
+.cards[data-view="list"]{display:block;border:1px solid var(--line);border-radius:var(--card-radius);background:var(--sheet);box-shadow:var(--card-shadow);overflow:hidden}
+[data-view="list"] .card{display:grid;grid-template-columns:170px minmax(0,1fr) 190px 120px 80px;column-gap:24px;align-items:baseline;min-height:0;padding:16px 24px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;box-shadow:none}
+[data-view="list"] .card:last-child{border-bottom:0}
+[data-view="list"] .card:hover{transform:none;background:var(--row-hover)}
+[data-view="list"] .card h2,[data-view="list"] .card .foot{display:contents}
+[data-view="list"] .card>*,[data-view="list"] .card h2>*,[data-view="list"] .card .foot>*{grid-row:1}
+[data-view="list"] .name{grid-column:1;font-size:17px;font-weight:600;letter-spacing:-.01em}
+[data-view="list"] .card h2 small{grid-column:5;text-align:right;font-size:13px;font-weight:400;color:var(--soft)}
+[data-view="list"] .text{display:block;grid-column:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-view="list"] .text p{display:inline}
+[data-view="list"] .latest{margin-right:10px}
+[data-view="list"] .excerpt{color:var(--soft)}
+[data-view="list"] .foot span{font-size:13px;color:var(--soft)}
+[data-view="list"] .foot span:first-child{grid-column:4}
+[data-view="list"] .foot span:last-child{grid-column:3}
+[data-view="list"] .card .state{grid-row:2;grid-column:2;margin-top:4px}
+@media (max-width:1300px){
+  [data-view="list"] .card{grid-template-columns:150px minmax(0,1fr) 110px 70px}
+  [data-view="list"] .foot span:last-child{display:none}
+  [data-view="list"] .foot span:first-child{grid-column:3}
+  [data-view="list"] .card h2 small{grid-column:4}
+}
+@media (prefers-reduced-motion: reduce){.card{transition:none}.card:hover{transform:none}}
+
+/* ---------- Landing hero ---------- */
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:72px;align-items:center;min-height:100vh;padding:80px 84px;background:var(--chrome);color:var(--chrome-ink);border-top:1px solid var(--chrome-line)}
+.hero h1{margin:0 0 22px;font-size:66px;line-height:1.02;font-weight:700;letter-spacing:-.035em}
+.hero .pitch p{margin:0 0 32px;max-width:30em;font-size:19px;line-height:1.55;color:var(--chrome-soft)}
+.cta{display:flex;align-items:center;gap:24px}
+.cta .btn{padding:14px 24px;font-size:16px}
+.cta a{text-underline-offset:4px}
+/* One page, three places it ends up */
+.outputs{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.out{margin:0;padding:22px 24px 24px;border-radius:12px;background:var(--sheet);color:var(--ink);box-shadow:0 14px 30px rgba(0,0,0,.14);border:1px solid var(--line)}
+.out figcaption{margin-bottom:12px;font-size:13px;font-weight:600;color:var(--soft)}
+.out h3{margin:0 0 8px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.out ul{padding-left:20px;font-family:var(--read);font-size:16px;line-height:1.6}
+.out-note{grid-column:1/-1}
+.out-md pre{margin:0;font:400 12.5px/1.65 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre-wrap}
+.out-todo .todo{font-size:15px}
+
+/* Variation switcher (not part of the design) */
+.switch{position:fixed;z-index:9;right:16px;bottom:16px;display:flex;gap:2px;padding:3px;border-radius:999px;background:#000;box-shadow:0 0 0 1px #444}
+.switch button{padding:8px 14px;border:0;border-radius:999px;background:none;color:#bbb;font:600 12px/1 system-ui,sans-serif}
+.switch button[aria-pressed="true"]{background:#fff;color:#000}
+
+.switch a{padding:8px 14px;border-radius:999px;color:#bbb;font:600 12px/1 system-ui,sans-serif;text-decoration:none}
+.switch a[aria-current]{background:#fff;color:#000}
+.switch .sep{width:1px;margin:4px 6px;background:#555}

@@ -74,6 +74,8 @@ poetry run pytest tests/test_specific.py           # Run specific test file
 poetry run pytest -v                               # Verbose output
 ```
 
+The shared `db` fixture (`backend/tests/conftest.py`) uses in-memory SQLite unless `TEST_DB_URL` points at an empty, throwaway PostgreSQL database; CI runs the Stream, todo-sync and webhook test modules that way (step "Todo, Stream and webhook tests on PostgreSQL" in `.github/workflows/ci.yml`).
+
 ### Agent (Python)
 
 ```bash
@@ -170,13 +172,21 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 
 **Database-Driven Deduplication**: `sync_records` table is source of truth. Uses `page_uuid` (reMarkable's unique ID) for deduplication, not content hashes. Clean Notion titles without hashes.
 
+**The Stream**: `GET /pages/recent` (`app/services/recent_pages.py`) feeds the dashboard home: the user's pages across notebooks, newest arrival first (`ocr_completed_at`, else `updated_at`), keyset cursor (`cursor`, `limit` max 50), optional `folder` scope (shared with search via `folder_notebook_filter`), `today_start` for `today_count`, and the first-sync summary. A fixed number of statements per request.
+
 **Quota System**: Separate `subscriptions` and `quota_usage` tables (`app/services/quota_service.py`). Free tier: 30 pages/month, beta users on the free tier: 200, pro: 500, enterprise: unlimited. Enforced at backend before OCR. Graceful degradation: accepts uploads when exhausted, skips OCR, pages set to `PENDING_QUOTA` status (capped at 100 pending pages per user, then uploads get HTTP 429).
+
+**Search**: `GET /search` returns `title` and `written_on` on each matched page (from `pages`, no extra query).
 
 **Metadata vs Content Sync**: Two sync types - `NOTEBOOK` (full content with OCR) and `NOTEBOOK_METADATA` (lightweight, updates only Notion properties). Content syncs go through `sync_queue` (`item_type` `page_text` or `todo`). Metadata sync is not a queue item: `POST /processing/metadata/update` builds a `NOTEBOOK_METADATA` item and syncs it inline through `UnifiedSyncManager`, skipped when quota is exhausted. Metadata syncs 50-100x faster (~100ms vs ~5s).
 
 **Mac app (2.0)**: two processes (design: `agent/docs/native-app-architecture.md`, contract: `agent/docs/local-api.md`). The Swift app starts the Python core as a plain child process from `Contents/Resources/core/`, so macOS attributes file access (Full Disk Access) to the app. It passes a per-launch app token in `RMIRROR_APP_TOKEN` and treats the core as ready only when the `RMIRROR_CORE_READY` line arrives on its stdout (a reply on the port is not proof). The core exits when stdin closes, so a crashed app leaves no orphan. In headless mode only `/health`, `/auth/bridge`, `/auth/callback`, `/auth/done` and `/api/v2/*` exist; sign-in starts from `POST /api/v2/auth/begin`. All user-facing wording lives in the Swift `Copy` files; the core returns codes and numbers.
 
 **Mac app UI (2.0)**: native AppKit/SwiftUI, no Save bar. Main window = `NSToolbar` + `NSOutlineView` notebook list + one notice strip + footer; ticks apply at once (`SelectionCommitter`: 0.5 s debounce, `POST /api/v2/sync/start` for adds, `PUT /api/v2/selection` for removals, queued behind a running sync, flushed on quit, undoable). `NoticeQueue`/`StatusLine` feed the window, its subtitle and the menu bar item; three notification kinds only, permission asked after the first sync. Settings are toolbar panes. After the first sync the result screen shows the newest page beside its text (`FirstPageLoader`, `PageBesideText`) via `/api/v2/notebooks/<uuid>/pages` and `/api/v2/pages/<id>/pdf`. Details: `agent/docs/native-app-architecture.md`, `agent/macos/README.md`; release checks: `agent/macos/docs/hand-test.md`.
+
+**Two-way todo status**: a todo's done / open state travels both ways between rMirror and Todoist / Notion. Webhooks: `POST /v1/webhooks/todoist` (signed with the Todoist app's client secret, `TODOIST_CLIENT_SECRET`) and `POST /v1/webhooks/notion` (signed with `NOTION_WEBHOOK_VERIFICATION_TOKEN`); both answer 503 while their secret is unset and 401 on a bad signature. `app/services/todo_inbound.py` (`apply_remote_completed`) is the only place a remote state is applied. The incoming value is a state, not an event: applying a state the todo already has changes nothing and queues nothing, which is the echo rule that stops our own writes bouncing back. Otherwise the todo is updated and queued for the other target, and `wake_sync_worker()` (thread-safe) makes the worker poll at once. `Todo.paper_completed` records what the handwritten checkbox last showed, so the same ticked box transcribed again does not undo a change made in Todoist or Notion. Notion keeps its own status ("In progress" stays): `Status` / `Workflow` is written only when its done-ness differs from the todo's, and done means the option is in the status "Complete" group (or `Done` for the select). Once an hour the sync worker runs `app/services/todo_reconcile.py`: it reads the remote states (`remote_states` on both targets, last 2 hours) and applies every difference; one process at a time (advisory lock), one user's failure or 429 ends only that user's run, and a todo missing remotely, or whose record for that target is not in sync (a push is pending or failed), is left alone; it runs as its own task so queue polling is never blocked. Setup: `docs/todo-two-way-sync-setup.md`.
+
+**Todos by page**: `GET /todos/by-page` (`app/services/todo_groups.py`) feeds the Todos screen: groups per page (notebook, page title, written date, newest first), `status` open/done/all, `folder`, cursor, counts; `sent_to` from the todo's `sync_records` (`item_type` todo); todos without a page are left out; four statements however many todos.
 
 **Graceful Degradation**: When quota exhausted, uploads accepted, PDFs generated, OCR deferred. Pages show "OCR Pending" in dashboard. Retroactive processing when quota resets (newest pages first, `app/jobs/process_pending_pages.py`). The sync worker does this (`_process_pending_quota_pages`, a few users/pages per poll, one worker per user via a Postgres advisory lock); request code such as `reset_quota()` must never spawn background tasks.
 
@@ -192,9 +202,11 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 
 **notebooks**: `user_id`, `notebook_uuid`, `visible_name`, `parent_uuid` (folder hierarchy), `full_path`, `document_type`, `deleted`
 
-**pages**: `notebook_id`, `page_uuid` (nullable, NOT unique), `ocr_text`, `ocr_status` (not_synced/pending/processing/completed/failed/skipped/pending_quota), `file_hash`, `s3_key`, `pdf_s3_key`
+**pages**: `notebook_id`, `page_uuid` (nullable, NOT unique), `ocr_text`, `title` (first heading of the transcript, nullable), `written_on` (first date line, nullable), `ocr_status` (not_synced/pending/processing/completed/failed/skipped/pending_quota), `file_hash`, `s3_key`, `pdf_s3_key`
 
 **notebook_pages**: `notebook_id`, `page_id`, `page_number` (order of pages in a notebook; unique on (`notebook_id`, `page_id`) and (`notebook_id`, `page_number`))
+
+**todos**: `user_id`, `notebook_id`, `page_number`, `text`, `completed` (the todo's state, changed by the extractor, `PATCH /todos/{id}` and the webhooks), `paper_completed` (nullable: what the handwritten checkbox last showed; the extractor ticks a todo only when the paper changes to checked), `removed_at`
 
 **sync_queue**: `user_id`, `item_type` (`page_text`/`todo`), `item_id`, `content_hash`, `page_uuid`, `target_name`, `status`, `priority` (1-10, lower runs first, default 5), `scheduled_at`
 
@@ -218,6 +230,10 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 4. Update models in `backend/app/models/`
 5. Test production PostgreSQL before deploying
 6. **CRITICAL**: Always use `poetry run alembic` (never bare `alembic`)
+
+### Backfilling Page Titles
+
+`Page.title` and `Page.written_on` are set on every transcript write; pages transcribed earlier are filled by a hand-run job (not part of deploy). Counts only, no transcript text: `cd backend && poetry run python -m app.jobs.backfill_page_titles` reports and writes nothing, `... --apply` writes (`app/jobs/backfill_page_titles.py`; read-only check SQL in its docstring).
 
 ### Adding Backend API Endpoint
 
@@ -262,6 +278,7 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 - **Quota enforcement**: Check before OCR, consume after success (not before upload)
 - **Duplicate `page_uuid`**: `pages.page_uuid` has no unique constraint; never assume one row per UUID
 - **Sync deduplication**: Query by `page_uuid`, not `content_hash`
+- **Notion todos**: never write Status / Workflow unless done-ness differs from the todo's (it would overwrite "In progress"); the data-source schema is cached for a few minutes per database and token
 - **Event loop**: blocking SDK calls inside `async def` stall every request and the sync worker; wrap them with `run_off_loop` (`app/utils/concurrency.py`)
 - **Agent-readable page reads**: `GET /sync/notebooks/{notebook_uuid}/pages` and `GET /sync/pages/{page_id}/pdf` allow agent tokens (read-only twins of the dashboard routes, which keep rejecting them); classify new routes in `tests/unit/test_agent_token_scope.py`
 - **Auth**: Clerk only. `/auth/login` and the other password endpoints were removed; the only token endpoint is `POST /auth/agent-token`
@@ -289,7 +306,13 @@ This project uses domain-specific `.claudecontext` files for focused sessions:
 - **Server vs Client Components**: Default is Server Components (add `'use client'` for hooks)
 - **Clerk auth on Server**: Use `await auth()` from `@clerk/nextjs/server` (Clerk v6); `middleware.ts` uses `clerkMiddleware` from the same module
 - **API URL**: Must use `process.env.NEXT_PUBLIC_API_URL` (prefixed with NEXT_PUBLIC_; it already includes `/api/v1`, e.g. `http://localhost:8000/v1` locally)
-- **Protected routes**: See `middleware.ts` - everything except `/`, `/sign-in`, `/sign-up`, `/legal` and `/agent` requires sign-in
+- **Protected routes**: See `middleware.ts` - everything except `/`, `/sign-in`, `/sign-up`, `/legal` and `/agent` requires sign-in (so `/todos`, the Todos screen, needs no middleware change)
+- **Connections**: they live at `/integrations`. The old setup pages (`/integrations/notion/setup?type=todos`, `/integrations/todoist/setup`) only redirect to `/integrations?pick=notion|notion-todos|todoist`, which opens the picker in the row; the OAuth callbacks (`app/integrations/OAuthCallback.tsx`) return there too. Old links in sent emails rely on those redirects.
+- **Shell**: every signed-in page renders inside `AppShell` (`dashboard/components/shell/AppShell.tsx`), which owns the single scrolling, padded `<main>`; pages must not add their own `<main>` or page padding
+- **Screen titles**: use `ScreenTitle` (`dashboard/components/ui/ScreenTitle.tsx`), one h1 per screen; a test fails on a hand-styled h1
+- **Load errors**: use `LoadError` (`dashboard/components/ui/LoadError.tsx`): one plain line with "Try again", never the raw error
+- **Dates**: day and month dates are formatted only through `dashboard/lib/dates.ts` (day before month); backend timestamps go through `parseServerDate` (`dashboard/lib/serverDate.ts`) first, because the backend sends naive UTC
+- **Plan and quota wording**: comes from `dashboard/lib/plan.ts` (`quotaState`, `planLabel`)
 - **Quota errors**: Handle 402 status code, show `QuotaExceededModal`
 
 ## Deployment
@@ -325,15 +348,16 @@ ls /var/www/rmirror-cloud/backend/.env   # staging: /var/www/rmirror-staging/bac
 
 ## Design System
 
-Warm, Moleskine-inspired: cream paper, charcoal ink, one terracotta accent.
+Ink on paper: a quiet, near-monochrome interface where colour only ever reports a status.
 
-- **Source of truth**: `dashboard/design/tokens.json` (colours, type styles, spacing, radius, shadow, each with a usage note). `npm run tokens` in `dashboard/` regenerates `dashboard/app/tokens.css`; `tailwind.config.ts` reads the JSON directly. A test fails if the CSS is stale or a pair in `dashboard/design/contrast-pairs.json` drops below its WCAG ratio.
-- **Shared components**: `dashboard/components/ui` (Button, Card, Badge, Input, Modal, PageHeader). See them at `/styleguide` (signed-in only).
-- **Core colours**: terracotta `#c85a54` (large accents only), terracotta-deep `#b54a44` (`primary`: buttons, links, small text), warm charcoal `#2d2a2e`, warm gray `#6b6660` (secondary text), sage `#7a9c89` / sage-deep `#4a6455`, amber `#d4a574` / amber-deep `#8a5a1e`, soft cream `#faf8f5`.
-- **Rules**: use token classes (`bg-primary`, `text-muted-foreground`, `rounded-card`, `shadow-card`, `text-h2`), never hex values or `style={{ color }}`; one primary button per screen; a status is a word plus a colour, never colour alone.
-- **Enforced**: `npm run lint` in `dashboard/` also runs `design/check-styles.mjs`, which fails on hex/rgb literals, colour in inline styles, `element.style` hover handlers and Tailwind's stock palette (`text-gray-500`) in `app/` and `components/`. Inline styles are for dynamic layout values only (a progress width).
-- The landing page (`app/page.tsx`, `components/MacWindowFrame.tsx`) is exempt from that check until its redesign.
-- **Emails** (`backend/app/templates/email/`) use the same tokens as `${t_<token>}` placeholders (`${t_primary}`, `${t_muted_foreground}`, `${t_shadow_md}`), filled in by `_render` in `app/utils/email.py` from `tokens.json` in that folder. That file is generated by `npm run tokens` in `dashboard/`; never edit it. After a colour change, regenerate the fixtures: `UPDATE_EMAIL_GOLDEN=1 poetry run pytest tests/unit/test_email_golden.py`. A test rejects colour literals in the templates.
+- **Palette roles** (token names, values from `dashboard/design/tokens.json`): ink `foreground` `#1d1c1a` on paper `background` `#fdfcf9`; chrome and quiet fills `muted` `#f2f0eb`; raised fill `secondary` `#e6e3db`; soft text `muted-foreground` `#726c61`; lines `border` `#e4e0d7`. Green `status-sent` `#2f6a4f` on `status-sent-bg` `#e8f0e9` means sent, connected or done. Terracotta `status-wait` `#a8442f` means being transcribed or a problem. Nothing else is coloured.
+- **Fonts**: Bricolage Grotesque for headings (`font-display`, weight 700, `-0.02em`); Hanken Grotesk for everything else. Both load with `next/font`.
+- **Rules**: use token classes (`bg-primary`, `text-muted-foreground`, `rounded-card`, `text-h2`), never hex values or `style={{ color }}`; headings in `font-display`; buttons are ink (`Button variant="primary"` for the one main action per screen, `secondary` otherwise, text buttons for minor actions), no arrows in buttons, no coloured fills; hairline borders (`border-border`) and no shadow on cards and panels (dialogs keep `shadow-modal`); no coloured left edge on cards or callouts; no all-caps labels; sentence case for headings, buttons and badges; copy says "transcribed", never "OCR" (the legal pages are the exception); a status is a word plus a colour, never colour alone.
+- **Where tokens live**: `dashboard/design/tokens.json` is the source of truth (colours, type styles, spacing, radius, shadow, each with a usage note). `npm run tokens` in `dashboard/` regenerates `dashboard/app/tokens.css` and the backend's email `tokens.json`; `tailwind.config.ts` reads the JSON directly. A test fails if the CSS is stale or a pair in `dashboard/design/contrast-pairs.json` drops below its WCAG ratio.
+- **Enforced**: `npm run lint` in `dashboard/` also runs `design/check-styles.mjs`, which fails on hex/rgb literals, colour in inline styles, `element.style` hover handlers, Tailwind's stock palette (`text-gray-500`) and brand-named colour classes (`brand-token`: `terracotta`, `amber`, `sage`, `soft-cream`, `warm-`) in `app/` and `components/`. Its `EXEMPT` list is `app/page.tsx`, `components/MacWindowFrame.tsx` and `app/styleguide/page.tsx`; add nothing to it. Inline styles are for dynamic layout values only (a progress width).
+- **Shared components**: `dashboard/components/ui` (Button, Card, Badge, Input, Modal, PageHeader), shown at `/styleguide` (signed-in only). The wordmark is `dashboard/components/Wordmark.tsx`.
+- **Landing page**: `app/page.tsx` and `components/MacWindowFrame.tsx` keep six brand tokens (`terracotta`, `warm-charcoal`, `warm-gray`, `sage-green`, `amber-gold`, `soft-cream`), used there only; do not use them elsewhere.
+- **Emails** (`backend/app/templates/email/`) use the same tokens as `${t_<token>}` placeholders (`${t_primary}`, `${t_muted_foreground}`, `${t_status_wait}`), filled in by `_render` in `app/utils/email.py` from `tokens.json` in that folder, which is generated; never edit it. Cards have a hairline `${t_border}` border, callouts a `${t_muted}` fill and no left edge, buttons no glow. After a colour change, regenerate the golden files: `UPDATE_EMAIL_GOLDEN=1 poetry run pytest tests/unit/test_email_golden.py`. Tests reject colour literals and brand tokens in the templates.
 - The agent's web pages still hardcode the old palette.
 
 ## Current Status (November 2026)
@@ -343,6 +367,8 @@ Warm, Moleskine-inspired: cream paper, charcoal ink, one terracotta accent.
 - OCR benchmark tool (5 models, 3 providers, `backend/benchmark/`)
 - Obsidian integration (API key auth, content hash sync)
 - Todoist integration and Notion todo sync
+- Two-way todo status sync with Todoist and Notion (webhooks, hourly reconcile)
+- Dashboard redesign: Stream home with Cards and List tabs, Todos, search, Connections; tokens in `dashboard/design/tokens.json`
 - Agent auth bridge (dashboard `/agent` page, local `auth_bridge.html` for dev keys)
 - Clerk-only login (password endpoints removed, PR #34)
 - Per-notebook deletion with cascade cleanup
@@ -374,4 +400,3 @@ Warm, Moleskine-inspired: cream paper, charcoal ink, one terracotta accent.
 **Planned**:
 - Phase 2: Stripe integration for paid tiers (subscription columns exist, unused)
 - Readwise integration (not started; no code yet)
-- Dashboard improvements

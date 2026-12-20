@@ -3,12 +3,18 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.waitlist import get_admin_user
+from app.api.webhooks.notion import (
+    SETUP_NONCE_TTL,
+    make_setup_nonce,
+    take_pending_verification_token,
+)
 from app.database import get_db
 from app.models.notebook import Notebook
 from app.models.page import Page
@@ -61,6 +67,42 @@ class AdminUsersResponse(BaseModel):
 
 
 # ==================== Endpoints ====================
+
+
+@router.get("/notion-webhook-setup-url")
+async def get_notion_webhook_setup_url(admin: User = Depends(get_admin_user)):
+    """The subscription URL (path and query) that lets Notion's one-time handshake through.
+
+    Valid for 30 minutes. The repo has no public API base URL setting, so only
+    the path and query are returned: put your API host in front of them.
+    """
+    return JSONResponse(
+        {"url": f"/v1/webhooks/notion?setup={make_setup_nonce()}", "expires_in": SETUP_NONCE_TTL},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/notion-webhook-token")
+async def get_notion_webhook_token(admin: User = Depends(get_admin_user)):
+    """Return the Notion webhook verification token once, then forget it.
+
+    The token reaches this server's memory when the subscription is created
+    (public path /v1/webhooks/notion). It is held per uvicorn process, so with
+    several processes a 404 may just mean another process has it: call again.
+    ``refused_attempts`` counts handshakes refused because a token was pending.
+    """
+    taken = take_pending_verification_token()
+    if taken is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No pending verification token",
+            headers={"Cache-Control": "no-store"},
+        )
+    token, refused = taken
+    return JSONResponse(
+        {"verification_token": token, "refused_attempts": refused},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/users", response_model=AdminUsersResponse)

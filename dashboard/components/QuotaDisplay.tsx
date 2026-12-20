@@ -2,20 +2,23 @@
 
 import { useEffect, useRef } from 'react';
 import { useQuota } from '@/lib/quota-context';
-import { QUOTA_THRESHOLDS } from '@/lib/constants';
-import { AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
+import { formatQuotaDate, quotaFigures, quotaState } from '@/lib/plan';
+import { AlertTriangle, CheckCircle } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
 const QUOTA_MODAL_SEEN_KEY = 'rmirror_quota_modal_shown';
 
 interface QuotaDisplayProps {
-  variant?: 'compact' | 'full';
   onQuotaExceeded?: () => void;
 }
 
-export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisplayProps) {
-  const { quota, loading } = useQuota();
-  const isExhausted = !!quota?.is_exhausted;
+/**
+ * Calls `onQuotaExceeded` once per browser session when the quota becomes used up (the home page
+ * opens the quota dialog with it).
+ */
+export function useQuotaExceededOnce(onQuotaExceeded?: () => void) {
+  const { quota } = useQuota();
+  const isExhausted = !!quota && quotaState(quota) === 'used-up';
   const callbackRef = useRef(onQuotaExceeded);
   callbackRef.current = onQuotaExceeded;
 
@@ -31,103 +34,78 @@ export function QuotaDisplay({ variant = 'compact', onQuotaExceeded }: QuotaDisp
     }
     callbackRef.current();
   }, [isExhausted]);
+}
+
+/** The quota panel on Billing: pages transcribed, a bar against the limit, what is left and the reset date. */
+export function QuotaDisplay({ onQuotaExceeded }: QuotaDisplayProps) {
+  const { quota, loading } = useQuota();
+  useQuotaExceededOnce(onQuotaExceeded);
 
   if (loading || !quota) {
     return null;
   }
 
-  const percentage = isNaN(quota.percentage_used) ? 0 : quota.percentage_used;
-  const remaining = quota.limit - quota.used;
+  const figures = quotaFigures(quota);
+  const state = quotaState(quota);
+  const percentage = figures.percent;
 
-  const getColor = () => {
-    if (percentage >= QUOTA_THRESHOLDS.CRITICAL) return { text: 'text-destructive-text', bar: 'bg-destructive' };
-    if (percentage >= QUOTA_THRESHOLDS.WARNING) return { text: 'text-amber-deep', bar: 'bg-amber-gold' };
-    return { text: 'text-success', bar: 'bg-sage-green' };
-  };
+  const healthy = state === 'ok' || state === 'unlimited';
+  const neutral = state === 'unknown';
+  const tone = neutral
+    ? { text: 'text-muted-foreground', bar: 'bg-muted-foreground' }
+    : healthy
+      ? { text: 'text-status-sent', bar: 'bg-status-sent' }
+      : { text: 'text-status-wait', bar: 'bg-status-wait' };
 
-  const getIcon = () => {
-    if (percentage >= QUOTA_THRESHOLDS.CRITICAL) return <XCircle className="w-4 h-4" />;
-    if (percentage >= QUOTA_THRESHOLDS.WARNING) return <AlertTriangle className="w-4 h-4" />;
-    return <CheckCircle className="w-4 h-4" />;
-  };
+  const icon = neutral ? null : healthy ? <CheckCircle className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />;
 
-  const getStatusText = () => {
-    if (quota.is_exhausted) return 'Quota exhausted';
-    if (quota.is_near_limit) return 'Near limit';
-    return 'Available';
-  };
+  const statusText = state === 'used-up' ? 'Used up' : state === 'near' ? 'Almost used up' : neutral ? '' : 'Available';
 
-  const formatResetDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  };
-
-  if (variant === 'compact') {
-    return (
-      <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted border border-border text-body-sm">
-        <div className={getColor().text}>
-          {getIcon()}
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="font-semibold text-foreground">
-            {quota.used}
-          </span>
-          <span className="text-muted-foreground">
-            / {quota.limit} pages used
-          </span>
-        </div>
-      </div>
-    );
-  }
+  const resetDate = formatQuotaDate(quota.reset_at);
+  const ofLimit = figures.limit !== null ? ` / ${figures.limit}` : '';
 
   return (
     <div className="p-4 rounded-lg bg-card border border-border">
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <div className={getColor().text}>
-            {getIcon()}
-          </div>
-          <h3 className="text-body-sm font-semibold text-foreground m-0">
-            OCR Quota
-          </h3>
+          {icon && <div className={tone.text}>{icon}</div>}
+          <h3 className="text-body-sm font-semibold text-foreground m-0">Pages transcribed</h3>
         </div>
-        <span className={cn('text-caption font-medium uppercase tracking-wider', getColor().text)}>
-          {getStatusText()}
-        </span>
+        <span className={cn('text-caption font-medium', tone.text)}>{statusText}</span>
       </div>
 
-      {/* Usage bar */}
-      <div className="mb-3">
-        <div className="h-2 rounded-full overflow-hidden bg-muted">
-          <div
-            className={cn('h-full transition-all duration-300', getColor().bar)}
-            style={{ width: `${Math.min(percentage, 100)}%` }}
-          />
+      {/* Usage bar: only when there is a limit to measure against */}
+      {figures.limit !== null && (
+        <div className="mb-3">
+          <div className="h-2 rounded-full overflow-hidden bg-muted">
+            <div
+              className={cn('h-full transition-all duration-300', tone.bar)}
+              style={{ width: `${percentage}%` }}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Stats */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-2xl font-semibold text-foreground">
-            {quota.used} <span className="text-body-sm text-muted-foreground font-normal">
-              / {quota.limit}
-            </span>
+      {!neutral && (
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-2xl font-semibold text-foreground">
+              {figures.used}
+              {ofLimit && <span className="text-body-sm text-muted-foreground font-normal">{ofLimit}</span>}
+            </div>
+            <div className="text-caption text-muted-foreground mt-1">transcribed this month</div>
           </div>
-          <div className="text-caption text-muted-foreground mt-1">
-            pages used this month
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="text-body-sm font-medium text-foreground">
-            {remaining} remaining
-          </div>
-          <div className="text-caption text-muted-foreground mt-1">
-            Resets {formatResetDate(quota.reset_at)}
+          <div className="text-right">
+            {figures.left !== null && (
+              <div className="text-body-sm font-medium text-foreground">{figures.left} left</div>
+            )}
+            {figures.unlimited && <div className="text-body-sm font-medium text-foreground">Unlimited</div>}
+            {resetDate && <div className="text-caption text-muted-foreground mt-1">Resets {resetDate}</div>}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

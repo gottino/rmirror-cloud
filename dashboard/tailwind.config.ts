@@ -49,6 +49,7 @@ const config: Config = {
       fontSize,
       fontFamily: {
         sans: "var(--font-sans)",
+        display: "var(--font-display)",
         mono: "var(--font-mono)",
       },
       // Semantic names, so Tailwind's own rounded-lg / shadow-md keep their

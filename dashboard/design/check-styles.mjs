@@ -5,6 +5,7 @@
 //   1. hex colour literals
 //   2. colour set through an inline style or through element.style in a handler
 //   3. Tailwind's stock palette (text-gray-500, bg-red-50, …)
+//   4. brand-named colour tokens (bg-terracotta-light, text-sage-deep, …)
 // EXEMPT lists the files that are not checked. A line may opt out with a
 // trailing comment: // design-lint: allow <reason>
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -13,7 +14,7 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOTS = ['app', 'components'];
-// The landing page and its window frame wait for the redesign; the styleguide
+// The landing page and its window frame keep the six brand tokens; the styleguide
 // renders tokens by name, which needs inline styles.
 export const EXEMPT = ['app/page.tsx', 'components/MacWindowFrame.tsx', 'app/styleguide/page.tsx'];
 
@@ -26,6 +27,7 @@ const RULES = [
   { id: 'rgb', message: 'rgb()/hsl() colour literal; use a token class', pattern: /\b(?:rgba?|hsla?)\(/ },
   { id: 'style-mutation', message: 'colour set on element.style; use a hover:/focus: class', pattern: new RegExp(`\\.style\\.(?:${COLOUR_PROPS}|transform)\\s*=`) },
   { id: 'stock-palette', message: "Tailwind's stock palette; use a token class", pattern: /\b(?:bg|text|border|ring|divide|outline|decoration|fill|stroke|from|via|to|placeholder|accent|caret|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/ },
+  { id: 'brand-token', message: 'brand-named colour token; use a semantic token', pattern: /\b(?:bg|text|border|ring|divide|outline|decoration|fill|stroke|from|via|to|placeholder|accent|caret|shadow)-(?:terracotta|amber|sage|soft-cream|warm-)/ },
 ];
 const STYLE_PROP = new RegExp(`(?:^|[{,\\s])(?:${COLOUR_PROPS})\\s*:`);
 

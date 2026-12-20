@@ -35,6 +35,7 @@ from app.schemas.notebook import (
 )
 from app.schemas.page import Page as PageSchema
 from app.services import quota_service
+from app.services.destinations import PageRef, notebook_destinations, page_destinations
 from app.services.page_removal import apply_page_lists, finish_page_lists, parse_content_pages
 from app.storage import StorageService
 from app.utils.files import (
@@ -228,12 +229,15 @@ async def get_notebooks_tree(
     has_text = case(
         (and_(Page.ocr_text.isnot(None), Page.ocr_text != ""), 1), else_=0
     ).label("has_text")
+    has_title = case((and_(Page.title.isnot(None), Page.title != ""), 1), else_=0).label("has_title")
     ranked = (
         select(
             NotebookPage.notebook_id.label("notebook_id"),
             Page.ocr_status.label("ocr_status"),
             Page.ocr_text.label("ocr_text"),
+            Page.title.label("title"),
             has_text,
+            has_title,
             func.row_number()
             .over(partition_by=NotebookPage.notebook_id, order_by=NotebookPage.page_number.desc())
             .label("rn_all"),
@@ -243,6 +247,16 @@ async def get_notebooks_tree(
                 order_by=NotebookPage.page_number.desc(),
             )
             .label("rn_text"),
+            # Newest titled page, by when it was transcribed.
+            func.row_number()
+            .over(
+                partition_by=(NotebookPage.notebook_id, has_title),
+                order_by=(
+                    func.coalesce(Page.ocr_completed_at, Page.updated_at).desc(),
+                    NotebookPage.page_number.desc(),
+                ),
+            )
+            .label("rn_title"),
         )
         .join(Page, NotebookPage.page_id == Page.id)
         .where(NotebookPage.notebook_id.in_(notebook_ids), Page.removed_at.is_(None))
@@ -257,17 +271,29 @@ async def get_notebooks_tree(
             ranked.c.ocr_status,
             # Only the text row's OCR text is needed; skip the other row's.
             case((ranked.c.has_text == 1, ranked.c.ocr_text), else_=None),
+            ranked.c.has_title,
+            ranked.c.rn_title,
+            ranked.c.title,
         ).where(
-            or_(ranked.c.rn_all == 1, and_(ranked.c.has_text == 1, ranked.c.rn_text == 1))
+            or_(
+                ranked.c.rn_all == 1,
+                and_(ranked.c.has_text == 1, ranked.c.rn_text == 1),
+                and_(ranked.c.has_title == 1, ranked.c.rn_title == 1),
+            )
         )
     ).all()
     latest_status_by_id = {}
     latest_text_by_id = {}
-    for nb_id, rn_all, row_has_text, rn_text, ocr_status, ocr_text in preview_rows:
+    latest_title_by_id = {}
+    for nb_id, rn_all, row_has_text, rn_text, ocr_status, ocr_text, row_has_title, rn_title, title in preview_rows:
+        if row_has_title == 1 and rn_title == 1:
+            latest_title_by_id[nb_id] = title
         if rn_all == 1:
             latest_status_by_id[nb_id] = ocr_status
         if row_has_text == 1 and rn_text == 1:
             latest_text_by_id[nb_id] = ocr_text
+
+    destinations_by_uuid = notebook_destinations(db, current_user.id)
 
     for nb in all_notebooks:
         if nb.document_type == "notebook":
@@ -307,6 +333,14 @@ async def get_notebooks_tree(
             "is_folder": notebook.notebook_uuid in has_children,
             "preview": preview_map.get(notebook.notebook_uuid),
             "sync_progress": sync_progress_map.get(notebook.notebook_uuid),
+            "latest_title": (
+                latest_title_by_id.get(notebook.id) if notebook.document_type == "notebook" else None
+            ),
+            "destinations": (
+                destinations_by_uuid.get(notebook.notebook_uuid, [])
+                if notebook.document_type == "notebook"
+                else []
+            ),
             "children": [],
         }
         return node
@@ -465,12 +499,28 @@ async def get_notebook(
             page.page_number = notebook_page.page_number
             pages.append(page)
 
+    sent_to = _page_sent_to(db, current_user.id, notebook, pages)
+    destinations = notebook_destinations(db, current_user.id, [notebook.notebook_uuid])
+
     # Build the response from the notebook's columns only; validating the ORM
     # object directly would lazy-load the unordered ``Notebook.pages`` relationship.
     return NotebookWithPages(
         **NotebookSchema.model_validate(notebook, from_attributes=True).model_dump(),
-        pages=[PageSchema.model_validate(page, from_attributes=True) for page in pages],
+        pages=[_page_schema(page, sent_to) for page in pages],
         page_counts=NotebookPageCounts(**_page_counts(db, notebook.id)),
+        destinations=destinations.get(notebook.notebook_uuid, []),
+    )
+
+
+def _page_sent_to(db: Session, user_id: int, notebook: Notebook, pages: list[Page]) -> dict[int, list[str]]:
+    """Where each page was sent (page id -> display names); one query for all pages."""
+    refs = [PageRef(p.id, p.page_uuid, notebook.notebook_uuid, p.ocr_completed_at) for p in pages]
+    return page_destinations(db, user_id, refs)
+
+
+def _page_schema(page: Page, sent_to: dict[int, list[str]]) -> PageSchema:
+    return PageSchema.model_validate(page, from_attributes=True).model_copy(
+        update={"sent_to": sent_to.get(page.id, [])}
     )
 
 
@@ -504,10 +554,12 @@ def list_notebook_pages(
         .all()
     )
 
-    items = []
+    pages = []
     for page_number, page in rows:
         page.page_number = page_number
-        items.append(PageSchema.model_validate(page, from_attributes=True))
+        pages.append(page)
+    sent_to = _page_sent_to(db, notebook.user_id, notebook, pages)
+    items = [_page_schema(page, sent_to) for page in pages]
 
     return NotebookPagesResponse(
         items=items,

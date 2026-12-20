@@ -152,8 +152,10 @@ def process_page_todos(
     - a new line creates a todo;
     - a matched line (similar text, see the de-duplicator) keeps its todo and
       the todo takes the line's current text; a checked box marks it
-      completed (the page never reopens a todo: unchecking is done in the
-      dashboard);
+      completed only when its box changed since the last extraction
+      (``Todo.paper_completed``): the same checked box transcribed again does
+      not undo a reopening done in Todoist / Notion / the dashboard, and an
+      unchecked box never reopens a todo;
     - a stored todo no line matches (``todos_to_delete``) is marked removed
       (REMOVED_FROM_PAGE) and comes back if the line does. Its task in
       Todoist / Notion is left as it is: nothing is deleted remotely.
@@ -240,6 +242,7 @@ def process_page_todos(
                     title=candidate.text[:200],
                     text=candidate.text,
                     completed=candidate.completed,
+                    paper_completed=candidate.completed,
                     confidence=candidate.confidence,
                     source_file=notebook.visible_name if notebook else "",
                     date_extracted=candidate.date_extracted,
@@ -260,9 +263,13 @@ def process_page_todos(
             todo.title = candidate.text[:200]
             todo.confidence = candidate.confidence
             dirty = True
-        if candidate.completed and not todo.completed:
+        # Paper completes a todo only when its box changes (unchecked to
+        # checked). The same checked box transcribed again leaves a todo that
+        # was reopened elsewhere open. Not dirty by itself: it is bookkeeping.
+        if candidate.completed and todo.paper_completed is not True and not todo.completed:
             todo.completed = True
             dirty = True
+        todo.paper_completed = candidate.completed
         if todo.page_number != page_number:
             todo.page_number = page_number
             dirty = True

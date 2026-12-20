@@ -1,4 +1,8 @@
 import type { NotebookTreeNode } from './api';
+import { parseServerDate } from './serverDate';
+
+/** Link that opens the setup wizard even when notebooks already exist. */
+export const SETUP_WIZARD_HREF = '/dashboard?setup=1';
 
 /**
  * Setup wizard state, kept free of React so it can be tested directly.
@@ -79,7 +83,7 @@ function flattenNotebooks(nodes: NotebookTreeNode[], out: NotebookTreeNode[] = [
 
 function timestamp(node: NotebookTreeNode): number {
   const value = node.last_synced_at || node.created_at;
-  return value ? new Date(value).getTime() || 0 : 0;
+  return parseServerDate(value)?.getTime() ?? 0;
 }
 
 function toUpload(node: NotebookTreeNode): NotebookUpload {

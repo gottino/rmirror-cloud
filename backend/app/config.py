@@ -149,6 +149,8 @@ class Settings(BaseSettings):
     notion_client_id: Optional[str] = None
     notion_client_secret: Optional[str] = None
     notion_redirect_uri: Optional[str] = None
+    # Notion webhook verification token (signs X-Notion-Signature); read it once via GET /v1/admin/notion-webhook-token.
+    notion_webhook_verification_token: Optional[str] = None
 
     # Todoist OAuth Integration
     todoist_client_id: Optional[str] = None
@@ -183,6 +185,8 @@ class Settings(BaseSettings):
     # Stricter limits for routes reachable without a dashboard session.
     rate_limit_unauthenticated: str = "10/minute"  # waitlist sign-up / invite check
     rate_limit_webhook: str = "60/minute"  # Clerk webhook (senders retry on 429)
+    # Covers the Todoist and Notion webhooks (a provider sends every user's events from few IPs, hence above the Clerk limit).
+    rate_limit_integration_webhook: str = "600/minute"
     rate_limit_obsidian_sync: str = "60/minute"  # Obsidian pull, per user
     # .rm uploads, per user. An initial sync uploads every page of every
     # notebook back to back; 120/minute (2 pages a second) lets the agent

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import { Badge, Button, buttonClasses, Card, CardTitle, Input, Modal, PageHeader } from '../../../components/ui';
+import { Badge, Button, buttonClasses, Card, CardInset, CardTitle, Input, Modal, PageHeader } from '../../../components/ui';
 
 describe('Button', () => {
   it('defaults to a secondary button of type "button"', () => {
@@ -26,8 +26,13 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('gates the danger hover on enabled and styles danger-soft as an outline', () => {
+    expect(buttonClasses('danger')).toContain('enabled:hover:brightness-90');
+    expect(buttonClasses('danger-soft')).toMatch(/border-input.*text-status-wait/);
+  });
+
   it('shares its classes with non-button elements', () => {
-    expect(buttonClasses('danger', 'sm', 'w-full')).toMatch(/bg-destructive.*px-3.*w-full/);
+    expect(buttonClasses('danger', 'sm', 'w-full')).toMatch(/bg-status-wait.*px-3.*w-full/);
   });
 });
 
@@ -40,22 +45,38 @@ describe('Card', () => {
     );
     expect(screen.getByRole('heading', { level: 3, name: 'Data export' })).toBeInTheDocument();
     expect(screen.getByTestId('card').className).toContain('bg-card');
+    expect(screen.getByTestId('card').className).not.toContain('shadow');
+  });
+
+  it('renders an inset without border or shadow', () => {
+    render(<CardInset data-testid="inset" />);
+    expect(screen.getByTestId('inset').className).toContain('bg-muted');
+    expect(screen.getByTestId('inset').className).not.toMatch(/border|shadow/);
   });
 });
 
 describe('Badge', () => {
-  it('pairs a soft ground with deep text', () => {
-    render(<Badge tone="success">Completed</Badge>);
-    const { className } = screen.getByText('Completed');
-    expect(className).toContain('bg-sage-green-light');
-    expect(className).toContain('text-sage-deep');
+  it('uses the status colours for success', () => {
+    render(<Badge tone="success">Sent</Badge>);
+    expect(screen.getByText('Sent').className).toContain('bg-status-sent-bg');
+    expect(screen.getByText('Sent').className).toContain('text-status-sent');
   });
 
-  it('never puts white text on light sage when solid', () => {
+  it('is never upper case, solid or not', () => {
     render(<Badge tone="success" solid>Active</Badge>);
-    const { className } = screen.getByText('Active');
-    expect(className).toContain('bg-success');
-    expect(className).not.toContain('bg-sage-green ');
+    expect(screen.getByText('Active').className).not.toMatch(/uppercase|tracking-wider/);
+  });
+
+  it('keeps warning neutral, soft and solid', () => {
+    render(<><Badge tone="warning">Pending</Badge><Badge tone="warning" solid>Soon</Badge></>);
+    expect(screen.getByText('Pending').className).toContain('text-muted-foreground');
+    expect(screen.getByText('Soon').className).toContain('bg-secondary');
+    expect(screen.getByText('Pending').className + screen.getByText('Soon').className).not.toContain('status-wait');
+  });
+
+  it('uses terracotta text for a problem', () => {
+    render(<Badge tone="danger">Failed</Badge>);
+    expect(screen.getByText('Failed').className).toContain('text-status-wait');
   });
 
   it('hides the decorative dot from assistive technology', () => {
@@ -70,6 +91,12 @@ describe('Input', () => {
     expect(screen.getByLabelText('Vault path')).toHaveValue('Notes');
   });
 
+  it('keeps a hairline border and leaves focus to the global outline', () => {
+    render(<Input label="Search" />);
+    expect(screen.getByLabelText('Search').className).toContain('border-input');
+    expect(screen.getByLabelText('Search').className).not.toMatch(/ring|outline-none/);
+  });
+
   it('describes the field with its help text', () => {
     render(<Input label="Search" help="Searches titles and text." />);
     expect(screen.getByLabelText('Search')).toHaveAccessibleDescription('Searches titles and text.');
@@ -81,6 +108,9 @@ describe('Input', () => {
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Enter a folder name without slashes.');
     expect(screen.queryByText('A folder name.')).toBeNull();
+    // The problem colour is the status token, not a second red
+    expect(input).toHaveClass('border-status-wait');
+    expect(screen.getByText('Enter a folder name without slashes.')).toHaveClass('text-status-wait');
   });
 });
 
@@ -175,5 +205,6 @@ describe('PageHeader', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Integrations');
     expect(screen.getByText('Connect your notebooks')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sync now' })).toBeInTheDocument();
+    expect(screen.getByRole('banner').className).not.toMatch(/sticky|border-b/);
   });
 });

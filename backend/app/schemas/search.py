@@ -1,6 +1,6 @@
 """Search response schemas."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -22,6 +22,8 @@ class MatchedPage(BaseModel):
     page_number: int
     snippet: SearchSnippet
     score: float = Field(..., ge=0, le=1, description="Relevance score (0-1)")
+    title: str | None = None
+    written_on: date | None = None
 
 
 class SearchResult(BaseModel):

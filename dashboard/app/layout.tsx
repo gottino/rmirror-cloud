@@ -1,11 +1,26 @@
 import type { Metadata } from "next";
+import { Bricolage_Grotesque, Hanken_Grotesk } from "next/font/google";
 import { ClerkProvider } from '@clerk/nextjs'
-import Script from 'next/script'
 import { AnalyticsIdentify } from '@/components/AnalyticsIdentify'
+import { UmamiScript } from '@/components/UmamiScript'
 import { QuotaProvider } from '@/lib/quota-context'
 import tokens from "@/design/tokens.json";
 import "./tokens.css";
 import "./globals.css";
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  weight: ["500", "700"],
+  display: "swap",
+  variable: "--font-bricolage",
+});
+
+const hanken = Hanken_Grotesk({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-hanken",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://rmirror.io'),
@@ -15,9 +30,8 @@ export const metadata: Metadata = {
 };
 
 // Clerk components styled with the design tokens (design/tokens.json).
-// `colorPrimary` needs a literal value: it is terracotta-deep.
-// Clerk needs a literal colour, so read the primary's value from the tokens.
-const clerkPrimary = tokens.color.tokens.find((token) => token.name === 'terracotta-deep')!.value;
+// Clerk needs a literal colour, so read the primary's (ink) value from the tokens.
+const clerkPrimary = tokens.color.tokens.find((token) => token.name === 'primary')!.value;
 
 const clerkAppearance = {
   variables: {
@@ -26,9 +40,9 @@ const clerkAppearance = {
   },
   elements: {
     // Card styling
-    card: 'bg-card shadow-lg border border-border',
+    card: 'bg-card shadow-none border border-border',
+    headerTitle: 'font-display text-foreground',
     // Text colors
-    headerTitle: 'text-foreground',
     headerSubtitle: 'text-muted-foreground',
     // Social buttons
     socialButtonsBlockButton: 'border-input hover:bg-muted',
@@ -40,7 +54,7 @@ const clerkAppearance = {
     formFieldLabel: 'text-foreground',
     formFieldInput: 'border-input focus:border-primary focus:ring-primary',
     // Primary button
-    formButtonPrimary: 'bg-primary hover:bg-primary-hover',
+    formButtonPrimary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary-hover',
     // Links
     footerActionLink: 'text-primary hover:text-primary-hover',
     identityPreviewEditButton: 'text-primary',
@@ -66,20 +80,13 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider appearance={clerkAppearance}>
-      <html lang="en">
+      <html lang="en" className={`${bricolage.variable} ${hanken.variable}`}>
         <body className="antialiased">
           <QuotaProvider>
             {children}
           </QuotaProvider>
           <AnalyticsIdentify />
-          {process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID && (
-            <Script
-              async
-              src={`${process.env.NEXT_PUBLIC_UMAMI_URL}/script.js`}
-              data-website-id={process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID}
-              strategy="afterInteractive"
-            />
-          )}
+          <UmamiScript />
         </body>
       </html>
     </ClerkProvider>

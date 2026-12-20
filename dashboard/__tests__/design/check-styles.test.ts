@@ -6,7 +6,7 @@ const ids = (source: string) => checkSource(source).map((problem: { id: string }
 describe('design lint (design/check-styles.mjs)', () => {
   it('accepts token classes and layout-only inline styles', () => {
     expect(ids('<div className="bg-card text-muted-foreground border-border" />')).toEqual([]);
-    expect(ids('<div className="h-2 bg-terracotta" style={{ width: `${percent}%` }} />')).toEqual([]);
+    expect(ids('<div className="h-2 bg-status-wait" style={{ width: `${percent}%` }} />')).toEqual([]);
     expect(ids('<a href="#features" id="x">Features</a>')).toEqual([]);
   });
 
@@ -29,6 +29,12 @@ describe('design lint (design/check-styles.mjs)', () => {
 
   it("rejects Tailwind's stock palette", () => {
     expect(ids('<p className="text-gray-500 hover:bg-red-50" />')).toEqual(['stock-palette']);
+  });
+
+  it('rejects brand-named colour tokens', () => {
+    expect(ids('<div className="bg-terracotta-light text-sage-deep" />')).toEqual(['brand-token']);
+    expect(ids('<div className="border-warm-gray" />')).toEqual(['brand-token']);
+    expect(ids('<div className="bg-status-wait text-status-sent" />')).toEqual([]);
   });
 
   it('lets a line opt out with a reason', () => {

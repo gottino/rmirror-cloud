@@ -14,7 +14,7 @@ from typing import Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -42,12 +42,25 @@ def pytest_configure(config):
 
 @pytest.fixture(scope="function")
 def db_engine():
-    """Create a test database engine."""
-    engine = create_engine(
-        TEST_DATABASE_URL,
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    """Create a test database engine.
+
+    In-memory SQLite by default. Set ``TEST_DB_URL`` to an empty, throwaway
+    PostgreSQL database to run the same tests on the production engine (tables
+    are created and dropped around every test, so never point it at real data).
+    """
+    pg_url = os.environ.get("TEST_DB_URL")
+    if pg_url:
+        engine = create_engine(pg_url)
+        # The models declare trigram search indexes (the Alembic migrations
+        # create the extension); a fresh database needs it before create_all.
+        with engine.begin() as conn:
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+    else:
+        engine = create_engine(
+            TEST_DATABASE_URL,
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
     Base.metadata.create_all(bind=engine)
     yield engine
     Base.metadata.drop_all(bind=engine)
