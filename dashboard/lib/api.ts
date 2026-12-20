@@ -167,6 +167,68 @@ export async function getNotebookPages(
   });
 }
 
+export interface RecentPage {
+  id: number;
+  page_number: number;
+  notebook_id: number;
+  notebook_uuid: string;
+  notebook_name: string;
+  full_path: string | null;
+  ocr_status: OcrStatus;
+  ocr_text: string | null;
+  title: string | null;
+  /** Written date as YYYY-MM-DD; never pass it to new Date(). */
+  written_on: string | null;
+  sent_to: string[];
+  /** UTC instant with a Z suffix. */
+  arrived_at: string;
+}
+
+export interface FirstSyncNotebook {
+  notebook_id: number;
+  notebook_uuid: string;
+  name: string;
+  pages: number;
+  transcribed: number;
+  waiting: number;
+  sent_to: string[];
+  arrived_at: string;
+}
+
+export interface FirstSync {
+  started_at: string;
+  ended_at: string;
+  pages: number;
+  notebooks: FirstSyncNotebook[];
+}
+
+export interface RecentPagesResponse {
+  items: RecentPage[];
+  next_cursor: string | null;
+  today_count: number | null;
+  first_sync: FirstSync | null;
+}
+
+/**
+ * Fetch pages across notebooks, newest arrival first (the Stream)
+ */
+export async function getRecentPages(
+  token: string,
+  options: { cursor?: string | null; limit?: number; folder?: string | null; todayStart?: Date },
+  signal?: AbortSignal
+): Promise<RecentPagesResponse> {
+  return apiFetch<RecentPagesResponse>('/pages/recent', {
+    token,
+    signal,
+    query: {
+      cursor: options.cursor,
+      limit: options.limit,
+      folder: options.folder,
+      today_start: options.todayStart?.toISOString(),
+    },
+  });
+}
+
 /**
  * Fetch a page's PDF (authenticated)
  */
