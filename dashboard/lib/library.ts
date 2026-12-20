@@ -1,5 +1,7 @@
 import type { NotebookTreeNode, SyncProgress } from '@/lib/api';
 import { stripMarkers } from '@/lib/markdownText';
+import { parseServerDate } from '@/lib/serverDate';
+import { formatDay } from '@/lib/dates';
 
 export type LibraryView = 'stream' | 'cards' | 'list';
 
@@ -40,7 +42,12 @@ export function groupByDate(notebooks: NotebookTreeNode[], now: Date = new Date(
       buckets.Older.push(n);
       continue;
     }
-    const days = Math.floor((now.getTime() - new Date(dateStr).getTime()) / DAY_MS);
+    const when = parseServerDate(dateStr);
+    if (!when) {
+      buckets.Older.push(n);
+      continue;
+    }
+    const days = Math.floor((now.getTime() - when.getTime()) / DAY_MS);
     if (days === 0) buckets.Today.push(n);
     else if (days <= 7) buckets['Last week'].push(n);
     else if (days <= 30) buckets['Last month'].push(n);
@@ -49,8 +56,7 @@ export function groupByDate(notebooks: NotebookTreeNode[], now: Date = new Date(
   }
 
   const time = (n: NotebookTreeNode) => {
-    const d = notebookDate(n);
-    return d ? new Date(d).getTime() : null;
+    return parseServerDate(notebookDate(n))?.getTime() ?? null;
   };
   for (const list of Object.values(buckets)) {
     list.sort((a, b) => {
@@ -101,14 +107,14 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** What a notebook's status line says, or null when everything is transcribed. */
 export function notebookState(
   p: SyncProgress | null,
-  now: Date = new Date()
+  /** The quota's real reset date, formatted; quota periods are rolling, not calendar months. */
+  resetDate?: string | null
 ): { text: string; tone: 'wait' | 'soft' } | null {
   if (!p) return null;
   const notSynced = p.not_synced_pages > 0 ? `${plural(p.not_synced_pages, 'page', 'pages')} not synced yet` : null;
   let quota: string | null = null;
   if (p.pending_quota_pages > 0) {
-    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1).toLocaleString('en-US', { month: 'long' });
-    quota = `${plural(p.pending_quota_pages, 'page waits', 'pages wait')} for ${next}'s allowance`;
+    quota = `${plural(p.pending_quota_pages, 'page waits', 'pages wait')} for your next allowance${resetDate ? ` on ${resetDate}` : ''}`;
   }
   if (notSynced && quota) return { text: `${notSynced}, ${quota}`, tone: 'wait' };
   if (notSynced) return { text: notSynced, tone: 'wait' };
@@ -116,15 +122,10 @@ export function notebookState(
   return null;
 }
 
-/** Short date for a card or row; the year only when it is not this one. */
+/** Short date for a card or row ("14 Nov"); the year only when it is not this one. */
 export function formatNotebookDate(dateStr: string | null, now: Date = new Date()): string {
-  if (!dateStr) return 'No date';
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
-  });
+  const d = parseServerDate(dateStr);
+  return d ? formatDay(d, now) : 'No date';
 }
 
 export type HomeContent = 'search' | 'searching' | 'search-error' | 'wizard' | 'stream' | 'cards' | 'list';

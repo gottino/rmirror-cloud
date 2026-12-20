@@ -5,10 +5,12 @@ import { formatNotebookDate, notebookDate, notebookState, visibleNotebooks } fro
 import { cardLead } from '@/lib/pageMeta';
 import { SentTo } from '@/components/SentTo';
 import { cn } from '@/lib/cn';
+import { useResetDate } from '@/lib/quota-context';
 import { DeleteButton, GroupHeading, LibraryEmpty, NotebookLink, ShowAll, type LibraryViewProps } from './NotebookCards';
 
 export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const resetDate = useResetDate();
 
   if (groups.length === 0) return <LibraryEmpty folderName={folderName} />;
 
@@ -21,7 +23,7 @@ export function NotebookList({ groups, onDelete, folderName }: LibraryViewProps)
             <GroupHeading label={group.label} count={group.notebooks.length} />
             <div className="border-t border-border">
               {shown.map((n) => {
-                const state = notebookState(n.sync_progress);
+                const state = notebookState(n.sync_progress, resetDate);
                 const lead = cardLead(n);
                 const pages = n.sync_progress?.total_pages;
                 return (

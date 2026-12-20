@@ -19,6 +19,13 @@ function props(over: Partial<NotebookHeaderProps> = {}): NotebookHeaderProps {
 }
 
 describe('NotebookHeader', () => {
+  it('shows the facts day first and reads naive server times as UTC', () => {
+    // 23:30 UTC on 15 Nov 2025 is 00:30 on 16 Nov in Zurich
+    render(<NotebookHeader {...props({ lastSyncedAt: '2025-11-15T23:30:00', createdAt: '2025-03-02T10:00:00' })} />);
+    expect(within(screen.getByText('Last synced').parentElement as HTMLElement).getByText('16 Nov 2025')).toBeInTheDocument();
+    expect(within(screen.getByText('Created').parentElement as HTMLElement).getByText('2 Mar 2025')).toBeInTheDocument();
+  });
+
   it('lists where the notebook was sent', () => {
     render(<NotebookHeader {...props({ destinations: ['Notion', 'Obsidian'] })} />);
     const term = screen.getByText('Sent to');

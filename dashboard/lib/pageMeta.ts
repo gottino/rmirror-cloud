@@ -1,14 +1,8 @@
 import type { NotebookTreeNode, Page } from '@/lib/api';
 import { plainExcerpt } from '@/lib/library';
+import { formatWrittenOn } from '@/lib/dates';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** '16 Nov'; '16 Nov 2025' when the year is not now's year. Splits the string; never new Date(iso). */
-export function formatWrittenOn(isoDate: string, now: Date = new Date()): string {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  const text = `${day} ${MONTHS[month - 1]}`;
-  return year === now.getFullYear() ? text : `${text} ${year}`;
-}
+export { formatWrittenOn };
 
 /** Heading parts for a page: title or null, and the folio line. */
 export function pageHeading(

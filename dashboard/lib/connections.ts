@@ -1,4 +1,5 @@
 import { parseServerDate } from '@/lib/serverDate';
+import { formatDay } from '@/lib/dates';
 import type { IntegrationConfig, ObsidianStatusResponse, TodoistStatus } from '@/lib/api';
 
 export type ConnectionKey = 'notion' | 'obsidian' | 'todoist' | 'ntodos';
@@ -150,9 +151,7 @@ export function when(iso: string | null | undefined, now: Date = new Date()): st
   const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000);
   if (days <= 0) return `${plural(Math.floor(minutes / 60), 'hour', 'hours')} ago`;
   if (days <= 6) return `on ${new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(d)}`;
-  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' };
-  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
-  return `on ${new Intl.DateTimeFormat('en-GB', opts).format(d)}`;
+  return `on ${formatDay(d, now, { long: true })}`;
 }
 
 export function rowStatus(

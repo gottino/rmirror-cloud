@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupByDate, plainExcerpt, notebookState, parseView, homeContent } from '@/lib/library';
+import { groupByDate, plainExcerpt, notebookState, parseView, homeContent, formatNotebookDate } from '@/lib/library';
 import type { NotebookTreeNode } from '@/lib/api';
 
 function nb(id: number, synced: string | null): NotebookTreeNode {
@@ -57,6 +57,28 @@ describe('plainExcerpt, inline Markdown', () => {
   });
 });
 
+describe('formatNotebookDate', () => {
+  const now = new Date(2026, 10, 20, 12, 0);
+  it('puts the day first, the year only in another year', () => {
+    expect(formatNotebookDate('2026-11-14T10:00:00', now)).toBe('14 Nov');
+    expect(formatNotebookDate('2025-11-14T10:00:00', now)).toBe('14 Nov 2025');
+    expect(formatNotebookDate(null, now)).toBe('No date');
+  });
+  it('reads a naive server time as UTC: 23:30 UTC is the next day in Zurich', () => {
+    expect(formatNotebookDate('2026-11-15T23:30:00', now)).toBe('16 Nov');
+  });
+});
+
+describe('groupByDate, naive server times', () => {
+  it('reads them as UTC, so the bucket edges do not shift by the zone offset', () => {
+    // 22:45 UTC on 15 Nov is 23:45 in Zurich: 7 days 23:45 before now, so still "Last week"
+    // (read as local time it would be 8 days old and land in "Last month")
+    const now = new Date(2026, 10, 23, 23, 30);
+    const groups = groupByDate([nb(1, '2026-11-15T22:45:00')], now);
+    expect(groups.map((g) => g.label)).toEqual(['Last week']);
+  });
+});
+
 describe('groupByDate', () => {
   const now = new Date('2026-11-16T12:00:00Z');
   it('groups by last sync and drops empty groups', () => {
@@ -84,17 +106,18 @@ describe('notebookState', () => {
     expect(notebookState({ total_pages: 9, synced_pages: 9, not_synced_pages: 0, pending_quota_pages: 0 })).toBeNull();
     expect(notebookState(null)).toBeNull();
   });
-  it('names next month for pages waiting on the allowance', () => {
-    const now = new Date('2026-11-16T12:00:00Z');
+  it('names the real reset date for pages waiting on the allowance, and no date when unknown', () => {
     expect(
-      notebookState({ total_pages: 9, synced_pages: 4, not_synced_pages: 0, pending_quota_pages: 5 }, now)
-    ).toEqual({ text: "5 pages wait for December's allowance", tone: 'soft' });
+      notebookState({ total_pages: 9, synced_pages: 4, not_synced_pages: 0, pending_quota_pages: 5 }, '14 Jan')
+    ).toEqual({ text: '5 pages wait for your next allowance on 14 Jan', tone: 'soft' });
+    expect(
+      notebookState({ total_pages: 9, synced_pages: 4, not_synced_pages: 0, pending_quota_pages: 5 })
+    ).toEqual({ text: '5 pages wait for your next allowance', tone: 'soft' });
   });
   it('joins both, not-synced first, and uses the singular', () => {
-    const now = new Date('2026-12-20T12:00:00Z');
     expect(
-      notebookState({ total_pages: 9, synced_pages: 7, not_synced_pages: 1, pending_quota_pages: 1 }, now)
-    ).toEqual({ text: "1 page not synced yet, 1 page waits for January's allowance", tone: 'wait' });
+      notebookState({ total_pages: 9, synced_pages: 7, not_synced_pages: 1, pending_quota_pages: 1 }, null)
+    ).toEqual({ text: '1 page not synced yet, 1 page waits for your next allowance', tone: 'wait' });
   });
 });
 

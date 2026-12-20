@@ -15,7 +15,7 @@ export interface StreamEntryProps {
   loadPdf?: (pageId: number) => Promise<Blob>;
 }
 
-const isText = (page: RecentPage, now: Date) => pageState(page, now).kind === 'text';
+const isText = (page: RecentPage) => pageState(page).kind === 'text';
 
 function SubPage({ page, now, first, loadPdf }: { page: RecentPage; now: Date; first: boolean; loadPdf?: StreamEntryProps['loadPdf'] }) {
   const { title, folio } = pageHeading(page, now);
@@ -35,7 +35,7 @@ function SubPage({ page, now, first, loadPdf }: { page: RecentPage; now: Date; f
 export function StreamEntry({ run, now = new Date(), loadPdf }: StreamEntryProps) {
   const first = run.pages[0];
   const { notebook, title, meta } = entryHeading(run, now);
-  const quiet = run.pages.every((p) => !isText(p, now));
+  const quiet = run.pages.every((p) => !isText(p));
 
   return (
     <article

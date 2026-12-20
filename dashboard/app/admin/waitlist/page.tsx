@@ -17,9 +17,11 @@ import AdminUsersTab from './AdminUsersTab';
 import { Badge, Button, PageHeader, buttonClasses, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { parseServerDate } from '@/lib/serverDate';
+import { formatDay } from '@/lib/dates';
 
 function shortDate(value: string | null | undefined): string {
-  return parseServerDate(value)?.toLocaleDateString() ?? '-';
+  const d = parseServerDate(value);
+  return d ? formatDay(d) : '-';
 }
 
 const ADMIN_USER_IDS = (process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);

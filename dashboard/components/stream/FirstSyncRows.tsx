@@ -4,12 +4,15 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { FirstSync } from '@/lib/api';
 import { SentTo } from '@/components/SentTo';
+import { parseServerDate } from '@/lib/serverDate';
+import { useResetDate } from '@/lib/quota-context';
 import { dayLabel, firstSyncLine, startOfLocalDay, timeOfDay } from '@/lib/stream';
 
 export const FIRST_SYNC_VISIBLE = 8;
 
 export function FirstSyncRows({ firstSync, now = new Date() }: { firstSync: FirstSync; now?: Date }) {
   const [all, setAll] = useState(false);
+  const resetDate = useResetDate(now);
   const rows = all ? firstSync.notebooks : firstSync.notebooks.slice(0, FIRST_SYNC_VISIBLE);
   if (firstSync.notebooks.length === 0) return null;
   const hidden = firstSync.notebooks.length - rows.length;
@@ -17,10 +20,10 @@ export function FirstSyncRows({ firstSync, now = new Date() }: { firstSync: Firs
   return (
     <>
       <h2 className="mb-3 mt-[30px] font-display text-[15px] font-medium leading-none text-muted-foreground sm:mt-10">
-        {dayLabel(startOfLocalDay(new Date(firstSync.ended_at)), now)}
+        {dayLabel(startOfLocalDay(parseServerDate(firstSync.ended_at) ?? new Date(NaN)), now)}
       </h2>
       {rows.map((n) => {
-        const line = firstSyncLine(n, now);
+        const line = firstSyncLine(n, resetDate);
         return (
           <article key={n.notebook_id} className="block border-b border-border py-4 sm:grid sm:grid-cols-[64px_minmax(0,1fr)] sm:pb-[18px]">
             <time dateTime={n.arrived_at} className="float-right text-sm tabular-nums text-muted-foreground sm:float-none sm:pt-1">

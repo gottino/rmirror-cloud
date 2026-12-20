@@ -1,5 +1,6 @@
 import { QUOTA_THRESHOLDS } from '@/lib/constants';
 import { parseServerDate } from '@/lib/serverDate';
+import { formatDay } from '@/lib/dates';
 
 export type PlanLabel = 'Beta' | 'Free' | 'Pro' | 'Enterprise';
 
@@ -56,13 +57,16 @@ export function quotaFigures(quota: { used?: number | string; limit?: number | s
 }
 
 /**
- * A quota reset date for running text ("Feb 1, 2026"), from the backend's naive
- * UTC string. Null when the date is missing or unreadable.
+ * A quota reset date for running text ("1 Feb", "14 Jan 2027" in another year), from the
+ * backend's naive UTC string. Null when the date is missing or unreadable.
  */
-export function formatQuotaDate(value: string | null | undefined, options: { timeZone?: string } = {}): string | null {
+export function formatQuotaDate(
+  value: string | null | undefined,
+  options: { timeZone?: string; now?: Date } = {},
+): string | null {
   const date = parseServerDate(value);
   if (!date) return null;
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', ...options });
+  return formatDay(date, options.now ?? new Date(), { timeZone: options.timeZone });
 }
 
 export type QuotaState = 'ok' | 'near' | 'used-up' | 'unlimited' | 'unknown';

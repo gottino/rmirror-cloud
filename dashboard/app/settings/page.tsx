@@ -10,6 +10,7 @@ import { trackEvent } from '@/lib/analytics';
 import { useQuota } from '@/lib/quota-context';
 import { planLabel } from '@/lib/plan';
 import { parseServerDate } from '@/lib/serverDate';
+import { formatDay } from '@/lib/dates';
 import { Button, Card, Input, Modal, PageHeader } from '@/components/ui';
 import { getAccountDataSummary, exportAccountData, deleteAccount, type AccountDataSummary } from '@/lib/api';
 
@@ -100,12 +101,7 @@ export default function SettingsPage() {
 
   const formatDate = (dateStr: string | null) => {
     const date = parseServerDate(dateStr);
-    if (!date) return 'Unknown';
-    return date.toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-    });
+    return date ? formatDay(date, new Date(), { long: true, year: 'always' }) : 'Unknown';
   };
 
   const canDelete = deleteConfirmation === 'delete my account' && deleteUnderstood;

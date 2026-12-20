@@ -9,6 +9,7 @@ import {
 } from '@/lib/api';
 import { timeAgo } from '@/lib/utils';
 import { parseServerDate } from '@/lib/serverDate';
+import { formatDay } from '@/lib/dates';
 import { planLabel } from '@/lib/plan';
 import { Badge, Button, type BadgeTone } from '@/components/ui';
 import { cn } from '@/lib/cn';
@@ -26,7 +27,10 @@ function ago(value: string): string {
 }
 
 function when(value: string): string {
-  return parseServerDate(value)?.toLocaleString() ?? '';
+  const d = parseServerDate(value);
+  if (!d) return '';
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${formatDay(d, new Date(), { year: 'always' })}, ${time}`;
 }
 
 function MilestoneCell({ date }: { date: string | null }) {

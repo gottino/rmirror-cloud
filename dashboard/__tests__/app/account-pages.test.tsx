@@ -70,6 +70,11 @@ describe('Settings', () => {
     expect(screen.queryByText('Subscription')).toBeNull();
   });
 
+  it('shows the member-since date day first, in the long form', async () => {
+    render(<SettingsPage />);
+    expect(await screen.findByText('5 January 2026')).toBeInTheDocument();
+  });
+
   it('describes the export as transcripts, with one h1', async () => {
     render(<SettingsPage />);
     await screen.findByText('Plan');

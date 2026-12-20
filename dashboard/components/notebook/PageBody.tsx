@@ -8,6 +8,7 @@ import { useObjectUrl } from '@/lib/useObjectUrl';
 import { cn } from '@/lib/cn';
 import { SentTo } from '@/components/SentTo';
 import { transcriptForDisplay } from '@/lib/markdownText';
+import { useResetDate } from '@/lib/quota-context';
 
 export interface PageBodyProps {
   page: Pick<Page, 'id' | 'ocr_status' | 'ocr_text'> & {
@@ -20,7 +21,7 @@ export interface PageBodyProps {
     /** The Stream's flag for the same thing. */
     has_pdf?: boolean;
   };
-  /** For the month named in a waiting page's line. */
+  /** Today, for the year shown (or not) in a waiting page's reset date. */
   now?: Date;
   /** Fetches the page's PDF; called once, the first time "Original page" is used. Without it no original is offered. */
   loadPdf?: (pageId: number) => Promise<Blob>;
@@ -83,7 +84,7 @@ function CopyButton({ source }: { source: string }) {
  * where it was sent, the actions and the original page. Shared by the notebook and the Stream.
  */
 export const PageBody = memo(function PageBody({ page, loadPdf, now, headingLevel = 3 }: PageBodyProps) {
-  const state = pageState(page, now);
+  const state = pageState(page, useResetDate(now));
   const [showPdf, setShowPdf] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState(false);

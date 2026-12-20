@@ -2,6 +2,15 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { PageBody } from '../../../components/notebook/PageBody';
 
+const quota = vi.hoisted(() => ({ value: null as null | Record<string, unknown> }));
+vi.mock('../../../lib/quota-context', async () => {
+  const { formatQuotaDate } = await import('../../../lib/plan');
+  return {
+    useQuota: () => ({ quota: quota.value, loading: false, error: null, refetch: async () => {} }),
+    useResetDate: (now?: Date) => formatQuotaDate(quota.value?.reset_at as string | undefined, { now }),
+  };
+});
+
 const base = { id: 7, ocr_status: 'completed' as const, ocr_text: 'Oak worktop' };
 
 describe('PageBody', () => {
@@ -26,6 +35,13 @@ describe('PageBody', () => {
     });
     expect(screen.getByRole('button', { name: 'Copy as Markdown' })).toBeInTheDocument();
     spy.mockRestore();
+  });
+
+  it('names the real reset date from the quota for a page waiting on the allowance', () => {
+    quota.value = { reset_at: '2027-01-14T08:00:00', used: 30, limit: 30 };
+    render(<PageBody page={{ ...base, ocr_status: 'pending_quota', ocr_text: null }} now={new Date(2026, 11, 20)} />);
+    expect(screen.getByText('Waits for your next allowance. It will be transcribed on 14 Jan 2027.')).toBeInTheDocument();
+    quota.value = null;
   });
 
   it('pushes "Copy as Markdown" right from sm:', () => {

@@ -6,6 +6,8 @@ import { ChevronDown, FileDown, FileText } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { SentTo } from '@/components/SentTo';
+import { parseServerDate } from '@/lib/serverDate';
+import { formatDay } from '@/lib/dates';
 
 export interface NotebookHeaderProps {
   name: string;
@@ -22,8 +24,11 @@ export interface NotebookHeaderProps {
   onSearch: () => void;
 }
 
-const date = (iso: string | null, empty: string) =>
-  iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : empty;
+// Naive UTC from the backend; "14 Nov", with the year when it is not this one
+const date = (iso: string | null, empty: string) => {
+  const d = parseServerDate(iso);
+  return d ? formatDay(d) : empty;
+};
 
 export function NotebookHeader({ name, folders, totalPages, lastSyncedAt, createdAt, destinations, exporting, searchOpen, onExport, onSearch }: NotebookHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);

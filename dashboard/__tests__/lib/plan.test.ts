@@ -52,12 +52,17 @@ describe('quotaFigures', () => {
 
 describe('formatQuotaDate', () => {
   it('reads a naive backend string as UTC', () => {
-    expect(formatQuotaDate('2026-02-01T12:00:00', { timeZone: 'UTC' })).toBe('Feb 1, 2026');
+    expect(formatQuotaDate('2026-02-01T12:00:00', { timeZone: 'UTC', now: new Date(2026, 0, 5) })).toBe('1 Feb');
+  });
+
+  it('puts the day first and adds the year only when it is not this year', () => {
+    expect(formatQuotaDate('2027-01-14T12:00:00', { now: new Date(2026, 11, 20) })).toBe('14 Jan 2027');
+    expect(formatQuotaDate('2026-12-24T12:00:00', { now: new Date(2026, 11, 20) })).toBe('24 Dec');
   });
 
   it('reads a naive midnight string as UTC, not as local time', () => {
     // Read as local time in Europe/Zurich this would be Jan 31 in UTC.
-    expect(formatQuotaDate('2026-02-01T00:00:00', { timeZone: 'UTC' })).toBe('Feb 1, 2026');
+    expect(formatQuotaDate('2026-02-01T00:00:00', { timeZone: 'UTC', now: new Date(2026, 0, 5) })).toBe('1 Feb');
   });
 
   it('returns null for a missing or broken date', () => {

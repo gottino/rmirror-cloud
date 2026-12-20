@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { cardLead } from '@/lib/pageMeta';
 import { SentTo } from '@/components/SentTo';
 import { trackEvent } from '@/lib/analytics';
+import { useResetDate } from '@/lib/quota-context';
 
 export interface LibraryViewProps {
   groups: DateGroup[];
@@ -79,6 +80,7 @@ export function DeleteButton({ onClick }: { onClick: () => void }) {
 
 export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const resetDate = useResetDate();
 
   if (groups.length === 0) return <LibraryEmpty folderName={folderName} />;
 
@@ -91,7 +93,7 @@ export function NotebookCards({ groups, onDelete, folderName }: LibraryViewProps
             <GroupHeading label={group.label} count={group.notebooks.length} />
             <div className="grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-3">
               {shown.map((n) => {
-                const state = notebookState(n.sync_progress);
+                const state = notebookState(n.sync_progress, resetDate);
                 const lead = cardLead(n);
                 return (
                   <article

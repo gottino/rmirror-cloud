@@ -71,7 +71,7 @@ describe('StreamEntry', () => {
     const { container } = render(
       <StreamEntry run={run([page({ ocr_status: 'pending_quota', ocr_text: null })])} now={now} />
     );
-    expect(screen.getByText(/^Waits for December’s allowance\. It will be transcribed on 1 December\./)).toBeInTheDocument();
+    expect(screen.getByText('Waits for your next allowance.')).toBeInTheDocument();
     expect(screen.queryByText('Copy as Markdown')).toBeNull();
     expect(container.querySelector('article')?.className).toContain('py-4');
   });

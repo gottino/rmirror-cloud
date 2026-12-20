@@ -134,11 +134,11 @@ describe('stream', () => {
   });
 
   it('describes a first-sync notebook', () => {
-    expect(firstSyncLine(fs({ pages: 31, transcribed: 0, waiting: 31 }), now)).toBe('All 31 wait for December’s allowance');
-    expect(firstSyncLine(fs({ pages: 120, transcribed: 30, waiting: 90 }), now)).toBe(
-      '30 transcribed, 90 wait for December’s allowance'
+    expect(firstSyncLine(fs({ pages: 31, transcribed: 0, waiting: 31 }), '14 Jan')).toBe('All 31 wait for your next allowance on 14 Jan');
+    expect(firstSyncLine(fs({ pages: 120, transcribed: 30, waiting: 90 }), null)).toBe(
+      '30 transcribed, 90 wait for your next allowance'
     );
-    expect(firstSyncLine(fs({ pages: 9, transcribed: 9, waiting: 0 }), now)).toBeNull();
+    expect(firstSyncLine(fs({ pages: 9, transcribed: 9, waiting: 0 }), null)).toBeNull();
   });
 
   it('writes midnight as 00:05, not 24:05', () => {
@@ -157,15 +157,10 @@ describe('stream', () => {
     ).toEqual({ headline: 'Nothing new today.', line: 'The last page came from Kitchen.' });
   });
 
-  it('wraps December to January in the first-sync line', () => {
-    const dec = new Date(2026, 11, 20, 12, 0);
-    expect(firstSyncLine(fs({ pages: 31, transcribed: 0, waiting: 31 }), dec)).toBe('All 31 wait for January’s allowance');
-  });
-
   it('is grammatical for one waiting page', () => {
-    expect(firstSyncLine(fs({ pages: 1, transcribed: 0, waiting: 1 }), now)).toBe('1 page waits for December’s allowance');
-    expect(firstSyncLine(fs({ pages: 6, transcribed: 5, waiting: 1 }), now)).toBe(
-      '5 transcribed, 1 waits for December’s allowance'
+    expect(firstSyncLine(fs({ pages: 1, transcribed: 0, waiting: 1 }))).toBe('1 page waits for your next allowance');
+    expect(firstSyncLine(fs({ pages: 6, transcribed: 5, waiting: 1 }))).toBe(
+      '5 transcribed, 1 waits for your next allowance'
     );
   });
 });

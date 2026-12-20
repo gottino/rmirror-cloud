@@ -5,6 +5,7 @@ import { useAuth } from '@clerk/nextjs';
 import { isDevAuthMode, useApiToken } from '@/lib/useApiToken';
 import { getQuotaStatus, type QuotaStatus } from '@/lib/api';
 import { QUOTA_POLL_INTERVAL_MS } from '@/lib/constants';
+import { formatQuotaDate } from '@/lib/plan';
 
 interface QuotaContextValue {
   quota: QuotaStatus | null;
@@ -22,6 +23,12 @@ const QuotaContext = createContext<QuotaContextValue>({
 
 export function useQuota() {
   return useContext(QuotaContext);
+}
+
+/** The quota's next reset date for running text ("14 Jan"), or null while unknown. */
+export function useResetDate(now?: Date): string | null {
+  const { quota } = useQuota();
+  return formatQuotaDate(quota?.reset_at, { now });
 }
 
 interface QuotaProviderProps {
