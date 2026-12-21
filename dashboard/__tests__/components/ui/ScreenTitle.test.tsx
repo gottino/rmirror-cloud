@@ -6,7 +6,7 @@ import { ScreenTitle } from '../../../components/ui';
 
 const root = path.resolve(__dirname, '../../..');
 // Standalone pages outside the signed-in app keep their own titles
-const OWN_TITLE = new Set(['app/page.tsx', 'components/LandingPage.tsx', 'app/agent/page.tsx', 'app/sign-up/[[...sign-up]]/page.tsx']);
+const OWN_TITLE = new Set(['components/landing/Landing.tsx', 'app/agent/page.tsx', 'app/sign-up/[[...sign-up]]/page.tsx']);
 
 function files(dir: string): string[] {
   return readdirSync(path.join(root, dir)).flatMap((name) => {

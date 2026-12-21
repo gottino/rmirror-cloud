@@ -21,7 +21,7 @@ dashboard/
 ├── app/                      # Next.js App Router
 │   ├── globals.css          # Global styles
 │   ├── layout.tsx           # Root layout with Clerk provider
-│   ├── page.tsx             # Public landing page
+│   ├── page.tsx             # Public landing page (renders components/landing/Landing.tsx; product shots are code, not screenshots)
 │   ├── dashboard/           # Authenticated dashboard (notebooks view, SetupWizard; ?setup=1 forces the wizard, state logic in lib/setupWizard.ts)
 │   ├── notebooks/[id]/      # Notebook viewing page (incl. Markdown/PDF export)
 │   ├── integrations/        # Integration settings (Notion, Obsidian, Todoist + OAuth callbacks)
