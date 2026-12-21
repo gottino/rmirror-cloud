@@ -111,6 +111,24 @@ describe('AppShell', () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
+  it('on Todos "All notebooks" leads back to the library instead of only clearing the folder', () => {
+    pathname.value = '/todos';
+    const { onChange } = renderShell([], { search: false });
+    const link = screen.getByRole('link', { name: /^All notebooks/ });
+    expect(link).toHaveAttribute('href', '/dashboard');
+    expect(link).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('button', { name: /^All notebooks/ })).not.toBeInTheDocument();
+    // Folders still narrow the todos
+    fireEvent.click(screen.getByRole('button', { name: /^House/ }));
+    expect(onChange).toHaveBeenCalledWith(['house']);
+  });
+
+  it('on Todos inside a folder, the Todos link shows every todo again', () => {
+    pathname.value = '/todos';
+    renderShell(['house'], { search: false });
+    expect(screen.getByRole('link', { name: /^Todos/ })).toHaveAttribute('href', '/todos');
+  });
+
   it('the menu button opens the drawer and Escape closes it', () => {
     renderShell();
     const menu = screen.getByRole('button', { name: 'Open menu' });

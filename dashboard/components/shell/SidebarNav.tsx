@@ -60,6 +60,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
   const places = connections && !hasUnknown(connections) ? sidebarPlaces(connections) : null;
   const connectionCount = connections ? connectedCount(connections) : 0;
   const onTodos = pathname === '/todos' || pathname.startsWith('/todos/');
+  const onLibrary = pathname === '/dashboard';
   const currentFolder = filter?.path.at(-1) ?? null;
   const openTodos = useOpenTodoCount(currentFolder, signedIn);
   // Todos and Home keep the folder filter, so the count beside Todos is what the link opens
@@ -125,15 +126,23 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
       <nav aria-label="Notebooks" className="flex flex-col gap-1">
         {filter && model ? (
           <>
-            <button
-              type="button"
-              onClick={() => choose([])}
-              aria-current={model.crumbs.length === 0 ? 'page' : undefined}
-              className={itemClass(model.crumbs.length === 0)}
-            >
-              All notebooks
-              <span className={countClass}>{rootTotal}</span>
-            </button>
+            {onLibrary ? (
+              <button
+                type="button"
+                onClick={() => choose([])}
+                aria-current={model.crumbs.length === 0 ? 'page' : undefined}
+                className={itemClass(model.crumbs.length === 0)}
+              >
+                All notebooks
+                <span className={countClass}>{rootTotal}</span>
+              </button>
+            ) : (
+              // Off the library (Todos) the folders filter that screen; this is the way back to the notebooks
+              <Link href="/dashboard" onClick={onNavigate} className={itemClass(false)}>
+                All notebooks
+                <span className={countClass}>{rootTotal}</span>
+              </Link>
+            )}
 
             {filtered && (
               <p className="flex flex-wrap gap-x-1.5 px-2.5 pt-0.5 text-[13px] text-muted-foreground">
@@ -187,7 +196,8 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
 
       <div className="flex flex-col gap-1 border-t border-border pt-3.5">
         <Link
-          href={withFolder('/todos')}
+          // Already on Todos, the link shows every todo again: the way out of a folder there
+          href={onTodos ? '/todos' : withFolder('/todos')}
           onClick={onNavigate}
           aria-current={onTodos ? 'page' : undefined}
           aria-label={openTodos !== null && openTodos > 0 ? `Todos, ${openTodos} open` : undefined}
