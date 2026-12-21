@@ -1,0 +1,32 @@
+/* Landing page motion. Every element's resting state is its final state, so with
+   reduced motion (or no animation support) the page is simply complete. */
+
+.lp-hand { font-family: var(--font-hand), 'Bradley Hand', cursive; }
+
+/* Handwriting appears left to right, as if being written */
+@keyframes lp-wipe { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% -2% -10% 0); } }
+/* Text and cards arrive */
+@keyframes lp-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* The earlier half of a swap leaves */
+@keyframes lp-leave { from { opacity: 1; } to { opacity: 0; } }
+/* The reading light that passes over the handwritten page once */
+@keyframes lp-scan { 0% { opacity: 0; transform: translateY(-20%); } 15%, 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(520%); } }
+
+.lp-play .lp-write { animation: lp-wipe var(--t, 0.5s) cubic-bezier(0.4, 0, 0.2, 1) var(--d, 0s) both; }
+.lp-play .lp-in { animation: lp-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0s) both; }
+.lp-play .lp-out { animation: lp-leave 0.3s ease var(--d, 0s) both; }
+/* Leaves late in a looping shot; unlike lp-out it rests visible, and a held shot keeps it */
+.lp-play .lp-late-out { animation: lp-leave 0.6s ease var(--d, 0s) both; }
+.lp-play.lp-hold .lp-late-out { animation: none; }
+.lp-out { opacity: 0; }
+.lp-scan { opacity: 0; }
+.lp-play .lp-scan { animation: lp-scan 1.1s ease-in-out var(--d, 0s) both; }
+
+/* Sections arrive once as they scroll into view; their shots then play */
+.lp-reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.lp-reveal.lp-shown { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-play .lp-write, .lp-play .lp-in, .lp-play .lp-out, .lp-play .lp-late-out, .lp-play .lp-scan { animation: none; }
+  .lp-reveal { opacity: 1; transform: none; transition: none; }
+}

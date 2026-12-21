@@ -14,9 +14,8 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOTS = ['app', 'components'];
-// The landing page and its window frame keep the six brand tokens; the styleguide
-// renders tokens by name, which needs inline styles.
-export const EXEMPT = ['app/page.tsx', 'components/MacWindowFrame.tsx', 'app/styleguide/page.tsx'];
+// The styleguide renders tokens by name, which needs inline styles.
+export const EXEMPT = ['app/styleguide/page.tsx'];
 
 const COLOUR_PROPS =
   'color|background|backgroundColor|backgroundImage|border(?:Top|Right|Bottom|Left)?(?:Color)?|' +
