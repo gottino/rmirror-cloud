@@ -129,6 +129,16 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: /^Todos/ })).toHaveAttribute('href', '/todos');
   });
 
+  it('gives the three places an icon and leaves folders without one', () => {
+    renderShell();
+    const nav = document.getElementById('app-nav')!;
+    for (const name of [/^All notebooks/, /^Todos/, /^Connections/]) {
+      const place = within(nav).getByRole(name.source.includes('All') ? 'button' : 'link', { name });
+      expect(place.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+    expect(within(nav).getByRole('button', { name: /^House/ }).querySelector('svg')).toBeNull();
+  });
+
   it('the menu button opens the drawer and Escape closes it', () => {
     renderShell();
     const menu = screen.getByRole('button', { name: 'Open menu' });

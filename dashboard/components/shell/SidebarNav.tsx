@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@clerk/nextjs';
-import { useEffect, useMemo, useState, type Ref } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { Loader2, Notebook, Plug, SquareCheck, type LucideIcon } from 'lucide-react';
 import type { NotebookTreeNode } from '@/lib/api';
 import { folderFilter } from '@/lib/folders';
 import { useQuota } from '@/lib/quota-context';
@@ -30,7 +30,7 @@ export interface SidebarNavProps {
 
 const itemClass = (current: boolean) =>
   cn(
-    'flex w-full items-baseline justify-between gap-2.5 rounded-tile px-2.5 py-[7px] text-left text-body-sm',
+    'flex w-full items-center justify-between gap-2.5 rounded-tile px-2.5 py-[7px] text-left text-body-sm',
     current ? 'bg-secondary font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground',
   );
 
@@ -42,6 +42,19 @@ const DEV_LINKS = [
 ];
 
 const countClass = 'text-[13px] tabular-nums';
+
+/** The label of one of the three places, with its icon. Folders carry none: they are filters, not places. */
+function Place({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <Icon aria-hidden="true" strokeWidth={1.5} className="h-4 w-4 shrink-0" />
+      {children}
+    </span>
+  );
+}
+
+// Folders, crumbs and "No subfolders" start under the label of "All notebooks", past its icon
+const underAll = 'pl-9';
 
 /** Everything inside the sidebar: wordmark, search, folder filter, Todos, Connections, usage and account. */
 export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNavProps) {
@@ -133,19 +146,19 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
                 aria-current={model.crumbs.length === 0 ? 'page' : undefined}
                 className={itemClass(model.crumbs.length === 0)}
               >
-                All notebooks
+                <Place icon={Notebook}>All notebooks</Place>
                 <span className={countClass}>{rootTotal}</span>
               </button>
             ) : (
               // Off the library (Todos) the folders filter that screen; this is the way back to the notebooks
               <Link href="/dashboard" onClick={onNavigate} className={itemClass(false)}>
-                All notebooks
+                <Place icon={Notebook}>All notebooks</Place>
                 <span className={countClass}>{rootTotal}</span>
               </Link>
             )}
 
             {filtered && (
-              <p className="flex flex-wrap gap-x-1.5 px-2.5 pt-0.5 text-[13px] text-muted-foreground">
+              <p className={cn('flex flex-wrap gap-x-1.5 pr-2.5 pt-0.5 text-[13px] text-muted-foreground', underAll)}>
                 {model.crumbs.map((crumb, index) => {
                   const last = index === model.crumbs.length - 1;
                   return last ? (
@@ -171,7 +184,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
                 key={folder.uuid}
                 type="button"
                 onClick={() => choose([...filter.path, folder.uuid])}
-                className={itemClass(false)}
+                className={cn(itemClass(false), underAll)}
               >
                 <span className="truncate">{folder.name}</span>
                 <span className={countClass}>{folder.count}</span>
@@ -179,7 +192,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
             ))}
 
             {filtered && model.folders.length === 0 && (
-              <p className="px-2.5 py-1 text-body-sm text-muted-foreground">No subfolders</p>
+              <p className={cn('py-1 pr-2.5 text-body-sm text-muted-foreground', underAll)}>No subfolders</p>
             )}
           </>
         ) : (
@@ -189,7 +202,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
             aria-current={pathname === '/dashboard' ? 'page' : undefined}
             className={itemClass(pathname === '/dashboard')}
           >
-            All notebooks
+            <Place icon={Notebook}>All notebooks</Place>
           </Link>
         )}
       </nav>
@@ -203,7 +216,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
           aria-label={openTodos !== null && openTodos > 0 ? `Todos, ${openTodos} open` : undefined}
           className={itemClass(onTodos)}
         >
-          Todos
+          <Place icon={SquareCheck}>Todos</Place>
           {openTodos !== null && openTodos > 0 && (
             <span className={countClass}>{openTodos}</span>
           )}
@@ -214,7 +227,7 @@ export function SidebarNav({ filter, search, searchRef, onNavigate }: SidebarNav
           aria-current={pathname.startsWith('/integrations') ? 'page' : undefined}
           className={itemClass(pathname.startsWith('/integrations'))}
         >
-          Connections
+          <Place icon={Plug}>Connections</Place>
           {connectionCount > 0 && <span className={countClass}>{connectionCount}</span>}
         </Link>
       </div>
