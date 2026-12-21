@@ -165,9 +165,10 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
         run: |
-          # The Python agent (the Swift app in agent/macos has its own jobs below), or this
-          # workflow, so a change to the agent job is itself tested.
-          paths=(agent ':!agent/macos' .github/workflows/ci.yml)
+          # The Python agent only (the Swift app in agent/macos has its own jobs below).
+          # A change to this workflow alone does not count: test an edit to the agent job
+          # by touching a file under agent/ in the same pull request.
+          paths=(agent ':!agent/macos')
           case "$EVENT" in
             pull_request) range="origin/$BASE_REF...HEAD" ;;
             push) range="$BEFORE..HEAD" ;;

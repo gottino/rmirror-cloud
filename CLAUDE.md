@@ -342,7 +342,7 @@ ls /var/www/rmirror-cloud/backend/.env   # staging: /var/www/rmirror-staging/bac
 
 **CI/CD**: Push to `main` deploys to **staging** (`staging.rmirror.io`, `deploy-staging.yml`, runs CI first and Playwright E2E afterwards). Production is deployed by running the "Deploy to Production" workflow by hand (`deploy-production.yml`; it requires green CI and a healthy staging, and ends in `backend/scripts/deploy.sh`). Staging and production share one server.
 
-**Agent checks run only when the agent changed**: `agent-checks` needs a macOS runner, which GitHub can take over 15 minutes to assign. A Linux job (`agent-changes` in `ci.yml`) first compares the change with its base and skips `agent-checks` when nothing under `agent/` (outside `agent/macos`) or `ci.yml` changed. Production deploys always run it.
+**Agent checks run only when the agent changed**: `agent-checks` needs a macOS runner, which GitHub can take over 15 minutes to assign. A Linux job (`agent-changes` in `ci.yml`) first compares the change with its base and skips `agent-checks` when nothing under `agent/` (outside `agent/macos`) changed. A change to `ci.yml` alone does not run it, so an edit to the agent job needs a touched file under `agent/` to be tested. Production deploys always run it.
 
 **Mac app 2.0 workflows (untested until their first run)**: `build-mac-app.yml` (macos-15, arm64 core) and `build-mac-app-intel.yml` (macos-15-intel, x86_64 core) run `agent/macos/scripts/build_app.sh` on `workflow_dispatch` only and keep the DMG as a workflow artifact: no upload, no release. The `agent-macos-checks` job in `ci.yml` runs `swift build` and `swift test` on pull requests that change `agent/macos/`. The legacy `build-agent.yml` and `build-agent-intel.yml` are unchanged.
 
