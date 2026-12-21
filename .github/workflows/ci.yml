@@ -144,7 +144,51 @@ jobs:
           NEXT_PUBLIC_UMAMI_WEBSITE_ID: ${{ secrets.NEXT_PUBLIC_UMAMI_WEBSITE_ID }}
         run: cd dashboard && npm run build
 
+  # The Python agent needs a macOS runner (rumps), and those can take a long time to be
+  # assigned: twice on 2026-12-21 one was not assigned within 15 minutes, which cancelled
+  # the job and held up a merge and a staging deploy that had nothing to do with the agent.
+  # So a cheap Linux job first decides whether the agent changed; if not, agent-checks is
+  # skipped at once. A skipped job counts as passed for merging and for the deploys.
+  agent-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for agent changes
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The Python agent only (the Swift app in agent/macos has its own jobs below).
+          # A change to this workflow alone does not count: test an edit to the agent job
+          # by touching a file under agent/ in the same pull request.
+          paths=(agent ':!agent/macos')
+          case "$EVENT" in
+            pull_request) range="origin/$BASE_REF...HEAD" ;;
+            push) range="$BEFORE..HEAD" ;;
+            *) range="" ;;  # a production deploy started by hand: always run the checks
+          esac
+          # No usable range (first push of a branch, a rewritten history): run the checks.
+          if [ -z "$range" ] || ! git rev-parse -q --verify "${range%%.*}^{commit}" >/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "No range to compare: the agent checks run"
+          elif git diff --quiet "$range" -- "${paths[@]}"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Agent unchanged: its lint and tests are skipped"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat "$range" -- "${paths[@]}" | tail -1
+          fi
+
   agent-checks:
+    needs: agent-changes
+    if: needs.agent-changes.outputs.changed == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
