@@ -8,6 +8,7 @@ import { Wordmark } from '@/components/Wordmark';
 import { buttonClasses } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { Reveal } from './Reveal';
+import { StepFind, StepInstall, StepWrite } from './steps';
 import { FlowShot, HeroShot, SearchShot, StreamShot, TodoShot } from './shots';
 
 // Only for the handwritten page in the hero shot
@@ -138,17 +139,21 @@ export function Landing({ signedIn }: { signedIn: boolean }) {
             <h2 className={h2}>Set up once, then forget it.</h2>
             <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-12">
               {[
-                ['Install the Mac app', 'It sits in your menu bar and watches the folder the reMarkable desktop app already syncs to.'],
-                ['Write as you always do', 'No export, no share sheet, no special notebook. When the tablet syncs, new pages are picked up.'],
-                ['Find it where you work', 'Read and search in rMirror, or connect Notion, Obsidian and Todoist and never open it at all.'],
-              ].map(([title, text], index) => (
-                <li key={title} className="border-t border-foreground pt-5">
+                { title: 'Install the Mac app', text: 'It sits in your menu bar and watches the folder the reMarkable desktop app already syncs to.', picture: <StepInstall /> },
+                { title: 'Write as you always do', text: 'No export, no share sheet, no special notebook. When the tablet syncs, new pages are picked up.', picture: <StepWrite /> },
+                { title: 'Find it where you work', text: 'Read and search in rMirror, or connect Notion, Obsidian and Todoist and never open it at all.', picture: <StepFind /> },
+              ].map(({ title, text, picture }, index) => (
+                <li key={title} className="border-t border-foreground pt-8">
+                  <div className="mb-8">{picture}</div>
                   <span className="font-display text-[15px] font-medium text-muted-foreground">Step {index + 1}</span>
                   <h3 className="mt-2 font-display text-h3">{title}</h3>
                   <p className="mt-2 leading-relaxed text-muted-foreground">{text}</p>
                 </li>
               ))}
             </ol>
+            <p className="mt-10 text-caption text-muted-foreground">
+              Notion, Obsidian and Todoist are trademarks of their owners. rMirror is not affiliated with or endorsed by them.
+            </p>
           </Reveal>
         </section>
 
